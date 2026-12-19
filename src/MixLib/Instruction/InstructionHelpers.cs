@@ -1,10 +1,35 @@
 ﻿using MixLib.Modules;
+using MixLib.Type;
 
 namespace MixLib.Instruction
 {
 	public static class InstructionHelpers
 	{
 		public const int InvalidAddress = int.MinValue;
+
+		internal static bool AddToRegister(ModuleBase module, Register register, long value)
+		{
+			long sum = register.LongValue + value;
+			// Exact cancellation preserves the original register sign.
+			if (sum != 0)
+				register.Sign = sum.GetSign();
+
+			long magnitude = sum.GetMagnitude();
+			if (magnitude > register.MaxMagnitude)
+			{
+				if (register is IndexRegister)
+				{
+					module.ReportRuntimeError("Index register overflow");
+					return false;
+				}
+
+				module.ReportOverflow();
+				magnitude &= register.MaxMagnitude;
+			}
+
+			register.MagnitudeLongValue = magnitude;
+			return true;
+		}
 
 		public static int GetValidIndexedAddress(ModuleBase module, int addressBase, int registerIndex)
 			=> GetValidIndexedAddress(module, addressBase, registerIndex, true);

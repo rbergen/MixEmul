@@ -36,34 +36,7 @@ namespace MixLib.Instruction
 		{
 			var indexedAddress = module.Registers.GetIndexedAddress(instance.AddressValue, instance.Index);
 			Register register = module.Registers[registerIndex];
-			long longValue = register.LongValue;
-
-			if (negateSign)
-				indexedAddress = -indexedAddress;
-
-			longValue += indexedAddress;
-
-			if (longValue != 0L)
-			{
-				register.Sign = longValue.GetSign();
-				longValue = longValue.GetMagnitude();
-			}
-
-			if (longValue > register.MaxMagnitude)
-			{
-				if (register is IndexRegister)
-				{
-					module.ReportRuntimeError("Index register overflow");
-					return false;
-				}
-
-				module.ReportOverflow();
-				longValue &= register.MaxMagnitude;
-			}
-
-			register.MagnitudeLongValue = longValue;
-
-			return true;
+			return InstructionHelpers.AddToRegister(module, register, negateSign ? -indexedAddress : indexedAddress);
 		}
 
 		/// <summary>
