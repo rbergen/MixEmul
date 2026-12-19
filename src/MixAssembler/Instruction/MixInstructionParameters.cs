@@ -27,7 +27,7 @@ namespace MixAssembler.Instruction
 				return false;
 			}
 
-			if (!address.IsValueDefined(status.LocationCounter))
+			if (!field.IsValueDefined(status.LocationCounter))
 			{
 				status.ReportParsingError(LineSection.AddressField, fieldPartCharIndex, textLength - fieldPartCharIndex, "field value undefined");
 				return false;
