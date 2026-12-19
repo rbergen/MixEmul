@@ -1,9 +1,7 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
-using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using MixGui.Components;
@@ -255,51 +253,6 @@ namespace MixGui
 			base.Dispose(disposing);
 		}
 
-		private static void HandleException(Exception exception)
-		{
-			Exception handlingException = null;
-			var path = Path.Combine(Environment.CurrentDirectory, "exception.log");
-
-			try
-			{
-				var writer = new StreamWriter(path, true);
-				writer.WriteLine("Unhandled exception " + exception.GetType().FullName + ": " + exception.Message);
-				writer.WriteLine("  Stack trace: " + exception.StackTrace);
-
-				if (exception.InnerException != null)
-					writer.WriteLine("  Inner exception: " + exception.InnerException);
-
-				if (exception.Data.Count > 0)
-				{
-					writer.WriteLine("  Exception data:");
-
-					foreach (DictionaryEntry entry in exception.Data)
-						writer.WriteLine(string.Concat(new object[] { "  * ", entry.Key, " = ", entry.Value }));
-				}
-
-				writer.WriteLine();
-				writer.Close();
-			}
-			catch (Exception ex)
-			{
-				handlingException = ex;
-			}
-
-			var text = string.Concat(new object[] { "I'm sorry, MixEmul seems to have encountered a fatal problem.\nAn unhandled error of type ", exception.GetType().Name, " occured, with message: ", exception.Message, '\n' });
-
-			if (handlingException == null)
-				text = text + "A detailed error log has been written to the following location: " + path + ".\nPlease attach this file when reporting the error.";
-
-			else
-			{
-				string str3 = text;
-				text = str3 + "Additionally, an error of type " + handlingException.GetType().Name + " occured while logging the error, with message: " + handlingException.Message + "\nPlease include this information when reporting this error.";
-			}
-
-			MessageBox.Show(text, "Unhandled program error", MessageBoxButtons.OK, MessageBoxIcon.Hand);
-			Application.Exit();
-		}
-
 		private void ImplementPCChange(int address)
 		{
 			if (this.mainMemoryEditor.IsAddressVisible(this.mix.ProgramCounter))
@@ -335,16 +288,6 @@ namespace MixGui
 			}
 
 			RefreshMachineView();
-		}
-
-		[STAThread]
-		private static void Main()
-		{
-			Application.EnableVisualStyles();
-			Application.ThreadException += MixForm.Application_ThreadException;
-			AppDomain.CurrentDomain.UnhandledException += MixForm.CurrentDomain_UnhandledException;
-			var mixForm = new MixForm();
-			Application.Run(mixForm);
 		}
 
 		private void SwitchRunningState()

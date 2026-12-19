@@ -1,5 +1,4 @@
 using System;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using MixGui.Components;
@@ -17,12 +16,6 @@ namespace MixGui
 	{
 		private void ExitMenuItem_Click(object sender, EventArgs e)
 			=> Close();
-
-		private static void Application_ThreadException(object sender, ThreadExceptionEventArgs e)
-			=> HandleException(e.Exception);
-
-		private static void CurrentDomain_UnhandledException(object sender, UnhandledExceptionEventArgs e)
-			=> HandleException((Exception)e.ExceptionObject);
 
 		private void RunItem_Click(object sender, EventArgs e)
 			=> SwitchRunningState();
