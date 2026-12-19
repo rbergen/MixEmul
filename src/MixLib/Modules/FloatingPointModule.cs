@@ -101,12 +101,11 @@ namespace MixLib.Modules
 		private static int? GetSymbolAddress(SymbolCollection symbols, string name)
 			=> symbols?[name] is IValueSymbol symbol ? (int)symbol.Value : null;
 
+		protected override void PrepareProgramMemory()
+			=> this.memory.Reset();
+
 		public override bool LoadInstructionInstances(InstructionInstanceBase[] instances, SymbolCollection symbols)
 		{
-			this.memory.Reset();
-			Symbols = null;
-			this.addresses = default;
-
 			if (!base.LoadInstructionInstances(instances, symbols))
 				return false;
 
