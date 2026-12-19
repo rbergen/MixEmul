@@ -1,9 +1,5 @@
-﻿using System;
-using System.IO;
-using MixLib.Device.Settings;
+﻿using MixLib.Device.Settings;
 using MixLib.Device.Step;
-using MixLib.Events;
-using MixLib.Misc;
 using MixLib.Type;
 
 namespace MixLib.Device
@@ -40,7 +36,7 @@ namespace MixLib.Device
 			FirstOutputDeviceStep = nextStep;
 			nextStep.NextStep = new ReadFromMemoryStep(false, MyRecordWordCount);
 			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new OpenStreamStep();
+			nextStep.NextStep = OpenStreamStep.Writer(OpeningDescription);
 			nextStep = nextStep.NextStep;
 			nextStep.NextStep = new TextWriteStep(MyRecordWordCount);
 			nextStep = nextStep.NextStep;
@@ -50,37 +46,6 @@ namespace MixLib.Device
 			};
 
 			FirstIocDeviceStep = null;
-		}
-
-		private class OpenStreamStep : StreamStep
-		{
-			public override StreamStep.Instance CreateStreamInstance(StreamStatus streamStatus)
-				=> new Instance(streamStatus);
-
-			public override string StatusDescription
-				=> OpeningDescription;
-
-			private new class Instance(StreamStatus streamStatus) : StreamStep.Instance(streamStatus)
-			{
-				public override bool Tick()
-				{
-					try
-					{
-						var stream = new FileStream(StreamStatus.FileName, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
-
-						if (!StreamStatus.PositionSet)
-							stream.Position = stream.Length;
-
-						StreamStatus.Stream = stream;
-					}
-					catch (Exception exception)
-					{
-						OnReportingEvent(new ReportingEventArgs(Severity.Error, "exception while opening file " + StreamStatus.FileName + ": " + exception.Message));
-					}
-
-					return true;
-				}
-			}
 		}
 	}
 }

@@ -1,9 +1,6 @@
-﻿using System;
-using System.IO;
+﻿using System.IO;
 using MixLib.Device.Settings;
 using MixLib.Device.Step;
-using MixLib.Events;
-using MixLib.Misc;
 
 namespace MixLib.Device
 {
@@ -36,13 +33,16 @@ namespace MixLib.Device
 		public static long CalculateBytePosition(long sector)
 			=> sector * WordsPerSector * BinaryRecord.BytesPerWord;
 
+		private static FileStream OpenDeviceFile(string path)
+			=> OpenStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
+
 		public sealed override void UpdateSettings()
 		{
 			var tickCount = DeviceSettings.GetTickCount(DeviceSettings.DiskInitialization);
 
 			DeviceStep nextStep = new NoOpStep(tickCount, InitializationDescription);
 			FirstInputDeviceStep = nextStep;
-			nextStep.NextStep = new OpenStreamStep();
+			nextStep.NextStep = new OpenStreamStep(OpeningDescription, OpenDeviceFile);
 			nextStep = nextStep.NextStep;
 			nextStep.NextStep = new SeekStep();
 			nextStep = nextStep.NextStep;
@@ -59,7 +59,7 @@ namespace MixLib.Device
 			FirstOutputDeviceStep = nextStep;
 			nextStep.NextStep = new ReadFromMemoryStep(true, WordsPerSector);
 			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new OpenStreamStep();
+			nextStep.NextStep = new OpenStreamStep(OpeningDescription, OpenDeviceFile);
 			nextStep = nextStep.NextStep;
 			nextStep.NextStep = new SeekStep();
 			nextStep = nextStep.NextStep;
@@ -81,47 +81,18 @@ namespace MixLib.Device
 		public static new FileStream OpenStream(string fileName, FileMode fileMode, FileAccess fileAccess, FileShare fileShare)
 		{
 			var stream = FileBasedDevice.OpenStream(fileName, fileMode, fileAccess, fileShare);
-			long byteCount = CalculateBytePosition(SectorCount);
-
-			var bytesToWrite = (int)(byteCount - stream.Length);
-			if (bytesToWrite > 0)
+			try
 			{
-				stream.Position = stream.Length;
-				stream.Write(new byte[bytesToWrite], 0, bytesToWrite);
-				stream.Flush();
+				long size = CalculateBytePosition(SectorCount);
+				if (stream.Length < size)
+					stream.SetLength(size);
+
+				return stream;
 			}
-
-			return stream;
-		}
-
-		private class OpenStreamStep : StreamStep
-		{
-			public override string StatusDescription
-				=> OpeningDescription;
-
-			public override StreamStep.Instance CreateStreamInstance(StreamStatus streamStatus)
-				=> new Instance(streamStatus);
-
-			private new class Instance(StreamStatus streamStatus) : StreamStep.Instance(streamStatus)
+			catch
 			{
-				public override bool Tick()
-				{
-					try
-					{
-						var stream = OpenStream(StreamStatus.FileName, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
-
-						if (!StreamStatus.PositionSet)
-							stream.Position = 0L;
-
-						StreamStatus.Stream = stream;
-					}
-					catch (Exception exception)
-					{
-						OnReportingEvent(new ReportingEventArgs(Severity.Error, "exception while opening file " + StreamStatus.FileName + ": " + exception.Message));
-					}
-
-					return true;
-				}
+				stream.Dispose();
+				throw;
 			}
 		}
 

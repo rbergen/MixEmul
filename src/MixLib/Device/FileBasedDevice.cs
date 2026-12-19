@@ -39,6 +39,8 @@ namespace MixLib.Device
 		protected override DeviceStep.Instance GetCurrentStepInstance()
 			=> CurrentStep is StreamStep step ? step.CreateStreamInstance(StreamStatus) : base.GetCurrentStepInstance();
 
+		protected override void OnTransferFailed() => CloseStream();
+
 		public override void Reset()
 		{
 			StreamStatus.Reset();

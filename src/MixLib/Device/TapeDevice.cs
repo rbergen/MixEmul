@@ -39,13 +39,16 @@ namespace MixLib.Device
 		public static long CalculateRecordCount(FileStream stream)
 			=> stream.Length / BytesPerRecord;
 
+		private static FileStream OpenDeviceFile(string path)
+			=> OpenStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
+
 		public sealed override void UpdateSettings()
 		{
 			var tickCount = DeviceSettings.GetTickCount(DeviceSettings.TapeInitialization);
 
 			DeviceStep nextStep = new NoOpStep(tickCount, InitializationDescription);
 			FirstInputDeviceStep = nextStep;
-			nextStep.NextStep = new OpenStreamStep();
+			nextStep.NextStep = new OpenStreamStep(OpeningDescription, OpenDeviceFile, startAtEnd: true);
 			nextStep = nextStep.NextStep;
 			nextStep.NextStep = new BinaryReadStep(WordsPerRecord);
 			nextStep = nextStep.NextStep;
@@ -60,7 +63,7 @@ namespace MixLib.Device
 			FirstOutputDeviceStep = nextStep;
 			nextStep.NextStep = new ReadFromMemoryStep(true, WordsPerRecord);
 			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new OpenStreamStep();
+			nextStep.NextStep = new OpenStreamStep(OpeningDescription, OpenDeviceFile, startAtEnd: true);
 			nextStep = nextStep.NextStep;
 			nextStep.NextStep = new BinaryWriteStep(WordsPerRecord);
 			nextStep = nextStep.NextStep;
@@ -75,36 +78,6 @@ namespace MixLib.Device
 			{
 				NextStep = null
 			};
-		}
-
-		private class OpenStreamStep : StreamStep
-		{
-			public override string StatusDescription
-				=> OpeningDescription;
-
-			public override StreamStep.Instance CreateStreamInstance(StreamStatus streamStatus)
-				=> new Instance(streamStatus);
-
-			private new class Instance(StreamStatus streamStatus) : StreamStep.Instance(streamStatus)
-			{
-				public override bool Tick()
-				{
-					try
-					{
-						var stream = OpenStream(StreamStatus.FileName, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
-
-						if (!StreamStatus.PositionSet)
-							stream.Position = stream.Length;
-
-						StreamStatus.Stream = stream;
-					}
-					catch (Exception exception)
-					{
-						OnReportingEvent(new ReportingEventArgs(Severity.Error, "Exception while opening file " + StreamStatus.FileName + ": " + exception.Message));
-					}
-					return true;
-				}
-			}
 		}
 
 		private class SeekStep : StreamStep

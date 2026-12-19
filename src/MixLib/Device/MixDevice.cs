@@ -12,6 +12,7 @@ namespace MixLib.Device
 		private const string ReadingDescription = "Reading from memory";
 		private const string WritingDescription = "Writing to memory";
 
+		private bool stepFailed;
 		private InOutputOperands currentOperands;
 		private DeviceStep.Instance currentStepInstance;
 
@@ -41,10 +42,17 @@ namespace MixLib.Device
 			=> ShortName + ": " + Id;
 
 		protected virtual void OnReportingEvent(ReportingEventArgs args)
-			=> ReportingEvent?.Invoke(this, args);
+		{
+			if (args.Severity == Misc.Severity.Error)
+				this.stepFailed = true;
+
+			ReportingEvent?.Invoke(this, args);
+		}
 
 		private void StepInstance_Reporting(object sender, ReportingEventArgs args)
 			=> OnReportingEvent(args);
+
+		protected virtual void OnTransferFailed() { }
 
 		public virtual void Reset()
 		{
@@ -94,10 +102,18 @@ namespace MixLib.Device
 			}
 
 			// Current step still busy? If so, we're done here
-			if (!this.currentStepInstance.Tick())
+			this.stepFailed = false;
+			if (!this.currentStepInstance.Tick() && !this.stepFailed)
 				return;
 
-			CurrentStep = CurrentStep.NextStep;
+			if (this.stepFailed)
+			{
+				// A failed read has no record to pass to the memory transfer step.
+				OnTransferFailed();
+				CurrentStep = null;
+			}
+			else
+				CurrentStep = CurrentStep.NextStep;
 
 			// Have we reached the end of the I/O step chain? If so, trigger interrupt and quit
 			if (CurrentStep == null)
