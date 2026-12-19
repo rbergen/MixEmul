@@ -29,7 +29,7 @@ Tests for the core MixLib library, including:
 - **Misc Tests** (`Misc/`)
   - `ValidationErrorTests.cs` - Tests for validation error messages and formatting
 
-**Total: 325 tests**
+- Execution, interrupts, device transfers and emulator lifetime
 
 ### MixAssembler.Tests
 Tests for the MixAssembler library, including:
@@ -40,7 +40,11 @@ Tests for the MixAssembler library, including:
 - **Value Tests** (`Value/`)
   - `NumberValueTests.cs` - Tests for numeric literal parsing and value operations
 
-**Total: 46 tests**
+- Program and interactive assembly, diagnostics and bundled MIXAL programs
+
+### MixEmul.Tests
+
+These tests exercise Windows Forms controls on dedicated STA threads without showing windows. They cover teletype output from a worker thread, history limits and event cleanup after disposal. Run them on Windows with the .NET 10 desktop runtime.
 
 ## Running Tests
 
@@ -53,6 +57,7 @@ dotnet test MixEmul.sln
 ```powershell
 dotnet test tests\MixLib.Tests\MixLib.Tests.csproj
 dotnet test tests\MixAssembler.Tests\MixAssembler.Tests.csproj
+dotnet test tests\MixEmul.Tests\MixEmul.Tests.csproj
 ```
 
 ### Run tests with detailed output:
@@ -86,10 +91,6 @@ The current test suite focuses on:
 - Type conversions and operators
 - Validation and error reporting
 - Extension methods for type manipulation
-
-Future test additions could cover:
-- Instruction execution
-- Device I/O operations
-- Memory and register operations
-- Assembly parsing
-- Mix computer simulation
+- Instruction execution and device I/O
+- MIXAL parsing and assembly
+- Windows Forms event handling

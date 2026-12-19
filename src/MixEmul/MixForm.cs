@@ -274,6 +274,7 @@ namespace MixGui
 			{
 				this.components?.Dispose();
 				this.mix?.Dispose();
+				this.teletype?.Dispose();
 			}
 
 			base.Dispose(disposing);
