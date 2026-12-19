@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using MixLib;
+using MixLib.Modules;
 
 namespace MixAssembler.Tests;
 
@@ -16,12 +18,43 @@ public class BundledProgramTests
 	[InlineData("primes")]
 	[InlineData("control")]
 	[InlineData("floatingpoint")]
-	public void ProgramAssemblesWithoutErrors(string name)
+	public void ProgramAssemblesWithoutErrors(string name) => AssembleProgram(name);
+
+	[Theory]
+	[InlineData("hello", null, "MIXAL HELLO WORLD")]
+	[InlineData("echo", "TEST 42", "TEST 42")]
+	public void TeletypeProgramHaltsAndCompletesOutput(string name, string input, string expected)
+	{
+		var result = AssembleProgram(name);
+		using var machine = Mix.CreateSynchronous();
+		machine.LoadInstructionInstances(result.Instances, result.Symbols).Should().BeTrue();
+		var terminal = machine.Devices.Teletype;
+		if (input != null)
+			terminal.AddInputLine(input);
+
+		// Bound both execution and the device work that continues after HLT.
+		bool halted = false;
+		for (int tick = 0; tick < 1000; tick++)
+		{
+			machine.Tick();
+			halted |= machine.Status == ModuleBase.RunStatus.Halted;
+			if (halted && machine.Status == ModuleBase.RunStatus.Idle)
+				break;
+		}
+
+		halted.Should().BeTrue();
+		machine.Status.Should().Be(ModuleBase.RunStatus.Idle);
+		(terminal.GetOutputLine()?.TrimEnd()).Should().Be(expected);
+		terminal.GetOutputLine().Should().BeNull();
+	}
+
+	private static AssemblyResult AssembleProgram(string name)
 	{
 		string path = Path.Combine(AppContext.BaseDirectory, "Programs", name + ".mixal");
 		var result = Assembler.Assemble(File.ReadAllLines(path));
 		result.Findings.ContainsErrors.Should().BeFalse("assembly diagnostics were {0}",
 			string.Join(Environment.NewLine, result.Findings.Select(f => $"{f.LineNumber + 1}: {f.Message}")));
 		result.Instances.Should().NotBeNullOrEmpty();
+		return result;
 	}
 }
