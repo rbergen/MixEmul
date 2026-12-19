@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using MixLib.Device;
 
 namespace MixGui.Utils;
 
@@ -10,6 +11,7 @@ internal static class FileReplacement
 	{
 		string destination = Path.GetFullPath(path);
 		string temporary = Path.Combine(Path.GetDirectoryName(destination), Path.GetRandomFileName());
+		bool published = false;
 		var stream = create == null
 			? new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)
 			: create(temporary);
@@ -18,17 +20,43 @@ internal static class FileReplacement
 			using (stream)
 				write(stream);
 
-			// Windows requires releasing the no-delete handle immediately before replacement.
-			original?.Dispose();
-			if (original != null || (!createOnly && File.Exists(destination)))
+			if (original != null)
+				PublishDeviceFile(temporary, destination, original, ref published);
+			else if (!createOnly && File.Exists(destination))
 				File.Replace(temporary, destination, null);
 			else
 				File.Move(temporary, destination);
 		}
-		catch
+		catch when (!published)
 		{
 			File.Delete(temporary);
 			throw;
+		}
+	}
+
+	private static void PublishDeviceFile(string temporary, string destination, FileStream original, ref bool published)
+	{
+		var expected = DeviceFileIdentity.Read(original.SafeFileHandle, out uint links);
+		if (links > 1 || new FileInfo(destination).LinkTarget != null)
+			throw new IOException("Replacing this linked device file would break the link. Use an independent file.");
+
+		// Keep writes excluded and the original ID live while allowing the final rename.
+		using var guard = File.Open(destination, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+		if (DeviceFileIdentity.Read(guard.SafeFileHandle, out _) != expected)
+			throw new IOException("Device data has changed. Reload the device before saving.");
+
+		string backup = temporary + ".bak";
+		original.Dispose();
+		File.Replace(temporary, destination, backup);
+		published = true;
+
+		try
+		{
+			expected.DeleteVerifiedBackup(backup);
+		}
+		catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+		{
+			throw new IOException($"The edit was published. Check the displaced file before continuing: {backup}", error);
 		}
 	}
 }
