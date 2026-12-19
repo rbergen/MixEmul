@@ -7,7 +7,6 @@ using MixGui.Settings;
 using MixGui.Utils;
 using MixLib.Device;
 using MixLib.Misc;
-using MixLib.Modules;
 using MixLib.Settings;
 
 namespace MixGui
@@ -38,9 +37,6 @@ namespace MixGui
 		private void TeletypeItem_Click(object sender, EventArgs e)
 			=> SwitchTeletypeVisibility();
 
-		private void FloatingPointMemoryEditor_AddressSelected(object sender, AddressSelectedEventArgs args)
-			=> ImplementFloatingPointPCChange(args.SelectedAddress);
-
 		private void DevicesControl_DeviceDoubleClick(object sender, DeviceEventArgs e)
 		{
 			if (e.Device is TeletypeDevice)
@@ -57,22 +53,6 @@ namespace MixGui
 				this.deviceEditor.Show();
 
 			this.deviceEditor.BringToFront();
-		}
-
-		private void ModeCycleButton_ValueChanged(object sender, EventArgs e)
-		{
-			int pc = this.mix.ProgramCounter;
-			this.mix.Mode = (ModuleBase.RunMode)this.modeCycleButton.Value;
-			SetPCBoxBounds();
-
-			if (pc != this.mix.ProgramCounter)
-			{
-				if (this.mainMemoryEditor.IsAddressVisible(pc))
-					this.mainMemoryEditor.MakeAddressVisible(this.mix.ProgramCounter, this.mix.Status == ModuleBase.RunStatus.Idle);
-
-				this.mainMemoryEditor.MarkedAddress = this.mix.ProgramCounter;
-				this.pcBox.LongValue = this.mix.ProgramCounter;
-			}
 		}
 
 		private void DeviceEditor_VisibleChanged(object sender, EventArgs e)
@@ -110,10 +90,7 @@ namespace MixGui
 		}
 
 		private void MemoryEditor_addressSelected(object sender, AddressSelectedEventArgs args)
-		{
-			if (!this.readOnly)
-				ImplementPCChange(args.SelectedAddress);
-		}
+			=> this.programCounterView.SelectAddress((MemoryEditor)sender, args.SelectedAddress);
 
 		private void Mix_InputRequired(object sender, EventArgs e)
 		{
@@ -368,7 +345,7 @@ namespace MixGui
 			this.floatingPointMemoryEditor.ResizeInProgress = this.mainMemoryEditor.ResizeInProgress;
 			this.floatingPointMemoryEditor.Symbols = this.mix.FloatingPointModule.Symbols;
 			this.floatingPointMemoryEditor.TabIndex = 0;
-			this.floatingPointMemoryEditor.AddressSelected += FloatingPointMemoryEditor_AddressSelected;
+			this.floatingPointMemoryEditor.AddressSelected += MemoryEditor_addressSelected;
 
 			this.floatingPointMemoryTab.ResumeLayout(true);
 

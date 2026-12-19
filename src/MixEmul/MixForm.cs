@@ -32,7 +32,7 @@ namespace MixGui
 		private PreferencesForm preferencesForm;
 		private bool readOnly;
 		private readonly ExecutionController execution;
-		private bool updating;
+		private readonly ProgramCounterView programCounterView;
 		private SourceAndFindingsForm sourceAndFindingsForm;
 		private readonly TeletypeForm teletype;
 		private readonly LongValueTextBox pcBox;
@@ -71,12 +71,10 @@ namespace MixGui
 				ClearZero = false
 			};
 
-			SetPCBoxBounds();
 			this.pcBox.Name = "mPCBox";
 			this.pcBox.Size = new Size(40, 25);
 			this.pcBox.TabIndex = 1;
 			this.pcBox.Text = "0";
-			this.pcBox.ValueChanged += PcChanged;
 			this.controlToolStrip.Items.Insert(1, new LongValueToolStripTextBox(this.pcBox));
 
 			this.registersEditor.Registers = this.mix.Registers;
@@ -158,13 +156,7 @@ namespace MixGui
 			this.symbolListView.Symbols = symbols;
 			this.mainMemoryEditor.Symbols = symbols;
 
-			var controlStep = this.modeCycleButton.AddStep(ModuleBase.RunMode.Control);
-			var normalStep = this.modeCycleButton.AddStep(ModuleBase.RunMode.Normal, controlStep);
-			this.modeCycleButton.AddStep(ModuleBase.RunMode.Module, normalStep);
-			controlStep.NextStep = normalStep;
-
-			this.modeCycleButton.Value = this.mix.Mode;
-			this.modeCycleButton.ValueChanged += ModeCycleButton_ValueChanged;
+			this.programCounterView = new ProgramCounterView(this.mix, this.mainMemoryEditor, this.pcBox, this.modeCycleButton);
 
 			RefreshMachineView();
 
@@ -200,12 +192,6 @@ namespace MixGui
 		private void FindNext() => ActiveMemoryEditor.FindMatch(this.searchOptions);
 
 		private int CalculateIndexedAddress(int address, int index) => InstructionHelpers.GetValidIndexedAddress(this.mix, address, index, false);
-
-		private void SetPCBoxBounds()
-		{
-			this.pcBox.MinValue = this.mix.Memory.MinWordIndex;
-			this.pcBox.MaxValue = this.mix.Memory.MaxWordIndex;
-		}
 
 		private void ApplyFloatingPointSettings()
 		{
@@ -251,16 +237,6 @@ namespace MixGui
 			base.Dispose(disposing);
 		}
 
-		private void ImplementPCChange(int address)
-		{
-			if (this.mainMemoryEditor.IsAddressVisible(this.mix.ProgramCounter))
-				this.mainMemoryEditor.MakeAddressVisible(address, this.mix.Status == ModuleBase.RunStatus.Idle);
-
-			this.mix.ProgramCounter = address;
-			this.mainMemoryEditor.MarkedAddress = this.mix.ProgramCounter;
-			this.pcBox.LongValue = this.mix.ProgramCounter;
-		}
-
 		private void LoadProgram(string filePath)
 		{
 			if (filePath == null)
@@ -296,12 +272,6 @@ namespace MixGui
 			this.runToolStripMenuItem.Text = caption;
 		}
 
-		private void PcChanged(LongValueTextBox source, LongValueTextBox.ValueChangedEventArgs args)
-		{
-			if (!this.updating)
-				ImplementPCChange((int)args.NewValue);
-		}
-
 		private void SwitchTeletypeVisibility()
 		{
 			if (this.teletype.Visible)
@@ -325,41 +295,19 @@ namespace MixGui
 
 		private void RefreshMachineView()
 		{
-			this.updating = true;
-			var pcVisible = this.mainMemoryEditor.IsAddressVisible((int)this.pcBox.LongValue);
-			SetPCBoxBounds();
-			this.pcBox.LongValue = this.mix.ProgramCounter;
-			this.mainMemoryEditor.MarkedAddress = this.mix.ProgramCounter;
-
+			this.programCounterView.RefreshMain();
 			if (this.floatingPointMemoryEditor != null)
-			{
-				var floatPcVisible = this.floatingPointMemoryEditor.IsAddressVisible(this.floatingPointMemoryEditor.MarkedAddress);
-				this.floatingPointMemoryEditor.MarkedAddress = this.mix.FloatingPointModule.ProgramCounter;
-
-				if (floatPcVisible)
-					this.floatingPointMemoryEditor.MakeAddressVisible(this.floatingPointMemoryEditor.MarkedAddress);
-			}
+				this.programCounterView.UpdateMarker(this.floatingPointMemoryEditor, this.mix.FloatingPointModule.ProgramCounter);
 
 			this.ticksToolStripTextBox.Text = this.mix.TickCounter.ToString();
-
 			UpdateStatusIndicator();
-
-			if (this.mix.Status == ModuleBase.RunStatus.InvalidInstruction || this.mix.Status == ModuleBase.RunStatus.RuntimeError)
-				pcVisible = true;
-
-			if (pcVisible)
-				this.mainMemoryEditor.MakeAddressVisible(this.mix.ProgramCounter, this.mix.Status == ModuleBase.RunStatus.Idle);
-
 			this.mix.NeutralizeStatus();
-
-			this.modeCycleButton.Value = this.mix.Mode;
 
 			this.registersEditor.Update();
 			this.mainMemoryEditor.Update();
 			this.floatingPointMemoryEditor?.Update();
 			this.devicesControl.Update();
 			base.Update();
-			this.updating = false;
 		}
 
 		private void UpdateDeviceConfig()
@@ -402,6 +350,7 @@ namespace MixGui
 
 				this.readOnly = value;
 				this.pcBox.ReadOnly = this.readOnly;
+				this.modeCycleButton.Enabled = !this.readOnly;
 				this.resetTicksToolStripButton.Enabled = !this.readOnly;
 				this.stepToolStripButton.Enabled = !this.readOnly;
 				this.stepToolStripMenuItem.Enabled = !ReadOnly;
@@ -420,16 +369,5 @@ namespace MixGui
 				this.preferencesToolStripMenuItem.Enabled = !this.readOnly;
 			}
 		}
-
-		private void ImplementFloatingPointPCChange(int address)
-		{
-			if (this.floatingPointMemoryEditor != null && this.floatingPointMemoryEditor.IsAddressVisible(this.mix.FloatingPointModule.ProgramCounter))
-				this.floatingPointMemoryEditor.MakeAddressVisible(address, this.mix.Status == ModuleBase.RunStatus.Idle);
-
-			this.mix.FloatingPointModule.ProgramCounter = address;
-
-			this.floatingPointMemoryEditor?.MarkedAddress = this.mix.FloatingPointModule.ProgramCounter;
-		}
-
 	}
 }

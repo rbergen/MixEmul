@@ -11,7 +11,7 @@ namespace MixEmul.Tests;
 public class TeletypeFormTests
 {
 	[Fact]
-	public Task WorkerOutputReachesTheUiThread() => RunOnUiThread(() =>
+	public Task WorkerOutputReachesTheUiThread() => UiThread.Run(() =>
 	{
 		using var machine = Mix.CreateSynchronous();
 		var device = machine.Devices.Teletype;
@@ -41,7 +41,7 @@ public class TeletypeFormTests
 	});
 
 	[Fact]
-	public Task DisposedFormNoLongerConsumesOutput() => RunOnUiThread(() =>
+	public Task DisposedFormNoLongerConsumesOutput() => UiThread.Run(() =>
 	{
 		using var machine = Mix.CreateSynchronous();
 		var device = machine.Devices.Teletype;
@@ -60,7 +60,7 @@ public class TeletypeFormTests
 	[InlineData("12345", "67890", "67890")]
 	[InlineData("ABC", "DEFG", "ABC\r\nDEFG")]
 	[InlineData("A\r\nBB", "CCCC", "BB\r\nCCCC")]
-	public Task HistoryRetainsTheNewestCompleteLines(string first, string second, string expected) => RunOnUiThread(() =>
+	public Task HistoryRetainsTheNewestCompleteLines(string first, string second, string expected) => UiThread.Run(() =>
 	{
 		using var form = new TeletypeForm(null);
 		var output = Assert.IsType<TextBox>(form.Controls["mOutputTextBox"]);
@@ -69,24 +69,4 @@ public class TeletypeFormTests
 		form.AddOutputText(second);
 		Assert.Equal(expected, output.Text);
 	});
-
-	private static Task RunOnUiThread(Action test)
-	{
-		var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-		var thread = new Thread(() =>
-		{
-			try
-			{
-				test();
-				completion.SetResult();
-			}
-			catch (Exception exception)
-			{
-				completion.SetException(exception);
-			}
-		}) { IsBackground = true };
-		thread.SetApartmentState(ApartmentState.STA);
-		thread.Start();
-		return completion.Task.WaitAsync(TimeSpan.FromSeconds(10));
-	}
 }
