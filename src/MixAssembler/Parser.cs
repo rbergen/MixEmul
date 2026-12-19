@@ -149,8 +149,9 @@ namespace MixAssembler
 			}
 
 			var symbol = ParseLocField(lineFields[LocFieldIndex], status);
-			// if the location field contains a symbol name, set its value to the location counter
-			symbol?.SetValue(status.LocationCounter);
+			// A local EQU defines one value, not a location followed by another definition.
+			if (symbol is not LocalSymbol || lineFields[OpFieldIndex] != "EQU")
+				symbol?.SetValue(status.LocationCounter);
 
 			GetMixOrLoaderInstructionAndParameters(lineFields[OpFieldIndex], lineFields[AddressFieldIndex], status, out InstructionBase instruction, out IInstructionParameters instructionParameters);
 
