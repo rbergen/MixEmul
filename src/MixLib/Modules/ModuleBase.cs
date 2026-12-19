@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using MixLib.Instruction;
 using MixLib.Misc;
+using MixLib.Settings;
 using MixLib.Type;
 
 namespace MixLib.Modules
@@ -44,7 +45,7 @@ namespace MixLib.Modules
 		internal virtual void ClearInstructionState()
 			=> PendingMove = null;
 
-		internal bool JumpTaken { get; set; }
+		internal bool CompletedWithoutAdvance { get; set; }
 
 		public int ProgramCounter
 		{
@@ -164,8 +165,15 @@ namespace MixLib.Modules
 			return null;
 		}
 
-		protected void UpdateProgramCounter(bool advance)
+		protected void ExecuteInstruction(MixInstruction.Instance instance, IMemoryFullWord instructionWord)
 		{
+			bool advance = instance.ExecuteValidated(this);
+			if (!advance && !CompletedWithoutAdvance)
+				return;
+
+			if (ExecutionSettings.ProfilingEnabled)
+				instructionWord.IncreaseProfilingExecutionCount();
+
 			if (advance)
 			{
 				if (ProgramCounter == Memory.MaxWordIndex)

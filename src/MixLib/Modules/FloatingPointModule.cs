@@ -237,14 +237,11 @@ namespace MixLib.Modules
 			if (instance == null)
 				return false;
 
-			bool advance = instance.ExecuteValidated(this);
+			CompletedWithoutAdvance = false;
 			if (ExecutionSettings.ProfilingEnabled)
-			{
 				instructionWord.IncreaseProfilingTickCount(instance.MixInstruction.TickCount);
-				instructionWord.IncreaseProfilingExecutionCount();
-			}
 
-			UpdateProgramCounter(advance);
+			ExecuteInstruction(instance, instructionWord);
 			return overflowDetected;
 		}
 	}

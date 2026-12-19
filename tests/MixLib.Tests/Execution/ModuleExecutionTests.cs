@@ -83,6 +83,26 @@ public class ModuleExecutionTests
 	}
 
 	[Fact]
+	public void ModuleResumesFromJumpBreakpointThroughEntireMove()
+	{
+		using var machine = Mix.CreateSynchronous();
+		var module = new FloatingPointModule(machine);
+		LoadProgram(module, " JMP 2", "PRENORM MOVE 10(1)");
+		module.Registers.RI1.LongValue = 11;
+		module.BreakpointManager = new BreakpointAtTwo();
+		module.Tick();
+		module.Status.Should().Be(ModuleBase.RunStatus.BreakpointReached);
+
+		module.Tick();
+		module.Status.Should().Be(ModuleBase.RunStatus.Running);
+		module.Tick();
+		module.Status.Should().Be(ModuleBase.RunStatus.Running);
+		module.Tick();
+		module.ProgramCounter.Should().Be(3);
+		module.Registers.RI1.LongValue.Should().Be(12);
+	}
+
+	[Fact]
 	public void ModuleStopsAtBreakpointAfterJump()
 	{
 		using var machine = Mix.CreateSynchronous();
@@ -153,9 +173,9 @@ public class ModuleExecutionTests
 		return module;
 	}
 
-	private static void LoadProgram(FloatingPointModule module, string firstLine)
+	private static void LoadProgram(FloatingPointModule module, string firstLine, string prenorm = "PRENORM NOP")
 	{
-		var result = Assembler.Assemble([firstLine, "ACC CON 0", "PRENORM NOP", "EXIT NOP", " END 0"]);
+		var result = Assembler.Assemble([firstLine, "ACC CON 0", prenorm, "EXIT NOP", " END 0"]);
 		result.Findings.ContainsErrors.Should().BeFalse();
 		module.LoadInstructionInstances(result.Instances, result.Symbols).Should().BeTrue();
 	}

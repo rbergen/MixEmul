@@ -73,6 +73,7 @@ namespace MixLib.Instruction
 			}
 
 			InterruptHandler.HandleInterrupt((Mix)module, new Interrupt(Interrupt.Types.Forced));
+			module.CompletedWithoutAdvance = true;
 
 			return false;
 		}
@@ -83,6 +84,7 @@ namespace MixLib.Instruction
 		public static bool Halt(ModuleBase module, MixInstruction.Instance instance)
 		{
 			module.Halt(instance.AddressValue);
+			module.CompletedWithoutAdvance = true;
 
 			return false;
 		}

@@ -246,7 +246,8 @@ namespace MixLib
 
 				Tick();
 			}
-			while (!JumpTaken && this.currentInstructionAddress == ProgramCounter && IsExecuting);
+			while (Status == RunStatus.Halted ||
+				(IsExecuting && !CompletedWithoutAdvance && this.currentInstructionAddress == ProgramCounter));
 		}
 
 		private void IncreaseTickCounter()
@@ -320,7 +321,7 @@ namespace MixLib
 
 		public void Tick()
 		{
-			JumpTaken = false;
+			CompletedWithoutAdvance = false;
 			if (Mode != RunMode.Module)
 			{
 				DispatchPendingInterrupt();
@@ -364,15 +365,8 @@ namespace MixLib
 					instructionWord.IncreaseProfilingTickCount(1);
 			}
 
-			bool advance = false;
 			if (Mode == RunMode.Module || this.currentInstructionTicksLeft == 0)
-			{
-				advance = instance.ExecuteValidated(this);
-				if (ExecutionSettings.ProfilingEnabled && (Mode != RunMode.Module || advance))
-					instructionWord.IncreaseProfilingExecutionCount();
-			}
-
-			UpdateProgramCounter(advance);
+				ExecuteInstruction(instance, instructionWord);
 		}
 
 		private void ResetMode()
