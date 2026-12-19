@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\MixLib\MixLib.csproj" />
+    <ProjectReference Include="..\..\src\MixAssembler\MixAssembler.csproj" />
   </ItemGroup>
 
 </Project>
