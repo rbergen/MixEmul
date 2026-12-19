@@ -210,12 +210,20 @@ namespace MixGui
 			this.mix.SetFloatingPointModuleEnabled(ModuleSettings.FloatingPointEnabled);
 
 			if (ModuleSettings.FloatingPointEnabled)
-				LoadModuleProgram(this.mix.FloatingPointModule, ModuleSettings.FloatingPointProgramFile, "floating point");
+				LoadModuleProgram(this.mix.FloatingPointModule, ResolveModulePath(ModuleSettings.FloatingPointProgramFile), "floating point");
+		}
+
+		private static string ResolveModulePath(string fileName)
+		{
+			if (string.IsNullOrEmpty(fileName) || Path.IsPathRooted(fileName) || File.Exists(fileName))
+				return fileName;
+
+			return Path.Combine(AppContext.BaseDirectory, fileName);
 		}
 
 		private void LoadControlProgram()
 		{
-			string controlProgramFileName = ModuleSettings.ControlProgramFile;
+			string controlProgramFileName = ResolveModulePath(ModuleSettings.ControlProgramFile);
 
 			if (string.IsNullOrEmpty(controlProgramFileName) || !File.Exists(controlProgramFileName))
 				return;
