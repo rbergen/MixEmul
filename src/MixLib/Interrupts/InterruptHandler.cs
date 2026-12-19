@@ -17,7 +17,9 @@ namespace MixLib.Interrupts
 				if (interrupt.Type != Interrupt.Types.Forced)
 					throw new InvalidOperationException("Only Forced interrupts are allowed in Control mode");
 
-				mix.ProgramCounter = mix.Registers.LoadFromMemory(mix.FullMemory, RegisterStorageAddressBase);
+				var resumeAddress = mix.Registers.LoadFromMemory(mix.FullMemory, RegisterStorageAddressBase);
+				// INT resumes in normal memory, using the address magnitude.
+				mix.ProgramCounter = Math.Abs(resumeAddress);
 				mix.Mode = ModuleBase.RunMode.Normal;
 
 				mix.SignalInterruptExecuted();

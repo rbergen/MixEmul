@@ -7,6 +7,21 @@ namespace MixLib.Tests.Execution;
 public class InterruptTimingTests
 {
 	[Fact]
+	public void InterruptReturnUsesTheAddressMagnitudeInNormalMemory()
+	{
+		using var machine = Mix.CreateSynchronous();
+		machine.LoadInstruction("INT 0");
+		machine.FullMemory[-12].LongValue = machine.Memory[0].LongValue;
+		machine.StepInstruction();
+		machine.Registers.SaveToMemory(machine.FullMemory, -9, -123);
+
+		machine.StepInstruction();
+
+		machine.Mode.Should().Be(ModuleBase.RunMode.Normal);
+		machine.ProgramCounter.Should().Be(123);
+	}
+
+	[Fact]
 	public void PendingInterruptWaitsForEveryWordOfMove()
 	{
 		using var machine = Mix.CreateSynchronous();

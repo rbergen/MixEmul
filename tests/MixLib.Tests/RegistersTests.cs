@@ -5,6 +5,49 @@ namespace MixLib.Tests;
 
 public class RegistersTests
 {
+	[Theory]
+	[InlineData(-3999, Registers.CompValues.Less, true, 5)]
+	[InlineData(0, Registers.CompValues.Equal, false, 0)]
+	[InlineData(3999, Registers.CompValues.Greater, true, 6)]
+	public void SavedRegistersPreserveSignedValuesAndPackedStatus(int address, Registers.CompValues comparison, bool overflow, int flags)
+	{
+		using var machine = Mix.CreateSynchronous();
+		var registers = machine.Registers;
+		var memory = machine.FullMemory;
+		registers.RA.Sign = Word.Signs.Negative;
+		for (int i = 1; i <= 6; i++)
+			registers[i].LongValue = -100 * i;
+		registers.RX.LongValue = 12345678;
+		registers.RJ.LongValue = 66;
+		registers.CompareIndicator = comparison;
+		registers.OverflowIndicator = overflow;
+
+		registers.SaveToMemory(memory, -9, address);
+
+		memory[-9].Sign.Should().Be(Word.Signs.Negative);
+		for (int i = 1; i <= 6; i++)
+			memory[-9 + i].LongValue.Should().Be(-100 * i);
+		memory[-2].LongValue.Should().Be(12345678);
+		var status = memory[-1];
+		status.Sign.Should().Be(address < 0 ? Word.Signs.Negative : Word.Signs.Positive);
+		((int)status[0]).Should().Be(Math.Abs(address) / 64);
+		((int)status[1]).Should().Be(Math.Abs(address) % 64);
+		((int)status[2]).Should().Be(flags);
+		((int)status[3]).Should().Be(1);
+		((int)status[4]).Should().Be(2);
+
+		registers.Reset();
+		registers.LoadFromMemory(memory, -9).Should().Be(address);
+		registers.RA.Sign.Should().Be(Word.Signs.Negative);
+		registers.RA.MagnitudeLongValue.Should().Be(0);
+		for (int i = 1; i <= 6; i++)
+			registers[i].LongValue.Should().Be(-100 * i);
+		registers.RX.LongValue.Should().Be(12345678);
+		registers.RJ.LongValue.Should().Be(66);
+		registers.CompareIndicator.Should().Be(comparison);
+		registers.OverflowIndicator.Should().Be(overflow);
+	}
+
 	[Fact]
 	public void Constructor_ShouldInitializeAllRegisters()
 	{
