@@ -67,7 +67,7 @@ namespace MixLib.Device.Step
 			return text;
 		}
 
-		private static MixByte[] ProcessReadText(string text, int width)
+		internal static MixByte[] ProcessReadText(string text, int width)
 		{
 			var bytes = new MixByte[width];
 			for (int i = 0; i < width; i++)

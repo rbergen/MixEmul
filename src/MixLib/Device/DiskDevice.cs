@@ -40,42 +40,25 @@ namespace MixLib.Device
 		{
 			var tickCount = DeviceSettings.GetTickCount(DeviceSettings.DiskInitialization);
 
-			DeviceStep nextStep = new NoOpStep(tickCount, InitializationDescription);
-			FirstInputDeviceStep = nextStep;
-			nextStep.NextStep = new OpenStreamStep(OpeningDescription, OpenDeviceFile);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new SeekStep();
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new BinaryReadStep(WordsPerSector);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new CloseStreamStep();
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new WriteToMemoryStep(true, WordsPerSector)
-			{
-				NextStep = null
-			};
+			FirstInputDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(tickCount, InitializationDescription),
+				new OpenStreamStep(OpeningDescription, OpenDeviceFile),
+				new SeekStep(),
+				new BinaryReadStep(WordsPerSector),
+				new CloseStreamStep(),
+				new WriteToMemoryStep(true, WordsPerSector));
 
-			nextStep = new NoOpStep(tickCount, InitializationDescription);
-			FirstOutputDeviceStep = nextStep;
-			nextStep.NextStep = new ReadFromMemoryStep(true, WordsPerSector);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new OpenStreamStep(OpeningDescription, OpenDeviceFile);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new SeekStep();
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new BinaryWriteStep(WordsPerSector);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new CloseStreamStep
-			{
-				NextStep = null
-			};
+			FirstOutputDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(tickCount, InitializationDescription),
+				new ReadFromMemoryStep(true, WordsPerSector),
+				new OpenStreamStep(OpeningDescription, OpenDeviceFile),
+				new SeekStep(),
+				new BinaryWriteStep(WordsPerSector),
+				new CloseStreamStep());
 
-			nextStep = new NoOpStep(tickCount, InitializationDescription);
-			FirstIocDeviceStep = nextStep;
-			nextStep.NextStep = new SeekStep
-			{
-				NextStep = null
-			};
+			FirstIocDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(tickCount, InitializationDescription),
+				new SeekStep());
 		}
 
 		public static new FileStream OpenStream(string fileName, FileMode fileMode, FileAccess fileAccess, FileShare fileShare)

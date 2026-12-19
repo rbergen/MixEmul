@@ -18,7 +18,6 @@ namespace MixLib.Device
 		private const int MyRecordWordCount = 24;
 		public const int BytesPerRecord = MyRecordWordCount * FullWord.ByteCount;
 
-
 		public PrinterDevice(int id)
 			: base(id, FileNamePrefix)
 			=> UpdateSettings();
@@ -39,31 +38,18 @@ namespace MixLib.Device
 		{
 			var tickCount = DeviceSettings.GetTickCount(DeviceSettings.PrinterInitialization);
 
-			FirstInputDeviceStep = null;
+			FirstOutputDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(tickCount, InitializationDescription),
+				new ReadFromMemoryStep(false, MyRecordWordCount),
+				OpenStreamStep.Writer(OpeningDescription),
+				new TextWriteStep(MyRecordWordCount),
+				new CloseStreamStep());
 
-			DeviceStep nextStep = new NoOpStep(tickCount, InitializationDescription);
-			FirstOutputDeviceStep = nextStep;
-			nextStep.NextStep = new ReadFromMemoryStep(false, MyRecordWordCount);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = OpenStreamStep.Writer(OpeningDescription);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new TextWriteStep(MyRecordWordCount);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new CloseStreamStep
-			{
-				NextStep = null
-			};
-
-			nextStep = new NoOpStep(tickCount, InitializationDescription);
-			FirstIocDeviceStep = nextStep;
-			nextStep.NextStep = OpenStreamStep.Writer(OpeningDescription);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new PageForwardStep();
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new CloseStreamStep
-			{
-				NextStep = null
-			};
+			FirstIocDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(tickCount, InitializationDescription),
+				OpenStreamStep.Writer(OpeningDescription),
+				new PageForwardStep(),
+				new CloseStreamStep());
 		}
 
 		private class PageForwardStep : StreamStep

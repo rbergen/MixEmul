@@ -46,38 +46,23 @@ namespace MixLib.Device
 		{
 			var tickCount = DeviceSettings.GetTickCount(DeviceSettings.TapeInitialization);
 
-			DeviceStep nextStep = new NoOpStep(tickCount, InitializationDescription);
-			FirstInputDeviceStep = nextStep;
-			nextStep.NextStep = new OpenStreamStep(OpeningDescription, OpenDeviceFile, startAtEnd: true);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new BinaryReadStep(WordsPerRecord);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new CloseStreamStep();
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new WriteToMemoryStep(true, WordsPerRecord)
-			{
-				NextStep = null
-			};
+			FirstInputDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(tickCount, InitializationDescription),
+				new OpenStreamStep(OpeningDescription, OpenDeviceFile, startAtEnd: true),
+				new BinaryReadStep(WordsPerRecord),
+				new CloseStreamStep(),
+				new WriteToMemoryStep(true, WordsPerRecord));
 
-			nextStep = new NoOpStep(tickCount, InitializationDescription);
-			FirstOutputDeviceStep = nextStep;
-			nextStep.NextStep = new ReadFromMemoryStep(true, WordsPerRecord);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new OpenStreamStep(OpeningDescription, OpenDeviceFile, startAtEnd: true);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new BinaryWriteStep(WordsPerRecord);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new CloseStreamStep
-			{
-				NextStep = null
-			};
+			FirstOutputDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(tickCount, InitializationDescription),
+				new ReadFromMemoryStep(true, WordsPerRecord),
+				new OpenStreamStep(OpeningDescription, OpenDeviceFile, startAtEnd: true),
+				new BinaryWriteStep(WordsPerRecord),
+				new CloseStreamStep());
 
-			nextStep = new NoOpStep(tickCount, InitializationDescription);
-			FirstIocDeviceStep = nextStep;
-			nextStep.NextStep = new SeekStep
-			{
-				NextStep = null
-			};
+			FirstIocDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(tickCount, InitializationDescription),
+				new SeekStep());
 		}
 
 		private class SeekStep : StreamStep

@@ -30,21 +30,12 @@ namespace MixLib.Device
 
 		public sealed override void UpdateSettings()
 		{
-			DeviceStep nextStep = new NoOpStep(DeviceSettings.GetTickCount(DeviceSettings.CardReaderInitialization), InitializationDescription);
-			FirstInputDeviceStep = nextStep;
-			nextStep.NextStep = OpenStreamStep.Reader(OpeningDescription);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new TextReadStep(MyRecordWordCount);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new CloseStreamStep();
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new WriteToMemoryStep(false, MyRecordWordCount)
-			{
-				NextStep = null
-			};
-
-			FirstOutputDeviceStep = null;
-			FirstIocDeviceStep = null;
+			FirstInputDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(DeviceSettings.GetTickCount(DeviceSettings.CardReaderInitialization), InitializationDescription),
+				OpenStreamStep.Reader(OpeningDescription),
+				new TextReadStep(MyRecordWordCount),
+				new CloseStreamStep(),
+				new WriteToMemoryStep(false, MyRecordWordCount));
 		}
 	}
 }

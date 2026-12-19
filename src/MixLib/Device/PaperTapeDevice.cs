@@ -34,27 +34,16 @@ namespace MixLib.Device
 		{
 			var tickCount = DeviceSettings.GetTickCount(DeviceSettings.PaperTapeInitialization);
 
-			DeviceStep nextStep = new NoOpStep(tickCount, InitializationDescription);
-			FirstInputDeviceStep = nextStep;
-			nextStep.NextStep = OpenStreamStep.Reader(OpeningDescription);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new TextReadStep(MyRecordWordCount);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new CloseStreamStep();
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new WriteToMemoryStep(false, MyRecordWordCount)
-			{
-				NextStep = null
-			};
+			FirstInputDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(tickCount, InitializationDescription),
+				OpenStreamStep.Reader(OpeningDescription),
+				new TextReadStep(MyRecordWordCount),
+				new CloseStreamStep(),
+				new WriteToMemoryStep(false, MyRecordWordCount));
 
-			FirstOutputDeviceStep = null;
-
-			nextStep = new NoOpStep(tickCount, InitializationDescription);
-			FirstIocDeviceStep = nextStep;
-			nextStep.NextStep = new RewindStep
-			{
-				NextStep = null
-			};
+			FirstIocDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(tickCount, InitializationDescription),
+				new RewindStep());
 		}
 
 		private class RewindStep : StreamStep

@@ -6,6 +6,19 @@ namespace MixLib.Device.Step
 	{
 		public DeviceStep NextStep { get; set; }
 
+		internal static DeviceStep Sequence(DeviceStep first, params DeviceStep[] remaining)
+		{
+			var current = first;
+			foreach (var step in remaining)
+			{
+				current.NextStep = step;
+				current = step;
+			}
+
+			current.NextStep = null;
+			return first;
+		}
+
 		protected DeviceStep() { }
 
 		public abstract Instance CreateInstance();
