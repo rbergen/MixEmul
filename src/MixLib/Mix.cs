@@ -38,6 +38,8 @@ namespace MixLib
 		private RunStatus status;
 		private RunMode mode;
 		private bool interruptExecuted;
+		private readonly Lock synchronousStepLock = new();
+		private bool steppingSynchronously;
 		private readonly Lock syncLock = new();
 
 		public FloatingPointModule FloatingPointModule { get; private set; }
@@ -46,7 +48,12 @@ namespace MixLib
 		public event EventHandler LogLineAdded;
 		public event EventHandler StepPerformed;
 
-		public Mix()
+		public Mix() : this(true) { }
+
+		/// <summary>Creates a machine for caller-driven execution without a background thread.</summary>
+		public static Mix CreateSynchronous() => new(false);
+
+		private Mix(bool useWorker)
 		{
 			SetFloatingPointModuleEnabled(ModuleSettings.FloatingPointEnabled);
 
@@ -67,6 +74,9 @@ namespace MixLib
 			this.interruptExecuted = false;
 
 			BreakpointManager = null;
+			if (!useWorker)
+				return;
+
 			this.startStep = new AutoResetEvent(false);
 			this.runDetached = false;
 
@@ -148,7 +158,7 @@ namespace MixLib
 		{
 			lock (syncLock)
 			{
-				ObjectDisposedException.ThrowIf(this.shutdownRequested, this);
+				EnsureWorkerAvailable();
 				this.runSpan = runSpan;
 				this.startStep.Set();
 			}
@@ -196,7 +206,7 @@ namespace MixLib
 		{
 			lock (syncLock)
 			{
-				ObjectDisposedException.ThrowIf(this.shutdownRequested, this);
+				EnsureWorkerAvailable();
 				Status = RunStatus.Running;
 				this.runSpan = new TimeSpan(0L);
 				this.startStep.Set();
@@ -207,9 +217,40 @@ namespace MixLib
 		{
 			lock (syncLock)
 			{
-				ObjectDisposedException.ThrowIf(this.shutdownRequested, this);
+				EnsureWorkerAvailable();
 				Status = RunStatus.Stepping;
 				this.startStep.Set();
+			}
+		}
+
+		private void EnsureWorkerAvailable()
+		{
+			ObjectDisposedException.ThrowIf(this.shutdownRequested, this);
+			if (this.runThread == null)
+				throw new InvalidOperationException("Use StepInstruction on a synchronous machine.");
+		}
+
+		/// <summary>Steps a synchronous machine on the calling thread. Returns its resulting status.</summary>
+		public RunStatus StepInstruction()
+		{
+			lock (this.synchronousStepLock)
+			{
+				ObjectDisposedException.ThrowIf(this.shutdownRequested, this);
+				if (this.runThread != null || this.steppingSynchronously)
+					throw new InvalidOperationException("StepInstruction requires a synchronous machine outside an active step.");
+
+				this.steppingSynchronously = true;
+				try
+				{
+					if (Status != RunStatus.Halted)
+						Status = RunStatus.Stepping;
+					ExecuteStep();
+					return Status;
+				}
+				finally
+				{
+					this.steppingSynchronously = false;
+				}
 			}
 		}
 
@@ -241,20 +282,25 @@ namespace MixLib
 				else
 					this.startStep.Reset();
 
-				do
-				{
-					if (this.shutdownRequested)
-						return;
-
-					Tick();
-				}
-				while (this.currentInstructionAddress == ProgramCounter && IsExecuting);
+				ExecuteStep();
 
 				suspendRun = !IsRunning || (DateTime.Now - stepStartTime > this.runSpan && !RunDetached);
 
 				if (suspendRun && !this.shutdownRequested)
 					StepPerformed?.Invoke(this, new EventArgs());
 			}
+		}
+
+		private void ExecuteStep()
+		{
+			do
+			{
+				if (this.shutdownRequested)
+					return;
+
+				Tick();
+			}
+			while (!JumpTaken && this.currentInstructionAddress == ProgramCounter && IsExecuting);
 		}
 
 		private void IncreaseTickCounter()
@@ -314,6 +360,7 @@ namespace MixLib
 
 		public void Tick()
 		{
+			JumpTaken = false;
 			if (Mode != RunMode.Module)
 			{
 				if (this.interruptQueue.Count > 0 && this.currentInstructionTicksLeft == 0 && Mode != RunMode.Control && (Status == RunStatus.Running || Status == RunStatus.Stepping || Status == RunStatus.Idle))
@@ -485,11 +532,16 @@ namespace MixLib
 				if (!this.shutdownRequested)
 				{
 					this.shutdownRequested = true;
-					this.startStep.Set();
+					this.startStep?.Set();
 				}
 			}
 
-			if (Thread.CurrentThread != this.runThread)
+			if (this.runThread == null)
+			{
+				// Wait for an in-flight caller-driven step to observe shutdown.
+				lock (this.synchronousStepLock) { }
+			}
+			else if (Thread.CurrentThread != this.runThread)
 				this.runThread.Join();
 		}
 

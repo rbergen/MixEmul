@@ -33,6 +33,7 @@ namespace MixLib.Instruction
 				module.Registers.RJ.LongValue = module.ProgramCounter + 1;
 
 			module.ProgramCounter = indexedAddress;
+			module.JumpTaken = true;
 		}
 
 		/// <summary>

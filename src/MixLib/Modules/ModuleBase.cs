@@ -35,6 +35,8 @@ namespace MixLib.Modules
 
 		public abstract void AddLogLine(LogLine line);
 
+		internal bool JumpTaken { get; set; }
+
 		public int ProgramCounter
 		{
 			get => mProgramCounter;
