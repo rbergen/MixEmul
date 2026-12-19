@@ -45,15 +45,14 @@ namespace MixAssembler
 						return true;
 
 					var expression = status.ParseOperand(addressField, 0, "value", WValue.ParseValue);
-					if (expression != null && IsAssemblyValueDefined(expression, addressField, status))
+					if (expression != null)
 						symbol.SetValue(expression.GetSign(status.LocationCounter), expression.GetMagnitude(status.LocationCounter));
 
 					return true;
 
 				case "ORIG":
 					// The loader parameters already contain the parsed W-value.
-					if (instructionParameters is LoaderInstructionParameters parameters &&
-						IsAssemblyValueDefined(parameters.Value, addressField, status))
+					if (instructionParameters is LoaderInstructionParameters parameters)
 						status.LocationCounter = (int)parameters.Value.GetValue(status.LocationCounter);
 
 					return true;
@@ -67,15 +66,6 @@ namespace MixAssembler
 					return true;
 			}
 
-			return false;
-		}
-
-		private static bool IsAssemblyValueDefined(IValue expression, string addressField, ParsingStatus status)
-		{
-			if (expression.IsValueDefined(status.LocationCounter))
-				return true;
-
-			status.ReportParsingError(0, addressField.Length, "expression value is undefined");
 			return false;
 		}
 

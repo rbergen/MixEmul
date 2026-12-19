@@ -5,6 +5,26 @@ namespace MixAssembler.Tests;
 public class AssemblyDirectiveTests
 {
 	[Fact]
+	public void BareForwardAddressResolvesToLaterEqu()
+	{
+		var result = Assembler.Assemble([" JMP DEST", "DEST EQU 42", " END 0"]);
+
+		result.Findings.ContainsErrors.Should().BeFalse();
+		result.Instances[0].Should().BeOfType<MixLib.Instruction.MixInstruction.Instance>()
+			.Which.AddressValue.Should().Be(42);
+	}
+
+	[Fact]
+	public void UnresolvedOriginDoesNotRelocateSubsequentLabels()
+	{
+		var status = new ParsingStatus();
+		Parser.ParseSource([" ORIG 100", " ORIG MISSING+2", "START HLT", " END START"], status);
+
+		status.Findings.Should().ContainSingle();
+		status.Symbols["START"].GetValue(0).Should().Be(100);
+	}
+
+	[Fact]
 	public void EquAndOrigApplySignedValueAndLocationCounter()
 	{
 		var result = Assembler.Assemble([

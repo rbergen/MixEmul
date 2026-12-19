@@ -3,6 +3,12 @@ namespace MixAssembler.Tests;
 public class OperandDiagnosticTests
 {
 	[Theory]
+	[InlineData(" LDA 1,70-MISSING", 5, 7, "MISSING")]
+	[InlineData(" LDA 1(70-MISSING)", 5, 7, "MISSING")]
+	[InlineData(" CON 1(6-MISSING)", 4, 7, "MISSING")]
+	[InlineData(" CON 1H+2", 1, 1, "definition")]
+	[InlineData(" LDA 6/MISSING", 2, 7, "MISSING")]
+	[InlineData(" LDA 6//MISSING", 3, 7, "MISSING")]
 	[InlineData(" LDA 6/0", 2, 1, "division by zero")]
 	[InlineData(" LDA 1,6//0", 5, 1, "division by zero")]
 	[InlineData(" LDA 1(6/0)", 4, 1, "division by zero")]

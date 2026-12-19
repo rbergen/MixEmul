@@ -39,8 +39,7 @@ public static class ExpressionValue
 			long right = term.GetValue(status.LocationCounter);
 			if (operation is "/" or "//" && right == 0)
 			{
-				if (term.IsValueDefined(status.LocationCounter))
-					status.ReportParsingError(sectionCharIndex + termStart, position - termStart, "division by zero");
+				status.ReportParsingError(sectionCharIndex + termStart, position - termStart, "division by zero");
 				return null;
 			}
 
