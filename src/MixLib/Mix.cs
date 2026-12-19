@@ -30,11 +30,11 @@ namespace MixLib
 		private int currentInstructionTicksLeft;
 		private string currentInstructionMnemonic;
 		private readonly ConcurrentQueue<LogLine> log;
-		private bool runDetached;
-		private TimeSpan runSpan;
-		private readonly AutoResetEvent startStep;
-		private readonly Thread runThread;
+		private readonly ExecutionRunner runner;
+		private volatile bool runDetached;
 		private volatile bool shutdownRequested;
+
+		internal bool ShutdownRequested => this.shutdownRequested;
 		private RunStatus status;
 		private RunMode mode;
 		private bool interruptExecuted;
@@ -72,19 +72,8 @@ namespace MixLib
 			this.interruptExecuted = false;
 
 			BreakpointManager = null;
-			if (!useWorker)
-				return;
-
-			this.startStep = new AutoResetEvent(false);
-			this.runDetached = false;
-
-			this.runThread = new Thread(StepRunEntryPoint)
-			{
-				IsBackground = true,
-				Name = "Run thread"
-			};
-
-			this.runThread.Start();
+			if (useWorker)
+				this.runner = new ExecutionRunner(this, () => StepPerformed?.Invoke(this, EventArgs.Empty));
 		}
 
 		public override Devices Devices
@@ -115,7 +104,7 @@ namespace MixLib
 			=> this.interruptQueue.Enqueue(interrupt);
 
 		public void ContinueRun()
-			=> ContinueRun(new TimeSpan(0L));
+			=> ContinueRun(TimeSpan.Zero);
 
 		public LogLine GetLogLine()
 			=> this.log.TryDequeue(out LogLine line) ? line : null;
@@ -153,14 +142,7 @@ namespace MixLib
 		}
 
 		public void ContinueRun(TimeSpan runSpan)
-		{
-			lock (syncLock)
-			{
-				EnsureWorkerAvailable();
-				this.runSpan = runSpan;
-				this.startStep.Set();
-			}
-		}
+			=> ScheduleExecution(null, runSpan);
 
 		public override void Halt(int code)
 		{
@@ -208,31 +190,24 @@ namespace MixLib
 			=> TickCounter = 0L;
 
 		public void StartRun()
-		{
-			lock (syncLock)
-			{
-				EnsureWorkerAvailable();
-				Status = RunStatus.Running;
-				this.runSpan = new TimeSpan(0L);
-				this.startStep.Set();
-			}
-		}
+			=> ScheduleExecution(RunStatus.Running, TimeSpan.Zero);
 
 		public void StartStep()
+			=> ScheduleExecution(RunStatus.Stepping, TimeSpan.Zero);
+
+		private void ScheduleExecution(RunStatus? status, TimeSpan runSpan)
 		{
 			lock (syncLock)
 			{
-				EnsureWorkerAvailable();
-				Status = RunStatus.Stepping;
-				this.startStep.Set();
-			}
-		}
+				ObjectDisposedException.ThrowIf(this.shutdownRequested, this);
+				if (this.runner == null)
+					throw new InvalidOperationException("Use StepInstruction on a synchronous machine.");
 
-		private void EnsureWorkerAvailable()
-		{
-			ObjectDisposedException.ThrowIf(this.shutdownRequested, this);
-			if (this.runThread == null)
-				throw new InvalidOperationException("Use StepInstruction on a synchronous machine.");
+				if (status.HasValue)
+					Status = status.Value;
+
+				this.runner.Schedule(runSpan);
+			}
 		}
 
 		/// <summary>Steps a synchronous machine on the calling thread. Returns its resulting status.</summary>
@@ -241,7 +216,7 @@ namespace MixLib
 			lock (this.synchronousStepLock)
 			{
 				ObjectDisposedException.ThrowIf(this.shutdownRequested, this);
-				if (this.runThread != null || this.steppingSynchronously)
+				if (this.runner != null || this.steppingSynchronously)
 					throw new InvalidOperationException("StepInstruction requires a synchronous machine outside an active step.");
 
 				this.steppingSynchronously = true;
@@ -259,44 +234,7 @@ namespace MixLib
 			}
 		}
 
-		private void StepRunEntryPoint()
-		{
-			try
-			{
-				RunUntilShutdown();
-			}
-			finally
-			{
-				lock (syncLock)
-					this.startStep.Dispose();
-			}
-		}
-
-		private void RunUntilShutdown()
-		{
-			var stepStartTime = new DateTime();
-			bool suspendRun = true;
-
-			while (!this.shutdownRequested)
-			{
-				if (suspendRun)
-				{
-					this.startStep.WaitOne();
-					stepStartTime = DateTime.Now;
-				}
-				else
-					this.startStep.Reset();
-
-				ExecuteStep();
-
-				suspendRun = !IsRunning || (DateTime.Now - stepStartTime > this.runSpan && !RunDetached);
-
-				if (suspendRun && !this.shutdownRequested)
-					StepPerformed?.Invoke(this, new EventArgs());
-			}
-		}
-
-		private void ExecuteStep()
+		internal void ExecuteStep()
 		{
 			do
 			{
@@ -466,20 +404,8 @@ namespace MixLib
 
 		public bool RunDetached
 		{
-			get
-			{
-				lock (syncLock)
-				{
-					return this.runDetached;
-				}
-			}
-			set
-			{
-				lock (syncLock)
-				{
-					this.runDetached = value;
-				}
-			}
+			get => this.runDetached;
+			set => this.runDetached = value;
 		}
 
 		public override RunMode Mode
@@ -533,21 +459,15 @@ namespace MixLib
 				return;
 
 			lock (syncLock)
-			{
-				if (!this.shutdownRequested)
-				{
-					this.shutdownRequested = true;
-					this.startStep?.Set();
-				}
-			}
+				this.shutdownRequested = true;
 
-			if (this.runThread == null)
+			if (this.runner != null)
+				this.runner.WaitForShutdown();
+			else
 			{
 				// Wait for an in-flight caller-driven step to observe shutdown.
 				lock (this.synchronousStepLock) { }
 			}
-			else if (Thread.CurrentThread != this.runThread)
-				this.runThread.Join();
 		}
 
 		public void Dispose()
