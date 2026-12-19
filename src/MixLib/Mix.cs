@@ -118,7 +118,9 @@ namespace MixLib
 		private void SetMemoryBounds()
 		{
 			this.memory.IndexOffset = 0;
-			this.memory.MinWordIndex = Mode == RunMode.Control ? this.fullMemory.MinWordIndex : 0;
+			// Module ticks still fetch the calling instruction from the main machine.
+			var callerMode = Mode == RunMode.Module ? FloatingPointModule?.PendingCall?.Mode : Mode;
+			this.memory.MinWordIndex = callerMode == RunMode.Control ? this.fullMemory.MinWordIndex : 0;
 			this.memory.MaxWordIndex = this.fullMemory.MaxWordIndex;
 
 			if (ProgramCounter < this.memory.MinWordIndex)

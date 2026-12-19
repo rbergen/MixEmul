@@ -46,13 +46,7 @@ namespace MixLib.Instruction
 			switch (floatingPointModule.Status)
 			{
 				case ModuleBase.RunStatus.Idle:
-
-					var result = ProcessStep(module, floatingPointModule, executionStatus);
-
-					if (result.HasValue)
-						return result.Value;
-
-					break;
+					return ProcessStep(module, floatingPointModule, executionStatus);
 
 				case ModuleBase.RunStatus.BreakpointReached:
 					module.ReportBreakpointReached();
@@ -62,9 +56,7 @@ namespace MixLib.Instruction
 				case ModuleBase.RunStatus.InvalidInstruction:
 				case ModuleBase.RunStatus.RuntimeError:
 					module.ReportRuntimeError($"Floating point module failed to execute instruction {executionStatus.Mnemonic}");
-					module.Mode = executionStatus.Mode;
-
-					floatingPointModule.PendingCall = null;
+					RestoreCaller(module, floatingPointModule, executionStatus);
 
 					break;
 			}
@@ -72,7 +64,14 @@ namespace MixLib.Instruction
 			return false;
 		}
 
-		private static bool? ProcessStep(ModuleBase module, FloatingPointModule floatingPointModule, ExecutionStatus executionStatus)
+		private static void RestoreCaller(ModuleBase module, FloatingPointModule floatingPointModule, ExecutionStatus executionStatus)
+		{
+			floatingPointModule.RestoreRegisters();
+			module.Mode = executionStatus.Mode;
+			floatingPointModule.PendingCall = null;
+		}
+
+		private static bool ProcessStep(ModuleBase module, FloatingPointModule floatingPointModule, ExecutionStatus executionStatus)
 		{
 			switch (executionStatus.CurrentStep)
 			{
@@ -81,10 +80,7 @@ namespace MixLib.Instruction
 					executionStatus.CurrentStep = ExecutionStatus.Step.PrenormParameter;
 
 					if (floatingPointModule.PreparePrenorm(executionStatus.ParameterValue))
-					{
 						module.ReportBreakpointReached();
-						return false;
-					}
 
 					break;
 
@@ -93,17 +89,14 @@ namespace MixLib.Instruction
 					executionStatus.CurrentStep = ExecutionStatus.Step.ExecuteInstruction;
 
 					if (floatingPointModule.PrepareCall(executionStatus.Mnemonic, executionStatus.RAValue, executionStatus.ParameterValue))
-					{
 						module.ReportBreakpointReached();
-						return false;
-					}
 
 					break;
 
 				case ExecutionStatus.Step.ExecuteInstruction:
 					executionStatus.RAValue = floatingPointModule.Registers.RA.FullWordValue;
 					Registers.CompValues comparatorValue = floatingPointModule.Registers.CompareIndicator;
-					floatingPointModule.RestoreRegisters();
+					RestoreCaller(module, floatingPointModule, executionStatus);
 					module.Registers.OverflowIndicator = executionStatus.OverflowDetected;
 
 					if (executionStatus.Mnemonic == FCMP_Mnemonic)
@@ -115,14 +108,10 @@ namespace MixLib.Instruction
 						module.Registers.RA.Sign = executionStatus.RAValue.Sign;
 					}
 
-					module.Mode = ModuleBase.RunMode.Normal;
-
-					floatingPointModule.PendingCall = null;
-
 					return true;
 			}
 
-			return null;
+			return false;
 		}
 
 		private static bool InitializeInstruction(ModuleBase module, MixInstruction.Instance instance, FloatingPointModule floatingPointModule, ExecutionStatus executionStatus)
