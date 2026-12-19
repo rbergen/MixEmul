@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace MixLib.Type
 {
@@ -68,40 +68,38 @@ namespace MixLib.Type
 
 		public SearchResult FindMatch(SearchParameters options)
 		{
-			if (options.SearchFromWordIndex < this.minIndex || options.SearchFromWordIndex > this.maxIndex)
+			int start = options.SearchFromWordIndex ?? MinWordIndex;
+			if (start < MinWordIndex || start > MaxWordIndex)
 				return null;
 
-			var filteredOptions = new SearchParameters
+			var translated = new SearchParameters
 			{
 				SearchText = options.SearchText,
 				SearchFields = options.SearchFields,
 				MatchWholeWord = options.MatchWholeWord,
-				WrapSearch = options.WrapSearch,
 				IncludeOriginalSource = options.IncludeOriginalSource,
-				SearchFromWordIndex = options.SearchFromWordIndex + this.indexOffset,
+				SearchFromWordIndex = start + IndexOffset,
 				SearchFromField = options.SearchFromField,
 				SearchFromFieldIndex = options.SearchFromFieldIndex
 			};
 
-			var result = SourceMemory.FindMatch(filteredOptions);
+			// Wrap at the view boundary, which may differ from the source boundary.
+			var result = SourceMemory.FindMatch(translated);
+			if (result == null || result.WordIndex > MaxWordIndex + IndexOffset)
+			{
+				if (!options.WrapSearch || start == MinWordIndex)
+					return null;
 
-			if (result == null)
-				return null;
+				translated.SearchFromWordIndex = MinWordIndex + IndexOffset;
+				translated.SearchFromField = FieldTypes.None;
+				translated.SearchFromFieldIndex = 0;
+				result = SourceMemory.FindMatch(translated);
+				if (result == null || result.WordIndex >= start + IndexOffset)
+					return null;
+			}
 
-			result.WordIndex -= this.indexOffset;
-
-			if (result.WordIndex >= this.minIndex && result.WordIndex <= this.maxIndex)
-				return result;
-
-			if (!options.WrapSearch || options.SearchFromWordIndex == this.minIndex)
-				return null;
-
-			filteredOptions.SearchFromWordIndex = this.minIndex + this.indexOffset;
-			filteredOptions.WrapSearch = false;
-
-			result = SourceMemory.FindMatch(filteredOptions);
-
-			return result != null && (result.WordIndex -= this.indexOffset) < options.SearchFromWordIndex ? result : null;
+			result.WordIndex -= IndexOffset;
+			return result;
 		}
 
 		public IMemoryFullWord this[int index]

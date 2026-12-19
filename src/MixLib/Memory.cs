@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -53,73 +53,44 @@ namespace MixLib
 
 		public SearchResult FindMatch(SearchParameters options)
 		{
-			int startIndex = options.SearchFromWordIndex ?? MinWordIndex;
-			int index = startIndex;
-			bool virtualSearchPerformed = false;
-			bool searchWrapped = false;
-			SearchResult result;
-			MemoryFullWord word;
-
-			while (!searchWrapped || index < startIndex)
-			{
-				lock (syncLock)
-				{
-					this.words.TryGetValue(index, out word);
-				}
-
-				if (word != null)
-				{
-					result = word.FindMatch(options);
-
-					if (result != null)
-					{
-						result.WordIndex = index;
-						return result;
-					}
-				}
-				else if (!virtualSearchPerformed)
-				{
-					result = VirtualMemoryFullWord.FindDefaultMatch(options, index == startIndex);
-
-					if (result != null)
-					{
-						result.WordIndex = index;
-						return result;
-					}
-
-					virtualSearchPerformed |= index != startIndex;
-				}
-
-				if (!virtualSearchPerformed)
-				{
-					index++;
-					continue;
-				}
-
-				KeyValuePair<int, MemoryFullWord>? pair;
-
-				lock (syncLock)
-				{
-					pair = this.words.Cast<KeyValuePair<int, MemoryFullWord>?>().FirstOrDefault(kvp => kvp.Value.Key > index);
-				}
-
-				if (pair != null)
-				{
-					index = pair.Value.Key;
-					continue;
-				}
-
-				if (options.WrapSearch && !searchWrapped)
-				{
-					index = MinWordIndex;
-					searchWrapped = true;
-					continue;
-				}
-
+			int start = options.SearchFromWordIndex ?? MinWordIndex;
+			if (start < MinWordIndex || start > MaxWordIndex)
 				return null;
-			}
 
-			return null;
+			var result = FindInRange(options, start, MaxWordIndex);
+			if (result == null && options.WrapSearch && start > MinWordIndex)
+				result = FindInRange(options, MinWordIndex, start - 1);
+
+			return result;
+		}
+
+		private SearchResult FindInRange(SearchParameters options, int first, int last)
+		{
+			bool checkedEmptyWord = false;
+			for (int index = first; ; index++)
+			{
+				MemoryFullWord word;
+				lock (syncLock)
+					this.words.TryGetValue(index, out word);
+
+				var result = word?.FindMatch(options);
+				if (word == null && !checkedEmptyWord)
+				{
+					// Only the word at the caret can have a partial search.
+					bool atCaret = index == options.SearchFromWordIndex;
+					result = VirtualMemoryFullWord.FindDefaultMatch(options, atCaret);
+					checkedEmptyWord = !atCaret;
+				}
+
+				if (result != null)
+				{
+					result.WordIndex = index;
+					return result;
+				}
+
+				if (index == last)
+					return null;
+			}
 		}
 
 		public IEnumerator GetEnumerator()
