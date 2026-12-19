@@ -1,9 +1,9 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
+using System.Threading;
 using MixLib.Device.Settings;
 using MixLib.Device.Step;
 using MixLib.Events;
-using MixLib.Interrupts;
-using MixLib.Type;
 
 namespace MixLib.Device
 {
@@ -11,6 +11,7 @@ namespace MixLib.Device
 	{
 		public const string FileNameExtension = "mixdev";
 
+		private readonly Lock transferGate = new();
 		private readonly string fileNamePrefix;
 		private string filePath;
 
@@ -47,22 +48,27 @@ namespace MixLib.Device
 			base.Reset();
 		}
 
-		public override void StartInput(IMemory memory, int mValue, int sector, InterruptQueueCallback callback)
+		/// <summary>Excludes new transfers during a synchronous file edit. Release before refreshing the UI.</summary>
+		public Lock.Scope BeginFileEdit()
 		{
-			StreamStatus.FileName = FilePath;
-			base.StartInput(memory, mValue, sector, callback);
+			var scope = this.transferGate.EnterScope();
+			if (!Busy)
+				return scope;
+
+			scope.Dispose();
+			throw new InvalidOperationException("Wait for the current device transfer to finish.");
 		}
 
-		public override void StartIoc(int mValue, int sector, InterruptQueueCallback callback)
+		protected override void StartTransfer(DeviceStep firstStep, InOutputOperands operands)
 		{
-			StreamStatus.FileName = FilePath;
-			base.StartIoc(mValue, sector, callback);
-		}
+			lock (this.transferGate)
+			{
+				if (Busy)
+					return;
 
-		public override void StartOutput(IMemory memory, int mValue, int sector, InterruptQueueCallback callback)
-		{
-			StreamStatus.FileName = FilePath;
-			base.StartOutput(memory, mValue, sector, callback);
+				StreamStatus.FileName = FilePath;
+				base.StartTransfer(firstStep, operands);
+			}
 		}
 
 		public string FilePath

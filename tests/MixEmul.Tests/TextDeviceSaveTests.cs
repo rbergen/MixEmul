@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using MixGui.Components;
@@ -44,6 +45,42 @@ public sealed class TextDeviceSaveTests : IDisposable
 		append.PerformClick();
 		Assert.True(editor.TryWriteRecords(out _));
 		Assert.Equal(new[] { existing ? "ORIGINAL" : "", "", "" }, File.ReadAllLines(path));
+	});
+
+	[Fact]
+	public Task InputStartingDuringPublicationWaitsForTheNewDeck() => UiThread.Run(() =>
+	{
+		using var completed = new ManualResetEventSlim();
+		using var machine = new MixLib.Mix { RunDetached = true };
+		var program = MixAssembler.Assembler.Assemble([" IN 100(16)", " HLT", " END 0"]);
+		Assert.True(machine.LoadInstructionInstances(program.Instances, program.Symbols));
+		machine.StepPerformed += (_, _) => completed.Set();
+		var reader = (CardReaderDevice)machine.Devices[16];
+		reader.FilePath = Path.Combine(directory.FullName, "cards.mixdev");
+		bool overlapped = false;
+		FileStream Open(string path, FileMode mode, FileAccess access, FileShare share)
+		{
+			if (mode == FileMode.CreateNew)
+			{
+				// Start IN after the idle check, but before the new deck is published.
+				machine.StartRun();
+				overlapped = completed.Wait(TimeSpan.FromMilliseconds(200));
+			}
+			return FileBasedDevice.OpenStream(path, mode, access, share);
+		}
+
+		using var editor = new TextFileDeviceEditor();
+		editor.Initialize(CardReaderDevice.BytesPerRecord, Open, TextReadStep.ReadBytes,
+			(stream, _, _) => stream.Write("NEW"u8));
+		Assert.True(editor.SetDevice(reader));
+		Assert.IsType<Button>(Assert.Single(editor.Controls.Find("mAppendButton", true))).PerformClick();
+
+		Assert.True(editor.TryWriteRecords(out var error), error?.Message);
+		Assert.True(completed.Wait(TimeSpan.FromSeconds(5)));
+		Assert.False(overlapped);
+		Assert.False(reader.Busy);
+		Assert.Equal('N', (char)machine.Memory[100][0]);
+		Assert.Equal("NEW", File.ReadAllText(reader.FilePath));
 	});
 
 	[Fact]

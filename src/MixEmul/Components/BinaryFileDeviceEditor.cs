@@ -373,11 +373,13 @@ namespace MixGui.Components
 			{
 				using var pause = this.monitor.Pause();
 
-				DeviceFileOperations.EnsureIdle(Device);
 				long offset = this.calculateBytePosition(this.lastReadRecord);
 				long end = this.calculateBytePosition(this.lastReadRecord + 1);
-				this.recordSnapshot = BinaryDeviceFile.WriteRecord(this.device.FilePath, offset, end - offset,
-					stream => this.writeWords(stream, this.device.RecordWordCount, this.recordEditWords), this.lastReadLength, this.recordSnapshot);
+				using (Device.BeginFileEdit())
+				{
+					this.recordSnapshot = BinaryDeviceFile.WriteRecord(Device.FilePath, offset, end - offset,
+						stream => this.writeWords(stream, Device.RecordWordCount, this.recordEditWords), this.lastReadLength, this.recordSnapshot);
+				}
 
 				this.lastReadLength = Math.Max(this.lastReadLength, end);
 				for (int i = 0; i < this.recordReadWords.Length; i++)
@@ -504,7 +506,7 @@ namespace MixGui.Components
 				if (!virtualTail)
 				{
 					using var pause = this.monitor.Pause();
-					DeviceFileOperations.EnsureIdle(Device);
+					using var edit = Device.BeginFileEdit();
 					BinaryDeviceFile.Truncate(this.device.FilePath, this.calculateBytePosition(this.deviceRecordCount), newLength, tail);
 					this.lastReadLength = newLength;
 				}

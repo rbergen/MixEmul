@@ -16,7 +16,8 @@ namespace MixLib.Device
 		private InOutputOperands currentOperands;
 		private DeviceStep.Instance currentStepInstance;
 
-		protected DeviceStep CurrentStep { get; private set; } = null;
+		private volatile DeviceStep currentStep;
+		protected DeviceStep CurrentStep => this.currentStep;
 		protected DeviceStep FirstInputDeviceStep { get; set; }
 		protected DeviceStep FirstIocDeviceStep { get; set; }
 		protected DeviceStep FirstOutputDeviceStep { get; set; }
@@ -33,7 +34,7 @@ namespace MixLib.Device
 			=> CurrentStep != null;
 
 		public string StatusDescription
-			=> Busy ? CurrentStep.StatusDescription : IdleDescription;
+			=> CurrentStep?.StatusDescription ?? IdleDescription;
 
 		protected virtual DeviceStep.Instance GetCurrentStepInstance()
 			=> CurrentStep.CreateInstance();
@@ -56,35 +57,32 @@ namespace MixLib.Device
 
 		public virtual void Reset()
 		{
-			CurrentStep = null;
 			this.currentStepInstance = null;
+			this.currentStep = null;
 		}
 
 		public virtual void StartInput(IMemory memory, int value, int sector, InterruptQueueCallback callback)
 		{
-			if (!Busy && SupportsInput)
-			{
-				this.currentOperands = new InOutputOperands(memory, value, sector, callback);
-				CurrentStep = FirstInputDeviceStep;
-			}
+			if (SupportsInput)
+				StartTransfer(FirstInputDeviceStep, new InOutputOperands(memory, value, sector, callback));
 		}
 
 		public virtual void StartIoc(int value, int sector, InterruptQueueCallback callback)
-		{
-			if (!Busy)
-			{
-				this.currentOperands = new InOutputOperands(null, value, sector, callback);
-				CurrentStep = FirstIocDeviceStep;
-			}
-		}
+			=> StartTransfer(FirstIocDeviceStep, new InOutputOperands(null, value, sector, callback));
 
 		public virtual void StartOutput(IMemory memory, int value, int sector, InterruptQueueCallback callback)
 		{
-			if (!Busy && SupportsOutput)
-			{
-				this.currentOperands = new InOutputOperands(memory, value, sector, callback);
-				CurrentStep = FirstOutputDeviceStep;
-			}
+			if (SupportsOutput)
+				StartTransfer(FirstOutputDeviceStep, new InOutputOperands(memory, value, sector, callback));
+		}
+
+		protected virtual void StartTransfer(DeviceStep firstStep, InOutputOperands operands)
+		{
+			if (Busy || firstStep == null)
+				return;
+
+			this.currentOperands = operands;
+			this.currentStep = firstStep;
 		}
 
 		public void Tick()
@@ -106,24 +104,21 @@ namespace MixLib.Device
 			if (!this.currentStepInstance.Tick() && !this.stepFailed)
 				return;
 
+			var next = this.stepFailed ? null : CurrentStep.NextStep;
 			if (this.stepFailed)
-			{
-				// A failed read has no record to pass to the memory transfer step.
 				OnTransferFailed();
-				CurrentStep = null;
-			}
-			else
-				CurrentStep = CurrentStep.NextStep;
 
-			// Have we reached the end of the I/O step chain? If so, trigger interrupt and quit
-			if (CurrentStep == null)
+			if (next == null)
 			{
+				// Publish idle only after cleanup. Callbacks may start another transfer.
+				var callback = this.currentOperands.InterruptQueueCallback;
 				this.currentStepInstance = null;
-				this.currentOperands.InterruptQueueCallback?.Invoke(new Interrupt(Id));
-
+				this.currentStep = null;
+				callback?.Invoke(new Interrupt(Id));
 				return;
 			}
 
+			this.currentStep = next;
 			// Move on to next I/O step
 			var currentStepInstance = GetCurrentStepInstance();
 			currentStepInstance.Operands = this.currentOperands;

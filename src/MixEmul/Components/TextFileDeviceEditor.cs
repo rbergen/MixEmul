@@ -362,15 +362,17 @@ namespace MixGui.Components
 			{
 				using var pause = this.monitor.Pause();
 
-				DeviceFileOperations.EnsureIdle(Device);
 				using var data = new MemoryStream();
 				this.writeDeviceBytes(data, this.deviceBytesPerRecord, this.editBytes);
 				var saved = data.ToArray();
-				using var source = this.fileSnapshot == null ? null :
-					DeviceFileSnapshot.OpenVerified(Device.FilePath, this.fileSnapshot.Length, 0, this.fileSnapshot);
-				FileReplacement.Write(Device.FilePath, stream => stream.Write(saved),
-					path => this.openStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None),
-					createOnly: this.fileSnapshot == null);
+				using (Device.BeginFileEdit())
+				{
+					using var source = this.fileSnapshot == null ? null :
+						DeviceFileSnapshot.OpenVerified(Device.FilePath, this.fileSnapshot.Length, 0, this.fileSnapshot);
+					FileReplacement.Write(Device.FilePath, stream => stream.Write(saved),
+						path => this.openStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None),
+						createOnly: this.fileSnapshot == null);
+				}
 				this.fileSnapshot = saved;
 
 				this.readBytes.Clear();
@@ -494,14 +496,16 @@ namespace MixGui.Components
 			if (Device == null)
 				return;
 
-			DeviceFileOperations.EnsureReplaceable(Device, ReadOnly, ChangesPending);
 			using var pause = this.monitor.Pause();
-			using var source = File.OpenRead(filePath);
-			// Validate the same bytes we will publish, keeping the source locked against writes.
-			this.readDeviceBytes(source, this.deviceBytesPerRecord);
-			source.Position = 0;
-			FileReplacement.Write(Device.FilePath, source.CopyTo);
-			Device.Reset();
+			using (DeviceFileOperations.BeginReplacement(Device, ReadOnly, ChangesPending))
+			{
+				using var source = File.OpenRead(filePath);
+				// Validate the same bytes we will publish, keeping the source locked against writes.
+				this.readDeviceBytes(source, this.deviceBytesPerRecord);
+				source.Position = 0;
+				FileReplacement.Write(Device.FilePath, source.CopyTo);
+				Device.Reset();
+			}
 			LoadRecords();
 		}
 	}
