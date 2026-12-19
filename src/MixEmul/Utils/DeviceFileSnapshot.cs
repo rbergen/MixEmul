@@ -13,10 +13,10 @@ internal static class DeviceFileSnapshot
 		return bytes;
 	}
 
-	// Keep in-place writers out until the staged replacement is published.
+	// Deny writes and replacement while the new file is staged.
 	public static FileStream OpenVerified(string path, long? length, long offset, byte[] expected)
 	{
-		var source = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+		var source = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
 		try
 		{
 			if ((length.HasValue && source.Length != length) ||

@@ -22,7 +22,7 @@ internal static class BinaryDeviceFile
 			source.CopyTo(destination);
 			destination.Position = offset;
 			destination.Write(saved);
-		});
+		}, original: source);
 		return saved;
 	}
 
@@ -37,6 +37,6 @@ internal static class BinaryDeviceFile
 		{
 			source.CopyTo(destination);
 			destination.SetLength(newLength);
-		});
+		}, original: source);
 	}
 }

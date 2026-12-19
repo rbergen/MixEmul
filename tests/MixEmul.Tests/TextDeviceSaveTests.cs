@@ -48,15 +48,44 @@ public sealed class TextDeviceSaveTests : IDisposable
 	});
 
 	[Fact]
-	public Task InputStartingDuringPublicationWaitsForTheNewDeck() => UiThread.Run(() =>
+	public Task ExternalReplacementCannotDisplaceTheVerifiedFileDuringStaging() => UiThread.Run(() =>
+	{
+		string path = Path.Combine(directory.FullName, "cards.mixdev");
+		string other = Path.Combine(directory.FullName, "other.mixdev");
+		File.WriteAllText(path, "ORIGINAL");
+		File.WriteAllText(other, "EXTERNAL");
+		Exception conflict = null;
+		FileStream Open(string name, FileMode mode, FileAccess access, FileShare share)
+		{
+			if (mode == FileMode.CreateNew)
+				conflict = Record.Exception(() => File.Replace(other, path, null));
+			return FileBasedDevice.OpenStream(name, mode, access, share);
+		}
+
+		using var editor = new TextFileDeviceEditor();
+		editor.Initialize(CardReaderDevice.BytesPerRecord, Open, TextReadStep.ReadBytes, TextWriteStep.WriteBytes);
+		Assert.True(editor.SetDevice(new CardReaderDevice(16) { FilePath = path }));
+		Assert.IsType<Button>(Assert.Single(editor.Controls.Find("mAppendButton", true))).PerformClick();
+
+		Assert.True(editor.TryWriteRecords(out var error), error?.Message);
+		Assert.True(conflict is IOException or UnauthorizedAccessException);
+		Assert.Equal("EXTERNAL", File.ReadAllText(other));
+		Assert.Equal(new[] { "ORIGINAL", "" }, File.ReadAllLines(path));
+	});
+
+	[Theory]
+	[InlineData(16)]
+	[InlineData(20)]
+	public Task InputStartingDuringPublicationWaitsForTheNewDeck(int unit) => UiThread.Run(() =>
 	{
 		using var completed = new ManualResetEventSlim();
 		using var machine = new MixLib.Mix { RunDetached = true };
-		var program = MixAssembler.Assembler.Assemble([" IN 100(16)", " HLT", " END 0"]);
+		var program = MixAssembler.Assembler.Assemble([$" IN 100({unit})", " HLT", " END 0"]);
 		Assert.True(machine.LoadInstructionInstances(program.Instances, program.Symbols));
 		machine.StepPerformed += (_, _) => completed.Set();
 		var reader = (CardReaderDevice)machine.Devices[16];
 		reader.FilePath = Path.Combine(directory.FullName, "cards.mixdev");
+		((FileBasedDevice)machine.Devices[unit]).FilePath = reader.FilePath;
 		bool overlapped = false;
 		FileStream Open(string path, FileMode mode, FileAccess access, FileShare share)
 		{
@@ -78,7 +107,7 @@ public sealed class TextDeviceSaveTests : IDisposable
 		Assert.True(editor.TryWriteRecords(out var error), error?.Message);
 		Assert.True(completed.Wait(TimeSpan.FromSeconds(5)));
 		Assert.False(overlapped);
-		Assert.False(reader.Busy);
+		Assert.False(machine.Devices[unit].Busy);
 		Assert.Equal('N', (char)machine.Memory[100][0]);
 		Assert.Equal("NEW", File.ReadAllText(reader.FilePath));
 	});

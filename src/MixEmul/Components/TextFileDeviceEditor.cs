@@ -371,7 +371,7 @@ namespace MixGui.Components
 						DeviceFileSnapshot.OpenVerified(Device.FilePath, this.fileSnapshot.Length, 0, this.fileSnapshot);
 					FileReplacement.Write(Device.FilePath, stream => stream.Write(saved),
 						path => this.openStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None),
-						createOnly: this.fileSnapshot == null);
+						createOnly: this.fileSnapshot == null, original: source);
 				}
 				this.fileSnapshot = saved;
 
@@ -503,7 +503,10 @@ namespace MixGui.Components
 				// Validate the same bytes we will publish, keeping the source locked against writes.
 				this.readDeviceBytes(source, this.deviceBytesPerRecord);
 				source.Position = 0;
-				FileReplacement.Write(Device.FilePath, source.CopyTo);
+				using var original = File.Exists(Device.FilePath)
+					? DeviceFileSnapshot.OpenVerified(Device.FilePath, null, 0, null)
+					: null;
+				FileReplacement.Write(Device.FilePath, source.CopyTo, createOnly: original == null, original: original);
 				Device.Reset();
 			}
 			LoadRecords();
