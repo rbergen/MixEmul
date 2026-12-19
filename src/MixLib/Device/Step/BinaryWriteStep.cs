@@ -18,30 +18,28 @@ namespace MixLib.Device.Step
 
 		public static void WriteWords(Stream stream, int wordCount, IFullWord[] writeWords)
 		{
-			MixByte[] writeBytes = new MixByte[writeWords.Length * (FullWord.ByteCount + 1)];
-
-			int byteIndex = 0;
-			foreach (IFullWord currentWord in writeWords)
+			var buffer = BinaryRecord.CreateBuffer(wordCount);
+			int count = Math.Min(wordCount, writeWords.Length);
+			int offset = 0;
+			for (int i = 0; i < count; i++)
 			{
-				writeBytes[byteIndex++] = currentWord.Sign.ToChar();
-
-				foreach (MixByte currentByte in currentWord)
-					writeBytes[byteIndex++] = currentByte;
+				var word = writeWords[i];
+				buffer[offset++] = new MixByte(word.Sign.ToChar());
+				for (int j = 0; j < FullWord.ByteCount; j++)
+					buffer[offset++] = word[j];
 			}
 
-			WriteBytes(stream, wordCount, writeBytes);
+			BinaryRecord.Write(stream, buffer);
 		}
 
 		public static void WriteBytes(Stream stream, int wordCount, MixByte[] writeBytes)
 		{
-			byte[] buffer = new byte[wordCount * (FullWord.ByteCount + 1)];
-			var bytesToWriteCount = Math.Min(buffer.Length, writeBytes.Length);
+			var buffer = BinaryRecord.CreateBuffer(wordCount);
+			int count = Math.Min(buffer.Length, writeBytes.Length);
+			for (int i = 0; i < count; i++)
+				buffer[i] = writeBytes[i];
 
-			for (int index = 0; index < bytesToWriteCount; index++)
-				buffer[index] = writeBytes[index];
-
-			stream.Write(buffer, 0, buffer.Length);
-			stream.Flush();
+			BinaryRecord.Write(stream, buffer);
 		}
 
 		private new class Instance(StreamStatus streamStatus, int recordWordCount) : StreamStep.Instance(streamStatus)

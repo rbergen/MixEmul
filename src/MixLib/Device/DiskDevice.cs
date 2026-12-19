@@ -4,7 +4,6 @@ using MixLib.Device.Settings;
 using MixLib.Device.Step;
 using MixLib.Events;
 using MixLib.Misc;
-using MixLib.Type;
 
 namespace MixLib.Device
 {
@@ -35,7 +34,7 @@ namespace MixLib.Device
 			=> true;
 
 		public static long CalculateBytePosition(long sector)
-			=> sector * WordsPerSector * (FullWord.ByteCount + 1);
+			=> sector * WordsPerSector * BinaryRecord.BytesPerWord;
 
 		public sealed override void UpdateSettings()
 		{
@@ -82,7 +81,7 @@ namespace MixLib.Device
 		public static new FileStream OpenStream(string fileName, FileMode fileMode, FileAccess fileAccess, FileShare fileShare)
 		{
 			var stream = FileBasedDevice.OpenStream(fileName, fileMode, fileAccess, fileShare);
-			long byteCount = SectorCount * WordsPerSector * (FullWord.ByteCount + 1);
+			long byteCount = CalculateBytePosition(SectorCount);
 
 			var bytesToWrite = (int)(byteCount - stream.Length);
 			if (bytesToWrite > 0)
@@ -156,7 +155,7 @@ namespace MixLib.Device
 						desiredPosition = 0L;
 
 					else if (Operands.Sector >= SectorCount)
-						desiredPosition = (SectorCount - 1) * WordsPerSector * (FullWord.ByteCount + 1);
+						desiredPosition = CalculateBytePosition(SectorCount - 1);
 
 					StreamStatus.Position = desiredPosition;
 

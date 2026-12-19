@@ -4,7 +4,6 @@ using MixLib.Device.Settings;
 using MixLib.Device.Step;
 using MixLib.Events;
 using MixLib.Misc;
-using MixLib.Type;
 
 namespace MixLib.Device
 {
@@ -17,7 +16,7 @@ namespace MixLib.Device
 		private const string WindingDescription = "Winding tape";
 
 		public const int WordsPerRecord = 100;
-		private const int BytesPerRecord = WordsPerRecord * (FullWord.ByteCount + 1);
+		private const int BytesPerRecord = WordsPerRecord * BinaryRecord.BytesPerWord;
 
 		public TapeDevice(int id) : base(id, FileNamePrefix)
 			=> UpdateSettings();
@@ -129,7 +128,7 @@ namespace MixLib.Device
 							InitiateStreamPosition();
 
 						this.ticksLeft = (Operands.MValue == 0
-							? (StreamStatus.Position / ((FullWord.ByteCount + 1) * WordsPerRecord))
+							? (StreamStatus.Position / BytesPerRecord)
 							: Math.Abs(Operands.MValue)) * DeviceSettings.GetTickCount(DeviceSettings.TapeRecordWind);
 					}
 
@@ -144,7 +143,7 @@ namespace MixLib.Device
 						return true;
 					}
 
-					long currentPosition = StreamStatus.Position + Operands.MValue * WordsPerRecord * (FullWord.ByteCount + 1);
+					long currentPosition = StreamStatus.Position + CalculateBytePosition(Operands.MValue);
 
 					if (currentPosition < 0L)
 						currentPosition = 0L;

@@ -18,43 +18,23 @@ namespace MixLib.Device.Step
 		public override StreamStep.Instance CreateStreamInstance(StreamStatus streamStatus) => new Instance(streamStatus, this.recordWordCount);
 
 		public static MixByte[] ReadBytes(Stream stream, int wordCount)
-		{
-			var buffer = new byte[wordCount * (FullWord.ByteCount + 1)];
-
-			int readByteCount = stream.Read(buffer, 0, buffer.Length);
-			var readBytes = new MixByte[buffer.Length];
-
-			for (int index = 0; index < readByteCount; index++)
-				readBytes[index] = buffer[index];
-
-			for (int index = readByteCount; index < readBytes.Length; index++)
-				readBytes[index] = 0;
-
-			return readBytes;
-		}
+			=> Array.ConvertAll(BinaryRecord.Read(stream, wordCount), value => new MixByte(value));
 
 		public static IFullWord[] ReadWords(Stream stream, int wordCount)
 		{
-			var readBytes = ReadBytes(stream, wordCount);
-
-			IFullWord[] readWords = new IFullWord[wordCount];
-			IFullWord currentWord;
-			int byteIndex = 0;
-
-			for (int i = 0; i < wordCount; i++)
+			var buffer = BinaryRecord.Read(stream, wordCount);
+			var words = new IFullWord[wordCount];
+			int offset = 0;
+			for (int i = 0; i < words.Length; i++)
 			{
-				currentWord = new FullWord
-				{
-					Sign = readBytes[byteIndex++].ToSign()
-				};
-
+				var word = new FullWord { Sign = new MixByte(buffer[offset++]).ToSign() };
 				for (int j = 0; j < FullWord.ByteCount; j++)
-					currentWord[j] = readBytes[byteIndex++];
+					word[j] = buffer[offset++];
 
-				readWords[i] = currentWord;
+				words[i] = word;
 			}
 
-			return readWords;
+			return words;
 		}
 
 		private new class Instance(StreamStatus streamStatus, int recordWordCount) : StreamStep.Instance(streamStatus)
