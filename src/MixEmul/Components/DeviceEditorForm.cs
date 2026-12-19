@@ -1,6 +1,7 @@
 ﻿using System;
 using System.ComponentModel;
 using System.Windows.Forms;
+using MixGui.Settings;
 using MixLib;
 using MixLib.Device;
 using MixLib.Device.Step;
@@ -19,7 +20,6 @@ namespace MixGui.Components
 		private Devices devices;
 		private int lastSelectedDisk;
 		private int lastSelectedTape;
-		private int lastSelectedDeviceTab;
 
 		public DeviceEditorForm(Devices devices = null)
 		{
@@ -33,8 +33,6 @@ namespace MixGui.Components
 			this.paperTapeEditor.Initialize(PaperTapeDevice.BytesPerRecord, FileBasedDevice.OpenStream, TextReadStep.ReadBytes, TextWriteStep.WriteBytes);
 
 			Devices = devices;
-
-			this.lastSelectedDeviceTab = 0;
 		}
 
 		private void CloseButton_Click(object sender, EventArgs e)
@@ -84,7 +82,7 @@ namespace MixGui.Components
 
 		public new void Hide()
 		{
-			if (SaveCurrentTabRecord())
+			if (SavePendingChanges())
 				base.Hide();
 		}
 
@@ -208,21 +206,12 @@ namespace MixGui.Components
 
 		private bool UpdateDiskControls()
 		{
-			bool success = true;
+			var selected = (DiskDevice)this.diskSelectorComboBox.SelectedItem;
+			if (!this.diskEditor.SetDevice(selected))
+				return false;
 
-			if (this.lastSelectedDisk != this.diskSelectorComboBox.SelectedIndex)
-				success = this.diskEditor.SaveCurrentSector();
-
-			if (success)
-			{
-				var selectedDisk = (DiskDevice)this.diskSelectorComboBox.SelectedItem;
-				success = this.diskEditor.SetDevice(selectedDisk);
-
-				if (success)
-					this.diskPathBox.Text = selectedDisk.FilePath;
-			}
-
-			return success;
+			this.diskPathBox.Text = selected.FilePath;
+			return true;
 		}
 
 		public void UpdateLayout()
@@ -237,21 +226,12 @@ namespace MixGui.Components
 
 		private bool UpdateTapeControls()
 		{
-			bool success = true;
+			var selected = (TapeDevice)this.tapeSelectorComboBox.SelectedItem;
+			if (!this.tapeEditor.SetDevice(selected))
+				return false;
 
-			if (this.lastSelectedTape != this.tapeSelectorComboBox.SelectedIndex)
-				success = this.tapeEditor.SaveCurrentSector();
-
-			if (success)
-			{
-				var selectedTape = (TapeDevice)this.tapeSelectorComboBox.SelectedItem;
-				success = this.tapeEditor.SetDevice(selectedTape);
-
-				if (success)
-					this.tapePathBox.Text = selectedTape.FilePath;
-			}
-
-			return success;
+			this.tapePathBox.Text = selected.FilePath;
+			return true;
 		}
 
 		private void DeviceEditorForm_ResizeBegin(object sender, EventArgs e)
@@ -281,29 +261,25 @@ namespace MixGui.Components
 			Hide();
 		}
 
-		private void DeviceTypeTabs_SelectedIndexChanged(object sender, EventArgs e)
+		private void DeviceTypeTabs_Deselecting(object sender, TabControlCancelEventArgs e)
 		{
-			if (this.deviceTypeTabs.SelectedIndex == this.lastSelectedDeviceTab)
-				return;
-
-			if (SaveCurrentTabRecord())
-				this.lastSelectedDeviceTab = this.deviceTypeTabs.SelectedIndex;
-
-			else
-				this.deviceTypeTabs.SelectedIndex = this.lastSelectedDeviceTab;
+			if (!SavePendingChanges())
+				e.Cancel = true;
 		}
 
-		private bool SaveCurrentTabRecord()
-			=> this.lastSelectedDeviceTab switch
-			{
-				TapesTabIndex => this.tapeEditor.SaveCurrentSector(),
-				DisksTabIndex => this.diskEditor.SaveCurrentSector(),
-				CardReaderTabIndex => this.cardReaderEditor.Save(),
-				CardWriterTabIndex => this.cardWriterEditor.Save(),
-				PrinterTabIndex => this.printerEditor.Save(),
-				PaperTapeTabIndex => this.paperTapeEditor.Save(),
-				_ => true
-			};
+		internal bool SavePendingChanges(Configuration pending = null)
+		{
+			// Preferences must flush edits to the old file before redirecting a device.
+			bool Save(FileBasedDevice device, Func<bool> save)
+				=> device == null || (pending != null && !RuntimeSettings.DevicePathChanged(pending, device)) || save();
+
+			return Save(this.tapeEditor.Device, this.tapeEditor.SaveCurrentSector)
+				&& Save(this.diskEditor.Device, this.diskEditor.SaveCurrentSector)
+				&& Save(this.cardReaderEditor.Device, this.cardReaderEditor.Save)
+				&& Save(this.cardWriterEditor.Device, this.cardWriterEditor.Save)
+				&& Save(this.printerEditor.Device, this.printerEditor.Save)
+				&& Save(this.paperTapeEditor.Device, this.paperTapeEditor.Save);
+		}
 
 		private void DeleteBinaryDeviceFile(string deviceName, BinaryFileDeviceEditor editor)
 		{

@@ -51,6 +51,8 @@ namespace MixGui.Components
 			SetDeviceRecordCount(1);
 		}
 
+		internal FileBasedDevice Device => this.device;
+
 		public long DeviceRecordCount
 			=> this.deviceRecordCount;
 

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using MixGui.Utils;
 using MixLib;
@@ -47,9 +49,16 @@ internal static class RuntimeSettings
 		DeviceSettings.DeviceReloadInterval = configuration.DeviceReloadInterval;
 	}
 
+	public static bool DevicePathChanged(Configuration configuration, FileBasedDevice device)
+	{
+		string directory = configuration.DeviceFilesDirectory ?? DeviceSettings.DefaultDeviceFilesDirectory;
+		string file = configuration.DeviceFilePaths.GetValueOrDefault(device.Id);
+		return Path.Combine(directory, file ?? device.DefaultFileName) != device.FilePath;
+	}
+
 	public static void ApplyDevicePaths(Configuration configuration, Devices devices)
 	{
 		foreach (var device in devices.OfType<FileBasedDevice>())
-			device.FilePath = configuration.DeviceFilePaths.TryGetValue(device.Id, out var path) ? path : null;
+			device.FilePath = configuration.DeviceFilePaths.GetValueOrDefault(device.Id);
 	}
 }

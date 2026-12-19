@@ -207,7 +207,7 @@
 			this.deviceTypeTabs.SelectedIndex = 0;
 			this.deviceTypeTabs.Size = new System.Drawing.Size(512, 396);
 			this.deviceTypeTabs.TabIndex = 0;
-			this.deviceTypeTabs.SelectedIndexChanged += new System.EventHandler(this.DeviceTypeTabs_SelectedIndexChanged);
+			this.deviceTypeTabs.Deselecting += this.DeviceTypeTabs_Deselecting;
 			// 
 			// mTapesTab
 			// 

@@ -170,7 +170,10 @@ namespace MixGui
 		private void PreferencesMenuItem_Click(object sender, EventArgs e)
 		{
 			var pending = this.configuration.CopyForEditing();
-			using var dialog = new PreferencesForm(pending, this.mix.Devices, this.defaultDirectory);
+			using var dialog = new PreferencesForm(pending, this.mix.Devices, this.defaultDirectory)
+			{
+				BeforeSave = this.deviceEditor.SavePendingChanges
+			};
 			var teletypeWasOnTop = DisableTeletypeOnTop();
 			try
 			{
@@ -248,7 +251,11 @@ namespace MixGui
 			if (this.shutdownStarted)
 				return;
 
+			if (!this.deviceEditor.SavePendingChanges())
+				return;
+
 			this.shutdownStarted = true;
+			this.deviceEditor.Enabled = false;
 			Enabled = false;
 			this.configuration.MainWindowState = WindowState;
 			this.configuration.DeviceEditorWindowLocation = this.deviceEditor.Location;

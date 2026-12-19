@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -391,7 +392,8 @@ namespace MixGui.Components
 		{
 			try
 			{
-				SavePreferences();
+				if (!SavePreferences())
+					return;
 			}
 			catch (Exception exception)
 			{
@@ -402,7 +404,10 @@ namespace MixGui.Components
 			DialogResult = DialogResult.OK;
 		}
 
-		internal void SavePreferences()
+		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+		internal Func<Configuration, bool> BeforeSave { get; init; }
+
+		internal bool SavePreferences()
 		{
 			this.configuration.Colors = this.colorSelectionBox.Items.Cast<ColorComboBoxItem>()
 				.Where(item => !item.IsDefault).ToDictionary(item => item.Name, item => item.Color);
@@ -418,7 +423,11 @@ namespace MixGui.Components
 				? [.. this.loaderCardTextBoxes.Select(box => box.MixByteCollectionValue.ToString(true))]
 				: null;
 
+			if (BeforeSave?.Invoke(this.configuration) == false)
+				return false;
+
 			this.configuration.Save(this.defaultDirectory);
+			return true;
 		}
 
 		private void TickCountBox_ValueChanged(LongValueTextBox source, LongValueTextBox.ValueChangedEventArgs args)
