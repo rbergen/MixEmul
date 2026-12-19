@@ -1,4 +1,4 @@
-﻿using MixLib.Instruction;
+using MixLib.Instruction;
 using MixLib.Misc;
 using MixLib.Modules.Settings;
 using MixLib.Settings;
@@ -22,16 +22,7 @@ namespace MixLib.Modules
 		private readonly int memoryWordCount;
 		private readonly Memory fullMemory;
 		private readonly MemoryView memory;
-		private readonly Registers registers;
-		private RunStatus status;
-		private int? accAddress;
-		private int? prenormAddress;
-		private int? exitAddress;
-		private int? unexpectedOverflowAddress;
-		private int? exponentOverflowAddress;
-		private int? exponentUnderflowAddress;
-		private int? fixOverflowAddress;
-		private int? divisionByZeroAddress;
+		private ModuleAddresses addresses;
 
 		public SymbolCollection Symbols { get; private set; }
 
@@ -41,9 +32,7 @@ namespace MixLib.Modules
 			this.memoryWordCount = ModuleSettings.FloatingPointMemoryWordCount;
 			this.fullMemory = new Memory(0, this.memoryWordCount + 8);
 			this.memory = new MemoryView(this.fullMemory, 0, this.memoryWordCount - 1, 0);
-			this.registers = new Registers();
 			ProgramCounter = 0;
-			this.status = RunStatus.Idle;
 		}
 
 		// The words after the module program hold the calling machine's registers.
@@ -71,11 +60,7 @@ namespace MixLib.Modules
 		public override void ResetProfilingCounts()
 			=> this.fullMemory.ResetProfilingCounts();
 
-		public override RunStatus Status
-		{
-			get => this.status;
-			protected set => this.status = value;
-		}
+		public override RunStatus Status { get; protected set; } = RunStatus.Idle;
 
 		public override void Halt(int code)
 		{
@@ -95,44 +80,39 @@ namespace MixLib.Modules
 		public override void Reset()
 		{
 			ClearInstructionState();
-			this.registers.Reset();
 
 			ProgramCounter = 0;
 			AddLogLine(new LogLine(ModuleName, Severity.Info, "Reset", "Module reset"));
 			Status = RunStatus.Idle;
 		}
 
-		private int? GetSymbolAddress(string name)
-			=> Symbols[name] is not IValueSymbol symbol ? null : (int?)symbol.Value;
+		private readonly struct ModuleAddresses(SymbolCollection symbols)
+		{
+			public int? Accumulator { get; } = GetSymbolAddress(symbols, AccSymbol);
+			public int? Prenorm { get; } = GetSymbolAddress(symbols, PrenormSymbol);
+			public int? Exit { get; } = GetSymbolAddress(symbols, ExitSymbol);
+			public int? UnexpectedOverflow { get; } = GetSymbolAddress(symbols, UnexpectedOverflowSymbol);
+			public int? ExponentOverflow { get; } = GetSymbolAddress(symbols, ExponentOverflowSymbol);
+			public int? ExponentUnderflow { get; } = GetSymbolAddress(symbols, ExponentUnderflowSymbol);
+			public int? FixOverflow { get; } = GetSymbolAddress(symbols, FixOverflowSymbol);
+			public int? DivisionByZero { get; } = GetSymbolAddress(symbols, DivisionByZeroSymbol);
+		}
+
+		private static int? GetSymbolAddress(SymbolCollection symbols, string name)
+			=> symbols?[name] is IValueSymbol symbol ? (int)symbol.Value : null;
 
 		public override bool LoadInstructionInstances(InstructionInstanceBase[] instances, SymbolCollection symbols)
 		{
 			this.memory.Reset();
 			Symbols = null;
-			this.accAddress = null;
-			this.prenormAddress = null;
-			this.exitAddress = null;
-			this.unexpectedOverflowAddress = null;
-			this.exponentOverflowAddress = null;
-			this.exponentUnderflowAddress = null;
-			this.fixOverflowAddress = null;
-			this.divisionByZeroAddress = null;
+			this.addresses = default;
 
 			if (!base.LoadInstructionInstances(instances, symbols))
 				return false;
 
 			Symbols = symbols;
-			this.accAddress = GetSymbolAddress(AccSymbol);
-			this.prenormAddress = GetSymbolAddress(PrenormSymbol);
-			this.exitAddress = GetSymbolAddress(ExitSymbol);
-			this.unexpectedOverflowAddress = GetSymbolAddress(UnexpectedOverflowSymbol);
-			this.exponentOverflowAddress = GetSymbolAddress(ExponentOverflowSymbol);
-			this.exponentUnderflowAddress = GetSymbolAddress(ExponentUnderflowSymbol);
-			this.fixOverflowAddress = GetSymbolAddress(FixOverflowSymbol);
-			this.divisionByZeroAddress = GetSymbolAddress(DivisionByZeroSymbol);
-
+			this.addresses = new ModuleAddresses(symbols);
 			ValidateAddresses(Severity.Warning);
-
 			return true;
 		}
 
@@ -149,13 +129,15 @@ namespace MixLib.Modules
 
 		private bool ValidateAddresses(Severity severity)
 		{
-			if (this.accAddress == null || this.prenormAddress == null || this.exitAddress == null)
+			if (this.addresses.Accumulator == null || this.addresses.Prenorm == null || this.addresses.Exit == null)
 			{
 				AddLogLine(new LogLine(MyModuleName, severity, "Symbols unset", $"Symbols {AccSymbol}, {PrenormSymbol} and/or {ExitSymbol} are unset"));
 				return false;
 			}
 
-			return ValidateAddress(severity, AccSymbol, this.accAddress.Value) && ValidateAddress(severity, PrenormSymbol, this.prenormAddress.Value) && ValidateAddress(severity, ExitSymbol, this.exitAddress.Value);
+			return ValidateAddress(severity, AccSymbol, this.addresses.Accumulator.Value) &&
+				ValidateAddress(severity, PrenormSymbol, this.addresses.Prenorm.Value) &&
+				ValidateAddress(severity, ExitSymbol, this.addresses.Exit.Value);
 		}
 
 		public bool ValidateCall(string mnemonic)
@@ -163,20 +145,20 @@ namespace MixLib.Modules
 			if (!ValidateAddresses(Severity.Error))
 				return false;
 
-			long? instructionValue = GetSymbolAddress(mnemonic);
+			int? instructionValue = GetSymbolAddress(Symbols, mnemonic);
 			if (instructionValue == null)
 			{
-				AddLogLine(new LogLine(MyModuleName, Severity.Error, "Symbol unset", string.Format("Symbol for mnemonic {0} unset", mnemonic)));
+				AddLogLine(new LogLine(MyModuleName, Severity.Error, "Symbol unset", $"Symbol for mnemonic {mnemonic} unset"));
 				return false;
 			}
 
-			return ValidateAddress(Severity.Error, mnemonic, (int)instructionValue.Value);
+			return ValidateAddress(Severity.Error, mnemonic, instructionValue.Value);
 		}
 
 		public bool PreparePrenorm(IFullWord rAValue)
 		{
 			Registers.RA.LongValue = rAValue.LongValue;
-			ProgramCounter = this.prenormAddress.Value;
+			ProgramCounter = this.addresses.Prenorm.Value;
 
 			if (IsBreakpointSet(ProgramCounter))
 			{
@@ -189,7 +171,7 @@ namespace MixLib.Modules
 
 		private bool PrepareCall(string mnemonic)
 		{
-			ProgramCounter = GetSymbolAddress(mnemonic).Value;
+			ProgramCounter = GetSymbolAddress(Symbols, mnemonic).Value;
 
 			if (IsBreakpointSet(ProgramCounter))
 			{
@@ -210,7 +192,7 @@ namespace MixLib.Modules
 		public bool PrepareCall(string mnemonic, IFullWord rAValue, IFullWord paramValue)
 		{
 
-			Memory[this.accAddress.Value].LongValue = rAValue.LongValue;
+			Memory[this.addresses.Accumulator.Value].LongValue = rAValue.LongValue;
 			Registers.RA.LongValue = paramValue.LongValue;
 
 			return PrepareCall(mnemonic);
@@ -230,40 +212,40 @@ namespace MixLib.Modules
 		{
 			bool overflowDetected = false;
 
-			if (this.exitAddress == null)
+			if (this.addresses.Exit == null)
 			{
 				ReportRuntimeError($"Missing {ExitSymbol} symbol");
 				return false;
 			}
 
-			if (ProgramCounter == this.exitAddress.Value)
+			if (ProgramCounter == this.addresses.Exit.Value)
 			{
 				Status = RunStatus.Idle;
 				return false;
 			}
 
-			if (this.unexpectedOverflowAddress != null && ProgramCounter == this.unexpectedOverflowAddress.Value)
+			if (ProgramCounter == this.addresses.UnexpectedOverflow)
 			{
 				ReportRuntimeError("Overflow set at instruction start");
 				return true;
 			}
 
-			if (this.exponentOverflowAddress != null && ProgramCounter == this.exponentOverflowAddress.Value)
+			if (ProgramCounter == this.addresses.ExponentOverflow)
 			{
 				AddLogLine(new LogLine(MyModuleName, Severity.Info, "Overflow", "Exponent overflow detected"));
 				overflowDetected = true;
 			}
-			else if (this.exponentUnderflowAddress != null && ProgramCounter == this.exponentUnderflowAddress.Value)
+			else if (ProgramCounter == this.addresses.ExponentUnderflow)
 			{
 				AddLogLine(new LogLine(MyModuleName, Severity.Info, "Underflow", "Exponent underflow detected"));
 				overflowDetected = true;
 			}
-			else if (this.fixOverflowAddress != null && ProgramCounter == this.fixOverflowAddress.Value)
+			else if (ProgramCounter == this.addresses.FixOverflow)
 			{
 				AddLogLine(new LogLine(MyModuleName, Severity.Info, "Overflow", "Float to fix overflow detected"));
 				overflowDetected = true;
 			}
-			else if (this.divisionByZeroAddress != null && ProgramCounter == this.divisionByZeroAddress.Value)
+			else if (ProgramCounter == this.addresses.DivisionByZero)
 			{
 				AddLogLine(new LogLine(MyModuleName, Severity.Info, "Overflow", "Division by zero detected"));
 				overflowDetected = true;

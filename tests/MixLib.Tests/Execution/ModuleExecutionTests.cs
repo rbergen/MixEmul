@@ -60,13 +60,62 @@ public class ModuleExecutionTests
 		module.Status.Should().Be(ModuleBase.RunStatus.RuntimeError);
 	}
 
+	[Fact]
+	public void ReloadWithoutSymbolsDiscardsPreviousAddresses()
+	{
+		using var machine = Mix.CreateSynchronous();
+		var module = LoadModule(machine);
+		module.ValidateCall("PRENORM").Should().BeTrue();
+
+		module.LoadInstructionInstances([], null).Should().BeTrue();
+		module.Symbols.Should().BeNull();
+		module.ValidateCall("PRENORM").Should().BeFalse();
+		module.Tick().Should().BeFalse();
+		module.Status.Should().Be(ModuleBase.RunStatus.RuntimeError);
+	}
+
+	[Fact]
+	public void ReloadDropsOptionalOverflowHandlers()
+	{
+		using var machine = Mix.CreateSynchronous();
+		var module = LoadModule(machine);
+		LoadProgram(module, "OFLO NOP");
+		module.Tick().Should().BeTrue();
+		module.Status.Should().Be(ModuleBase.RunStatus.RuntimeError);
+
+		LoadProgram(module, " NOP");
+		module.Tick().Should().BeFalse();
+		module.Status.Should().Be(ModuleBase.RunStatus.Running);
+		module.ProgramCounter.Should().Be(1);
+	}
+
+	[Fact]
+	public void ModuleResetPreservesLoadedSymbolsAndMachineRegisters()
+	{
+		using var machine = Mix.CreateSynchronous();
+		var module = LoadModule(machine);
+		machine.Registers.RA.LongValue = -42;
+		module.ProgramCounter = 2;
+
+		module.Reset();
+
+		module.ProgramCounter.Should().Be(0);
+		module.ValidateCall("PRENORM").Should().BeTrue();
+		machine.Registers.RA.LongValue.Should().Be(-42);
+	}
+
 	private static FloatingPointModule LoadModule(Mix machine)
 	{
 		var module = new FloatingPointModule(machine);
-		var result = Assembler.Assemble([" JMP 2", "ACC CON 0", "PRENORM NOP", "EXIT NOP", " END 0"]);
+		LoadProgram(module, " JMP 2");
+		return module;
+	}
+
+	private static void LoadProgram(FloatingPointModule module, string firstLine)
+	{
+		var result = Assembler.Assemble([firstLine, "ACC CON 0", "PRENORM NOP", "EXIT NOP", " END 0"]);
 		result.Findings.ContainsErrors.Should().BeFalse();
 		module.LoadInstructionInstances(result.Instances, result.Symbols).Should().BeTrue();
-		return module;
 	}
 
 	private static void Tick(ModuleBase module)
