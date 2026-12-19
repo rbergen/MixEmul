@@ -48,25 +48,25 @@ namespace MixGui.Components
 
 		private void InitializeComponent()
 		{
-			var fullWord1 = new FullWord();
-			var mixByte1 = new MixByte();
-			var mixByte2 = new MixByte();
-			var mixByte3 = new MixByte();
-			var mixByte4 = new MixByte();
-			var mixByte5 = new MixByte();
-			var fullWord2 = new FullWord();
-			var mixByte6 = new MixByte();
-			var mixByte7 = new MixByte();
-			var mixByte8 = new MixByte();
-			var mixByte9 = new MixByte();
-			var mixByte10 = new MixByte();
-			var fullWord3 = new FullWord();
-			var mixByte11 = new MixByte();
-			var mixByte12 = new MixByte();
-			var mixByte13 = new MixByte();
-			var mixByte14 = new MixByte();
-			var mixByte15 = new MixByte();
-			var resources = new ComponentResourceManager(typeof(PreferencesForm));
+			FullWord fullWord1 = new FullWord();
+			MixByte mixByte1 = new MixByte();
+			MixByte mixByte2 = new MixByte();
+			MixByte mixByte3 = new MixByte();
+			MixByte mixByte4 = new MixByte();
+			MixByte mixByte5 = new MixByte();
+			FullWord fullWord2 = new FullWord();
+			MixByte mixByte6 = new MixByte();
+			MixByte mixByte7 = new MixByte();
+			MixByte mixByte8 = new MixByte();
+			MixByte mixByte9 = new MixByte();
+			MixByte mixByte10 = new MixByte();
+			FullWord fullWord3 = new FullWord();
+			MixByte mixByte11 = new MixByte();
+			MixByte mixByte12 = new MixByte();
+			MixByte mixByte13 = new MixByte();
+			MixByte mixByte14 = new MixByte();
+			MixByte mixByte15 = new MixByte();
+			ComponentResourceManager resources = new ComponentResourceManager(typeof(PreferencesForm));
 			this.colorsGroup = new GroupBox();
 			this.colorSetButton = new Button();
 			this.showColorLabel = new Label();
@@ -512,7 +512,7 @@ namespace MixGui.Components
 			this.loaderCard3TextBox.Location = new Point(0, 28);
 			this.loaderCard3TextBox.Margin = new Padding(0);
 			fullWord1.LongValue = 0;
-			fullWord1.Magnitude = [mixByte1, mixByte2, mixByte3, mixByte4, mixByte5];
+			fullWord1.Magnitude = new MixByte[] { mixByte1, mixByte2, mixByte3, mixByte4, mixByte5 };
 			fullWord1.MagnitudeLongValue = 0;
 			fullWord1.Sign = Word.Signs.Positive;
 			this.loaderCard3TextBox.MixByteCollectionValue = fullWord1;
@@ -534,7 +534,7 @@ namespace MixGui.Components
 			this.loaderCard2TextBox.Location = new Point(0, 14);
 			this.loaderCard2TextBox.Margin = new Padding(0);
 			fullWord2.LongValue = 0;
-			fullWord2.Magnitude = [mixByte6, mixByte7, mixByte8, mixByte9, mixByte10];
+			fullWord2.Magnitude = new MixByte[] { mixByte6, mixByte7, mixByte8, mixByte9, mixByte10 };
 			fullWord2.MagnitudeLongValue = 0;
 			fullWord2.Sign = Word.Signs.Positive;
 			this.loaderCard2TextBox.MixByteCollectionValue = fullWord2;
@@ -556,7 +556,7 @@ namespace MixGui.Components
 			this.loaderCard1TextBox.Location = new Point(0, 0);
 			this.loaderCard1TextBox.Margin = new Padding(0);
 			fullWord3.LongValue = 0;
-			fullWord3.Magnitude = [mixByte11, mixByte12, mixByte13, mixByte14, mixByte15];
+			fullWord3.Magnitude = new MixByte[] { mixByte11, mixByte12, mixByte13, mixByte14, mixByte15 };
 			fullWord3.MagnitudeLongValue = 0;
 			fullWord3.Sign = Word.Signs.Positive;
 			this.loaderCard1TextBox.MixByteCollectionValue = fullWord3;
