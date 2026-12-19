@@ -32,9 +32,40 @@ public class BundledProgramTests
 		if (input != null)
 			terminal.AddInputLine(input);
 
+		RunToHalt(machine, 1000);
+		(terminal.GetOutputLine()?.TrimEnd()).Should().Be(expected);
+		terminal.GetOutputLine().Should().BeNull();
+	}
+
+	[Fact]
+	public void EasterPrintsOneDatePerYearFrom1975Through2050()
+	{
+		var result = AssembleProgram("easter");
+		using var machine = Mix.CreateSynchronous();
+		machine.LoadInstructionInstances(result.Instances, result.Symbols).Should().BeTrue();
+		RunToHalt(machine, 100_000);
+
+		var terminal = machine.Devices.Teletype;
+		for (int year = 1975; year <= 2050; year++)
+		{
+			string line = terminal.GetOutputLine()?.Trim();
+			line.Should().EndWith($" {year}");
+			if (year == 1975)
+				line.Should().Be("30 MARCH 1975");
+			if (year == 2000)
+				line.Should().Be("23 APRIL 2000");
+			if (year == 2050)
+				line.Should().Be("10 APRIL 2050");
+		}
+
+		terminal.GetOutputLine().Should().BeNull();
+	}
+
+	private static void RunToHalt(Mix machine, int tickLimit)
+	{
 		// Bound both execution and the device work that continues after HLT.
 		bool halted = false;
-		for (int tick = 0; tick < 1000; tick++)
+		for (int tick = 0; tick < tickLimit; tick++)
 		{
 			machine.Tick();
 			halted |= machine.Status == ModuleBase.RunStatus.Halted;
@@ -44,8 +75,6 @@ public class BundledProgramTests
 
 		halted.Should().BeTrue();
 		machine.Status.Should().Be(ModuleBase.RunStatus.Idle);
-		(terminal.GetOutputLine()?.TrimEnd()).Should().Be(expected);
-		terminal.GetOutputLine().Should().BeNull();
 	}
 
 	private static AssemblyResult AssembleProgram(string name)
