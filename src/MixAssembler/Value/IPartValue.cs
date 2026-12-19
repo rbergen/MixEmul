@@ -19,20 +19,7 @@ namespace MixAssembler.Value
 			if (text[0] != TagCharacter)
 				return null;
 
-			// the actual fieldspec can be any expression...
-			var expression = ExpressionValue.ParseValue(text[1..], sectionCharIndex + 1, status);
-
-			if (expression == null)
-				return null;
-
-			var value = expression.GetValue(status.LocationCounter);
-
-			// ... as long as it is within the range of valid MIX byte values
-			if (value >= MixByte.MinValue && value <= MixByte.MaxValue)
-				return expression;
-
-			status.ReportParsingError(sectionCharIndex, text.Length, "index value invalid");
-			return null;
+			return ExpressionValue.ParseByte(text, 1.., sectionCharIndex, "index", status);
 		}
 	}
 }

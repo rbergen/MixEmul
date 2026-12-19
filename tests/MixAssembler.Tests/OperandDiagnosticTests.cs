@@ -1,3 +1,9 @@
+using MixAssembler.Instruction;
+using MixAssembler.Value;
+using MixLib;
+using MixLib.Instruction;
+using MixLib.Type;
+
 namespace MixAssembler.Tests;
 
 public class OperandDiagnosticTests
@@ -9,6 +15,9 @@ public class OperandDiagnosticTests
 	[InlineData(" CON 1H+2", 1, 1, "definition")]
 	[InlineData(" LDA 6/MISSING", 2, 7, "MISSING")]
 	[InlineData(" LDA 6//MISSING", 3, 7, "MISSING")]
+	[InlineData(" LDA -4096,1(5)", 0, 5, "address value -4096 invalid")]
+	[InlineData(" LDA =3,4(?)=", 4, 3, "unable to parse field")]
+	[InlineData(" CON 5,?", 2, 1, "unable to parse value")]
 	[InlineData(" LDA 6/0", 2, 1, "division by zero")]
 	[InlineData(" LDA 1,6//0", 5, 1, "division by zero")]
 	[InlineData(" LDA 1(6/0)", 4, 1, "division by zero")]
@@ -63,5 +72,34 @@ public class OperandDiagnosticTests
 		result.Findings[0].LineNumber.Should().Be(0);
 		result.Findings[1].LineNumber.Should().Be(1);
 		result.Findings[1].Message.Should().Contain("unable to parse value");
+	}
+
+	[Theory]
+	[InlineData(64, 5, 1, 2)]
+	[InlineData(256, 5, 1, 2)]
+	[InlineData(0, 64, 3, 3)]
+	[InlineData(0, 256, 3, 3)]
+	public void EncodingRejectsOutOfRangeBytesBeforeConversion(long index, long field, int start, int length)
+	{
+		var status = new AssemblingStatus();
+		var operands = new MixInstructionParameters(new NumberValue(1), 1, new NumberValue(index), 3, new NumberValue(field), 6);
+		operands.CreateInstance(InstructionSet.Instance["LDA"], status).Should().BeNull();
+		var error = status.Findings.Should().ContainSingle().Which;
+		error.StartCharIndex.Should().Be(start);
+		error.Length.Should().Be(length);
+	}
+
+	[Theory]
+	[InlineData("-0", Word.Signs.Negative, 0, 0)]
+	[InlineData("63", Word.Signs.Positive, 0, 63)]
+	[InlineData("-64", Word.Signs.Negative, 1, 0)]
+	[InlineData("4095", Word.Signs.Positive, 63, 63)]
+	public void EncodesAddressBytesWithoutChangingTheSuffix(string address, Word.Signs sign, int high, int low)
+	{
+		var result = Assembler.AssembleInstruction($"LDA {address},6(1:5)", 0);
+		var word = result.Instance.Should().BeOfType<MixInstruction.Instance>().Which.InstructionWord;
+		word.Sign.Should().Be(sign);
+		new[] { (int)word[0], (int)word[1], (int)word[2], (int)word[3], (int)word[4] }
+			.Should().Equal(high, low, 6, 13, 8);
 	}
 }

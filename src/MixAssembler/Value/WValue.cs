@@ -18,7 +18,7 @@ namespace MixAssembler.Value
 				if (fieldStart < 0)
 					fieldStart = part.Length;
 
-				var value = ExpressionValue.ParseValue(part[..fieldStart], sectionCharIndex, status);
+				var value = status.ParseOperand(part[..fieldStart], sectionCharIndex, "value", ExpressionValue.ParseValue);
 				if (value == null)
 					return null;
 
@@ -33,7 +33,7 @@ namespace MixAssembler.Value
 				if (fieldStart < part.Length)
 				{
 					int offset = sectionCharIndex + fieldStart;
-					var spec = FPartValue.ParseValue(part[fieldStart..], offset, status);
+					var spec = status.ParseOperand(part[fieldStart..], offset, "field", FPartValue.ParseValue);
 					if (spec == null)
 						return null;
 

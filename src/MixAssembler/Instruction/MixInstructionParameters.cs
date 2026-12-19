@@ -50,30 +50,32 @@ namespace MixAssembler.Instruction
 			if (!AreValuesDefined(status))
 				return null;
 
-			var addressMagnitude = address.GetMagnitude(status.LocationCounter);
-			var word = new Word(MixInstruction.AddressByteCount);
-			if (addressMagnitude > word.MaxMagnitude)
+			const int maxAddress = (1 << (MixInstruction.AddressByteCount * MixByte.BitCount)) - 1;
+			long magnitude = address.GetMagnitude(status.LocationCounter);
+			if (magnitude is < 0 or > maxAddress)
 			{
-				status.ReportError(LineSection.AddressField, 0, indexPartCharIndex, new Finding.ParsingError("address value " + addressMagnitude + " invalid", (int)-word.MaxMagnitude, (int)word.MaxMagnitude));
+				status.ReportParsingError(LineSection.AddressField, 0, indexPartCharIndex,
+					$"address value {address.GetValue(status.LocationCounter)} invalid", -maxAddress, maxAddress);
 				return null;
 			}
 
-			word.MagnitudeLongValue = addressMagnitude;
+			long indexValue = index.GetValue(status.LocationCounter);
+			if (!status.ValidateOperandByte(indexValue, indexPartCharIndex, fieldPartCharIndex - indexPartCharIndex, "index"))
+				return null;
+
 			var fieldSpecValue = GetFieldSpecValue(status, mixInstruction);
 			if (fieldSpecValue == null)
 				return null;
 
 			var instructionWord = new FullWord
 			{
-				Sign = address.GetSign(status.LocationCounter)
+				Sign = address.GetSign(status.LocationCounter),
+				[0] = (int)(magnitude >> MixByte.BitCount),
+				[1] = (int)(magnitude & MixByte.MaxValue),
+				[MixInstruction.IndexByte] = (int)indexValue,
+				[MixInstruction.FieldSpecByte] = fieldSpecValue,
+				[MixInstruction.OpcodeByte] = mixInstruction.Opcode
 			};
-
-			for (int i = 0; i < word.ByteCount; i++)
-				instructionWord[i] = word[i];
-
-			instructionWord[MixInstruction.IndexByte] = (int)index.GetValue(status.LocationCounter);
-			instructionWord[MixInstruction.FieldSpecByte] = fieldSpecValue;
-			instructionWord[MixInstruction.OpcodeByte] = mixInstruction.Opcode;
 
 			var instance = mixInstruction.CreateInstance(instructionWord);
 			ReportInstanceErrors(status, instance);
@@ -84,6 +86,9 @@ namespace MixAssembler.Instruction
 		private MixByte GetFieldSpecValue(AssemblingStatus status, MixInstruction mixInstruction)
 		{
 			var fieldValue = field.GetValue(status.LocationCounter);
+
+			if (fieldValue != FPartValue.Default && !status.ValidateOperandByte(fieldValue, fieldPartCharIndex, textLength - fieldPartCharIndex, "field"))
+				return null;
 
 			switch (mixInstruction.MetaFieldSpec.Presence)
 			{
@@ -163,30 +168,16 @@ namespace MixAssembler.Instruction
 			if (errorArray == null)
 				return;
 
-			int causeStartIndex = 0;
-			int causeLength = 0;
-
 			foreach (InstanceValidationError error in errorArray)
 			{
-				switch (error.Source)
+				var (start, end) = error.Source switch
 				{
-					case InstanceValidationError.Sources.Address:
-						causeStartIndex = 0;
-						causeLength = indexPartCharIndex;
-						break;
-
-					case InstanceValidationError.Sources.Index:
-						causeStartIndex = indexPartCharIndex;
-						causeLength = fieldPartCharIndex - indexPartCharIndex;
-						break;
-
-					case InstanceValidationError.Sources.FieldSpec:
-						causeStartIndex = fieldPartCharIndex;
-						causeLength = textLength - fieldPartCharIndex;
-						break;
-				}
-
-				status.ReportError(LineSection.AddressField, causeStartIndex, causeLength, error);
+					InstanceValidationError.Sources.Address => (0, indexPartCharIndex),
+					InstanceValidationError.Sources.Index => (indexPartCharIndex, fieldPartCharIndex),
+					InstanceValidationError.Sources.FieldSpec => (fieldPartCharIndex, textLength),
+					_ => (0, textLength)
+				};
+				status.ReportError(LineSection.AddressField, start, end - start, error);
 			}
 		}
 	}

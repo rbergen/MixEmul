@@ -64,6 +64,15 @@ public static class ExpressionValue
 		return new NumberValue((long)left);
 	}
 
+	internal static IValue ParseByte(string text, Range expressionRange, int start, string name, ParsingStatus status)
+	{
+		var expression = ParseValue(text[expressionRange], start + expressionRange.Start.GetOffset(text.Length), status);
+		if (expression == null || !status.ValidateOperandByte(expression.GetValue(status.LocationCounter), start, text.Length, name))
+			return null;
+
+		return expression;
+	}
+
 	private static bool IsOperator(char value) => value is '+' or '-' or '*' or '/' or ':';
 
 	private static IValue ReadTerm(string text, ref int position, int sectionCharIndex, ParsingStatus status)
