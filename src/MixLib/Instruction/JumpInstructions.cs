@@ -27,180 +27,75 @@ namespace MixLib.Instruction
 		private const byte RegJumpEvenField = 6;
 		private const byte RegJumpOddField = 7;
 
-		private static void DoJump(ModuleBase module, int indexedAddress, bool saveJ)
+		public static void Jump(ModuleBase module, int indexedAddress)
+			=> Jump(module, indexedAddress, saveReturnAddress: true);
+
+		private static void Jump(ModuleBase module, int indexedAddress, bool saveReturnAddress)
 		{
-			if (!saveJ)
+			if (saveReturnAddress)
 				module.Registers.RJ.LongValue = module.ProgramCounter + 1;
 
 			module.ProgramCounter = indexedAddress;
 			module.JumpTaken = true;
 		}
 
-		/// <summary>
-		/// Public jump method for use by other classes
-		/// </summary>
-		public static void Jump(ModuleBase module, int indexedAddress)
-			=> DoJump(module, indexedAddress, false);
-
-		/// <summary>
-		/// Method for performing JMP, JSJ, JOV, JNOV, JL, JE, JG, JGE, JNE and JLE instructions
-		/// </summary>
 		public static bool NonRegJump(ModuleBase module, MixInstruction.Instance instance)
 		{
-			var indexedAddress = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
-			if (indexedAddress == int.MinValue)
+			int target = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
+			if (target == int.MinValue)
 				return false;
 
-			switch (instance.MixInstruction.FieldSpec.MixByteValue.ByteValue)
+			byte field = instance.MixInstruction.FieldSpec.MixByteValue.ByteValue;
+			var registers = module.Registers;
+			var comparison = registers.CompareIndicator;
+			bool taken = field switch
 			{
-				case JmpField:
-					Jump(module, indexedAddress);
-					return false;
+				JmpField or JsjField => true,
+				JovField => registers.OverflowIndicator,
+				JnovField => !registers.OverflowIndicator,
+				JlField => comparison == Registers.CompValues.Less,
+				JeField => comparison == Registers.CompValues.Equal,
+				JgField => comparison == Registers.CompValues.Greater,
+				JgeField => comparison is Registers.CompValues.Greater or Registers.CompValues.Equal,
+				JneField => comparison != Registers.CompValues.Equal,
+				JleField => comparison is Registers.CompValues.Less or Registers.CompValues.Equal,
+				_ => false
+			};
 
-				case JsjField:
-					DoJump(module, indexedAddress, true);
-					return false;
+			if (field is JovField or JnovField)
+				registers.OverflowIndicator = false;
 
-				case JovField:
-					if (!module.Registers.OverflowIndicator)
-					{
-						module.Registers.OverflowIndicator = false;
-						break;
-					}
+			if (taken)
+				Jump(module, target, saveReturnAddress: field != JsjField);
 
-					Jump(module, indexedAddress);
-					return false;
-
-				case JnovField:
-					if (module.Registers.OverflowIndicator)
-					{
-						module.Registers.OverflowIndicator = false;
-						break;
-					}
-
-					Jump(module, indexedAddress);
-					return false;
-
-				case JlField:
-					if (module.Registers.CompareIndicator != Registers.CompValues.Less)
-						break;
-
-					Jump(module, indexedAddress);
-					return false;
-
-				case JeField:
-					if (module.Registers.CompareIndicator != Registers.CompValues.Equal)
-						break;
-
-					Jump(module, indexedAddress);
-					return false;
-
-				case JgField:
-					if (module.Registers.CompareIndicator != Registers.CompValues.Greater)
-						break;
-
-					Jump(module, indexedAddress);
-					return false;
-
-				case JgeField:
-					if (module.Registers.CompareIndicator != Registers.CompValues.Greater && module.Registers.CompareIndicator != Registers.CompValues.Equal)
-						break;
-
-					Jump(module, indexedAddress);
-					return false;
-
-				case JneField:
-					if (module.Registers.CompareIndicator == Registers.CompValues.Equal)
-						break;
-
-					Jump(module, indexedAddress);
-
-					return false;
-
-				case JleField:
-					if (module.Registers.CompareIndicator != Registers.CompValues.Less && module.Registers.CompareIndicator != Registers.CompValues.Equal)
-						break;
-
-					Jump(module, indexedAddress);
-					return false;
-			}
-
-			return true;
+			return !taken;
 		}
 
-		/// <summary>
-		/// Method for performing JxN, JxZ, JxP, JxNN, JxNZ, JxNP, JxE and JxO instructions
-		/// </summary>
 		public static bool RegJump(ModuleBase module, MixInstruction.Instance instance)
 		{
-			var indexedAddress = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
-
-			if (indexedAddress == int.MinValue)
+			int target = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
+			if (target == int.MinValue)
 				return false;
 
 			int registerIndex = instance.MixInstruction.Opcode - RegJumpOpcodeBase;
-			long longValue = module.Registers[registerIndex].LongValue;
-			switch (instance.MixInstruction.FieldSpec.MixByteValue.ByteValue)
+			long value = module.Registers[registerIndex].LongValue;
+			bool taken = instance.MixInstruction.FieldSpec.MixByteValue.ByteValue switch
 			{
-				case RegJumpNegField:
-					if (longValue >= 0L)
-						break;
+				RegJumpNegField => value < 0,
+				RegJumpZeroField => value == 0,
+				RegJumpPosField => value > 0,
+				RegJumpNonNegField => value >= 0,
+				RegJumpNonZeroField => value != 0,
+				RegJumpNonPosField => value <= 0,
+				RegJumpEvenField => value % 2 == 0,
+				RegJumpOddField => value % 2 != 0,
+				_ => false
+			};
 
-					Jump(module, indexedAddress);
-					return false;
+			if (taken)
+				Jump(module, target);
 
-				case RegJumpZeroField:
-					if (longValue != 0L)
-						break;
-
-					Jump(module, indexedAddress);
-					return false;
-
-				case RegJumpPosField:
-					if (longValue <= 0L)
-						break;
-
-					Jump(module, indexedAddress);
-					return false;
-
-				case RegJumpNonNegField:
-					if (longValue < 0L)
-						break;
-
-					Jump(module, indexedAddress);
-					return false;
-
-				case RegJumpNonZeroField:
-					if (longValue == 0L)
-						break;
-
-					Jump(module, indexedAddress);
-
-					return false;
-
-				case RegJumpNonPosField:
-					if (longValue > 0L)
-						break;
-
-					Jump(module, indexedAddress);
-					return false;
-
-				case RegJumpEvenField:
-					if (longValue % 2 != 0)
-						break;
-
-					Jump(module, indexedAddress);
-					return false;
-
-				case RegJumpOddField:
-					if (longValue % 2 == 0)
-						break;
-
-					Jump(module, indexedAddress);
-					return false;
-			}
-
-			return true;
+			return !taken;
 		}
 	}
 }

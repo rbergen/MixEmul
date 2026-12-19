@@ -478,6 +478,9 @@ public class InstructionExecutionTests : IDisposable
 		};
 
 		ExecuteMixalProgram(program);
+
+		mix.ProgramCounter.Should().Be(6, "both branches should reach the final HLT at L2");
+		mix.Registers.OverflowIndicator.Should().BeFalse();
 	}
 
 	[Fact]
