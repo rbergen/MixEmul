@@ -63,9 +63,8 @@ namespace MixAssembler
 		/// <summary>
 		/// This method is used to handle instructions targeted at the assembler itself. 
 		/// </summary>
-		private static bool HandleAssemblyInstruction(string opField, string addressField, SymbolBase symbol, ParsingStatus status)
+		private static bool HandleAssemblyInstruction(string opField, string addressField, SymbolBase symbol, IInstructionParameters instructionParameters, ParsingStatus status)
 		{
-			IValue expression;
 			status.LineSection = LineSection.AddressField;
 			switch (opField)
 			{
@@ -73,30 +72,19 @@ namespace MixAssembler
 					if (symbol == null)
 						return true;
 
-					// set value of the instruction symbol (first field) to the value of the expression that is in the address field
-					expression = WValue.ParseValue(addressField, 0, status);
-
-					if (!expression.IsValueDefined(status.LocationCounter))
-					{
-						status.ReportParsingError(0, addressField.Length, "expression value is undefined");
-						return true;
-					}
-
-					symbol.SetValue(expression.GetSign(status.LocationCounter), expression.GetMagnitude(status.LocationCounter));
+					var expression = WValue.ParseValue(addressField, 0, status);
+					if (expression == null)
+						status.ReportParsingError(0, addressField.Length, "unable to parse value");
+					else if (IsAssemblyValueDefined(expression, addressField, status))
+						symbol.SetValue(expression.GetSign(status.LocationCounter), expression.GetMagnitude(status.LocationCounter));
 
 					return true;
 
 				case "ORIG":
-					// set the location counter to the value of the expression that is in the address field
-					expression = WValue.ParseValue(addressField, 0, status);
-
-					if (!expression.IsValueDefined(status.LocationCounter))
-					{
-						status.ReportParsingError(0, addressField.Length, "expression value is undefined");
-						return true;
-					}
-
-					status.LocationCounter = (int)expression.GetValue(status.LocationCounter);
+					// The loader parameters already contain the parsed W-value.
+					if (instructionParameters is LoaderInstructionParameters parameters &&
+						IsAssemblyValueDefined(parameters.Value, addressField, status))
+						status.LocationCounter = (int)parameters.Value.GetValue(status.LocationCounter);
 
 					return true;
 
@@ -109,6 +97,15 @@ namespace MixAssembler
 					return true;
 			}
 
+			return false;
+		}
+
+		private static bool IsAssemblyValueDefined(IValue expression, string addressField, ParsingStatus status)
+		{
+			if (expression.IsValueDefined(status.LocationCounter))
+				return true;
+
+			status.ReportParsingError(0, addressField.Length, "expression value is undefined");
 			return false;
 		}
 
@@ -159,7 +156,7 @@ namespace MixAssembler
 			GetMixOrLoaderInstructionAndParameters(lineFields[OpFieldIndex], lineFields[AddressFieldIndex], status, out InstructionBase instruction, out IInstructionParameters instructionParameters);
 
 			// the following call must be made even if a MIX or loader instruction was found, as some loader instructions require the assembler to act, as well
-			var assemblyInstructionHandled = HandleAssemblyInstruction(lineFields[OpFieldIndex], lineFields[AddressFieldIndex], symbol, status);
+			var assemblyInstructionHandled = HandleAssemblyInstruction(lineFields[OpFieldIndex], lineFields[AddressFieldIndex], symbol, instructionParameters, status);
 
 			// if the line isn't a comment or a MIX or loader instruction, it must be an assembler instruction. If not, we don't know the mnemonic
 			if (instruction == null && !assemblyInstructionHandled)

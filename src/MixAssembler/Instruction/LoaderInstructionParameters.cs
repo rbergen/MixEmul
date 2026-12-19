@@ -18,6 +18,8 @@ namespace MixAssembler.Instruction
 	/// <param name="textLength">The length (character count) of the value in the source code it was parsed from</param>
 	public class LoaderInstructionParameters(IValue value, int textLength) : IInstructionParameters
 	{
+		internal IValue Value => value;
+
 		/// <summary>
 		/// Create a loader instruction instance with the parameters contained in this object.
 		/// </summary>
