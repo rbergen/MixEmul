@@ -20,13 +20,11 @@ namespace MixLib.Instruction
 		}
 
 		internal static bool AddToRegister(ModuleBase module, Register register, long value)
-		{
-			long sum = register.LongValue + value;
-			// Exact cancellation preserves the original register sign.
-			if (sum != 0)
-				register.Sign = sum.GetSign();
+			=> SetArithmeticResult(module, register, register.LongValue + value, register.Sign);
 
-			long magnitude = sum.GetMagnitude();
+		internal static bool SetArithmeticResult(ModuleBase module, Register register, long value, Word.Signs zeroSign)
+		{
+			long magnitude = value.GetMagnitude();
 			if (magnitude > register.MaxMagnitude)
 			{
 				if (register is IndexRegister)
@@ -39,6 +37,8 @@ namespace MixLib.Instruction
 				magnitude &= register.MaxMagnitude;
 			}
 
+			// Only exact zero uses the supplied sign. Overflow can also leave zero magnitude.
+			register.Sign = value == 0 ? zeroSign : value.GetSign();
 			register.MagnitudeLongValue = magnitude;
 			return true;
 		}

@@ -39,6 +39,42 @@ public class AddressTransferTests
 		machine.Registers.RI1.LongValue.Should().Be(expected);
 	}
 
+	[Theory]
+	[InlineData("ENT1 -4095,2", -1)]
+	[InlineData("ENN1 4095,2", 1)]
+	[InlineData("INC1 -4095,2", -1)]
+	[InlineData("DEC1 4095,2", 1)]
+	[InlineData("ENT1 4095,2", 1)]
+	[InlineData("ENN1 -4095,2", -1)]
+	[InlineData("INC1 4095,2", 3)]
+	[InlineData("DEC1 -4095,2", -3)]
+	public void IndexOverflowLeavesTheDestinationIntact(string instruction, int index)
+	{
+		using var machine = Mix.CreateSynchronous();
+		machine.LoadInstruction(instruction);
+		machine.Registers.RI1.LongValue = -2;
+		machine.Registers.RI2.LongValue = index;
+
+		machine.StepInstruction().Should().Be(ModuleBase.RunStatus.RuntimeError);
+
+		machine.ProgramCounter.Should().Be(0);
+		machine.Registers.RI1.LongValue.Should().Be(-2);
+		machine.Registers.OverflowIndicator.Should().BeFalse();
+	}
+
+	[Theory]
+	[InlineData("ENT1 4094,2", Registers.Offset.rI1, 4095)]
+	[InlineData("ENN1 4094,2", Registers.Offset.rI1, -4095)]
+	[InlineData("ENTA 4095,2", Registers.Offset.rA, 4096)]
+	[InlineData("ENNX 4095,2", Registers.Offset.rX, -4096)]
+	public void AddressRangeDependsOnDestinationWidth(string instruction, Registers.Offset destination, int expected)
+	{
+		using var machine = Mix.CreateSynchronous();
+		machine.Registers.RI2.LongValue = 1;
+		Execute(machine, instruction);
+		machine.Registers[destination].LongValue.Should().Be(expected);
+	}
+
 	private static void Execute(Mix machine, string instruction)
 	{
 		machine.LoadInstruction(instruction);

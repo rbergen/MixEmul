@@ -18,6 +18,17 @@ public class WordTests
 		word.LongValue.Should().Be(0);
 	}
 
+	[Theory]
+	[InlineData(6, 68719476735L)]
+	[InlineData(10, 1152921504606846975L)]
+	public void WideWordUsesAllMagnitudeBits(int bytes, long expected)
+	{
+		var word = new Word(bytes);
+		word.MaxMagnitude.Should().Be(expected);
+		word.LongValue = -expected;
+		word.LongValue.Should().Be(-expected);
+	}
+
 	[Fact]
 	public void Constructor_WithBytesAndSign_ShouldSetValues()
 	{

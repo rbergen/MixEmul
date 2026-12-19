@@ -26,6 +26,23 @@ public class ArithmeticInstructionTests
 	}
 
 	[Theory]
+	[InlineData(MaxWord - 1, MaxWord, MaxWord, MaxWord - 1)]
+	[InlineData(1 - MaxWord, -MaxWord, MaxWord, 1 - MaxWord)]
+	[InlineData(MaxWord - 1, -MaxWord, -MaxWord, MaxWord - 1)]
+	public void DivideKeepsTheLastBitOfANearlySixtyBitDividend(long high, long divisor, long quotient, long remainder)
+	{
+		using var machine = Mix.CreateSynchronous();
+		// The dividend magnitude is exactly one below the first overflowing quotient.
+		machine.Registers.RA.LongValue = high;
+		machine.Registers.RX.LongValue = MaxWord;
+		Execute(machine, "DIV", divisor);
+
+		machine.Registers.OverflowIndicator.Should().BeFalse();
+		machine.Registers.RA.LongValue.Should().Be(quotient);
+		machine.Registers.RX.LongValue.Should().Be(remainder);
+	}
+
+	[Theory]
 	[InlineData(0)]
 	[InlineData(3)]
 	public void DivideSignalsOverflowWhenQuotientCannotFit(long divisor)
@@ -75,6 +92,19 @@ public class ArithmeticInstructionTests
 		machine.Registers.RA.MagnitudeLongValue.Should().Be(0);
 		machine.Registers.RA.Sign.Should().Be(originalSign);
 		machine.Registers.OverflowIndicator.Should().BeFalse();
+	}
+
+	[Theory]
+	[InlineData("ADD", MaxWord, 1, Word.Signs.Positive)]
+	[InlineData("SUB", -MaxWord, 1, Word.Signs.Negative)]
+	public void WrappedZeroUsesTheSignOfTheUntruncatedResult(string operation, long initial, long operand, Word.Signs sign)
+	{
+		using var machine = Mix.CreateSynchronous();
+		machine.Registers.RA.LongValue = initial;
+		Execute(machine, operation, operand);
+		machine.Registers.RA.Sign.Should().Be(sign);
+		machine.Registers.RA.MagnitudeLongValue.Should().Be(0);
+		machine.Registers.OverflowIndicator.Should().BeTrue();
 	}
 
 	[Fact]

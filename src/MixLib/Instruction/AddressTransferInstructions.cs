@@ -29,13 +29,8 @@ public static class AddressTransferInstructions
 	private static bool EnterAddress(ModuleBase module, MixInstruction.Instance instance, bool negate)
 	{
 		var (register, address) = GetOperands(module, instance);
-		register.LongValue = negate ? -address : address;
-
-		// An indexed sum of zero takes its sign from the instruction before ENN negates it.
-		if (address == 0)
-			register.Sign = negate ? instance.Sign.Invert() : instance.Sign;
-
-		return true;
+		return InstructionHelpers.SetArithmeticResult(module, register, negate ? -address : address,
+			negate ? instance.Sign.Invert() : instance.Sign);
 	}
 
 	private static bool AddAddress(ModuleBase module, MixInstruction.Instance instance, bool subtract)
