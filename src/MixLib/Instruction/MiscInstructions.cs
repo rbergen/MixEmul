@@ -1,4 +1,4 @@
-﻿using MixLib.Interrupts;
+using MixLib.Interrupts;
 using MixLib.Modules;
 using MixLib.Type;
 
@@ -26,58 +26,42 @@ namespace MixLib.Instruction
 		[System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "<Pending>")]
 		public static bool ConvertToChar(ModuleBase module, MixInstruction.Instance instance)
 		{
-			Register rA = module.Registers.RA;
-			long magnitudeLongValue = rA.MagnitudeLongValue;
-			Register rX = module.Registers.RX;
-
-			for (int i = rX.ByteCount - 1; i >= 0; i--)
-			{
-				rX[i] = ZeroCharValue + ((byte)(magnitudeLongValue % 10L));
-				magnitudeLongValue /= 10L;
-			}
-
-			for (int i = rA.ByteCount - 1; i >= 0; i--)
-			{
-				rA[i] = ZeroCharValue + ((byte)(magnitudeLongValue % 10L));
-				magnitudeLongValue /= 10L;
-			}
-
+			long magnitude = module.Registers.RA.MagnitudeLongValue;
+			magnitude = WriteDigits(module.Registers.RX, magnitude);
+			WriteDigits(module.Registers.RA, magnitude);
 			return true;
 		}
 
+		private static long WriteDigits(Register register, long magnitude)
+		{
+			for (int i = register.ByteCount - 1; i >= 0; i--)
+			{
+				register[i] = ZeroCharValue + (int)(magnitude % 10);
+				magnitude /= 10;
+			}
 
-		/// <summary>
-		/// Method for performing the NUM instruction
-		/// </summary>
-		[System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "<Pending>")]
+			return magnitude;
+		}
+
 		public static bool ConvertToNumeric(ModuleBase module, MixInstruction.Instance instance)
 		{
-			decimal num = 0M;
-			Register rA = module.Registers.RA;
+			var accumulator = module.Registers.RA;
+			long value = AppendDigits(0, accumulator);
+			value = AppendDigits(value, module.Registers.RX);
 
-			for (int i = 0; i < rA.ByteCount; i++)
-			{
-				num *= 10M;
-				num += rA[i] % 10;
-			}
-
-			Register rX = module.Registers.RX;
-
-			for (int j = 0; j < rX.ByteCount; j++)
-			{
-				num *= 10M;
-				num += rX[j] % 10;
-			}
-
-			if (num > rA.MaxMagnitude)
-			{
+			if (value > accumulator.MaxMagnitude)
 				module.ReportOverflow();
-				num %= rA.MaxMagnitude;
-			}
 
-			rA.MagnitudeLongValue = (long)num;
-
+			accumulator.MagnitudeLongValue = value & accumulator.MaxMagnitude;
 			return true;
+		}
+
+		private static long AppendDigits(long value, Register register)
+		{
+			for (int i = 0; i < register.ByteCount; i++)
+				value = value * 10 + register[i] % 10;
+
+			return value;
 		}
 
 		public static bool ForceInterrupt(ModuleBase module, MixInstruction.Instance instance)

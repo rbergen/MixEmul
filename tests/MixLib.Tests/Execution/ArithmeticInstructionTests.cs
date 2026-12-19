@@ -1,4 +1,3 @@
-using MixAssembler;
 using MixLib.Modules;
 using MixLib.Type;
 
@@ -82,8 +81,7 @@ public class ArithmeticInstructionTests
 	public void IndexOverflowStopsAtTheFailingInstruction()
 	{
 		using var machine = Mix.CreateSynchronous();
-		var result = Assembler.Assemble([" INC1 1", " END 0"]);
-		machine.LoadInstructionInstances(result.Instances, result.Symbols).Should().BeTrue();
+		machine.LoadInstruction("INC1 1");
 		machine.Registers.RI1.LongValue = machine.Registers.RI1.MaxMagnitude;
 		machine.StepInstruction().Should().Be(ModuleBase.RunStatus.RuntimeError);
 		machine.ProgramCounter.Should().Be(0);
@@ -92,9 +90,7 @@ public class ArithmeticInstructionTests
 
 	private static void Execute(Mix machine, string operation, long operand)
 	{
-		var result = Assembler.Assemble([$" {operation} 100", " END 0"]);
-		result.Findings.ContainsErrors.Should().BeFalse();
-		machine.LoadInstructionInstances(result.Instances, result.Symbols).Should().BeTrue();
+		machine.LoadInstruction($"{operation} 100");
 		machine.Memory[100].LongValue = operand;
 		machine.StepInstruction().Should().Be(ModuleBase.RunStatus.Stepping);
 		machine.ProgramCounter.Should().Be(1);

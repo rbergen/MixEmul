@@ -1,4 +1,3 @@
-using MixAssembler;
 using MixLib.Modules;
 using MixLib.Type;
 
@@ -42,9 +41,7 @@ public class AddressTransferTests
 
 	private static void Execute(Mix machine, string instruction)
 	{
-		var result = Assembler.Assemble([$" {instruction}", " END 0"]);
-		result.Findings.ContainsErrors.Should().BeFalse();
-		machine.LoadInstructionInstances(result.Instances, result.Symbols).Should().BeTrue();
+		machine.LoadInstruction(instruction);
 		machine.StepInstruction().Should().Be(ModuleBase.RunStatus.Stepping);
 		machine.ProgramCounter.Should().Be(1);
 	}
