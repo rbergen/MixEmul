@@ -444,6 +444,8 @@ namespace MixLib
 				// Wait for an in-flight caller-driven step to observe shutdown.
 				lock (this.synchronousStepLock) { }
 			}
+
+			this.devices.CloseStreams();
 		}
 
 		public void Dispose()

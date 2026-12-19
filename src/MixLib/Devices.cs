@@ -57,6 +57,13 @@ namespace MixLib
 		private void Device_Reporting(object sender, ReportingEventArgs args)
 			=> OnDeviceReportingEvent(new DeviceReportingEventArgs((MixDevice)sender, args.Severity, args.Message));
 
+		internal void CloseStreams()
+		{
+			foreach (var device in this.devices)
+				if (device is FileBasedDevice fileDevice)
+					fileDevice.CloseStream();
+		}
+
 		public void Reset()
 		{
 			foreach (MixDevice device in this.devices)
