@@ -44,6 +44,8 @@ public class IOInstructionTests
 	}
 
 	[Theory]
+	[InlineData(" IN -20(19)")]
+	[InlineData(" OUT -20(19)")]
 	[InlineData(" IN 0(18)")]
 	[InlineData(" OUT 0(16)")]
 	[InlineData(" IN 3999,1(19)")]
@@ -56,6 +58,22 @@ public class IOInstructionTests
 		machine.StepInstruction().Should().Be(ModuleBase.RunStatus.RuntimeError);
 		machine.ProgramCounter.Should().Be(0);
 		machine.Devices.IsAnyBusy.Should().BeFalse();
+	}
+
+	[Fact]
+	public void ControlTransferFinishesAfterReturnToNormalMode()
+	{
+		using var machine = Mix.CreateSynchronous();
+		Load(machine, " IN -20(19)", " HLT");
+		machine.Mode = ModuleBase.RunMode.Control;
+		machine.Devices.Teletype.AddInputLine("HELLO");
+		machine.StepInstruction();
+		machine.Devices.Teletype.Busy.Should().BeTrue();
+
+		machine.Mode = ModuleBase.RunMode.Normal;
+		machine.StepInstruction().Should().Be(ModuleBase.RunStatus.Idle);
+		for (int i = 0; i < 5; i++)
+			((char)machine.FullMemory[-20][i]).Should().Be("HELLO"[i]);
 	}
 
 	private static void Load(Mix machine, params string[] instructions)

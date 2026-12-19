@@ -37,23 +37,34 @@ namespace MixLib.Type
 			=> SourceMemory.MaxProfilingExecutionCount;
 
 		public MemoryFullWord GetStoredWord(int index)
-			=> SourceMemory.GetStoredWord(index + this.indexOffset);
+			=> SourceMemory.GetStoredWord(TranslateIndex(index));
 
 		public MemoryFullWord GetRealWord(int index)
-			=> SourceMemory.GetRealWord(index + this.indexOffset);
+			=> SourceMemory.GetRealWord(TranslateIndex(index));
 
 		public void ResetRealWord(int index)
-			=> SourceMemory.ResetRealWord(index + this.indexOffset);
+			=> SourceMemory.ResetRealWord(TranslateIndex(index));
 
 		public void ClearRealWordSourceLine(int index)
-			=> SourceMemory.ClearRealWordSourceLine(index + this.indexOffset);
+			=> SourceMemory.ClearRealWordSourceLine(TranslateIndex(index));
+
+		private int TranslateIndex(int index)
+		{
+			if (index < this.minIndex || index > this.maxIndex)
+				throw new ArgumentOutOfRangeException(nameof(index), index, $"Address must be between {this.minIndex} and {this.maxIndex}, inclusive.");
+
+			return index + this.indexOffset;
+		}
 
 		private void ValidateParameters(int minIndex, int maxIndex, int offset)
 		{
-			if (minIndex + offset < SourceMemory.MinWordIndex)
+			if (minIndex > maxIndex)
+				throw new IndexOutOfRangeException("MinWordIndex must not exceed MaxWordIndex");
+
+			if ((long)minIndex + offset < SourceMemory.MinWordIndex)
 				throw new IndexOutOfRangeException("MinWordIndex + IndexOffset must be greater than or equal to the MinWordIndex of SourceMemory");
 
-			if (maxIndex + offset > SourceMemory.MaxWordIndex)
+			if ((long)maxIndex + offset > SourceMemory.MaxWordIndex)
 				throw new IndexOutOfRangeException("MaxWordIndex + IndexOffset must be less than or equal to the MaxWordIndex of SourceMemory");
 		}
 
@@ -107,8 +118,8 @@ namespace MixLib.Type
 
 		public IMemoryFullWord this[int index]
 		{
-			get => SourceMemory[index + this.indexOffset];
-			set => SourceMemory[index + this.indexOffset] = value;
+			get => SourceMemory[TranslateIndex(index)];
+			set => SourceMemory[TranslateIndex(index)] = value;
 		}
 
 		public int MinWordIndex

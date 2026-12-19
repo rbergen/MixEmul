@@ -62,10 +62,12 @@ public static class IOInstructions
 
 		int sector = GetSector(module.Registers.RX);
 		var callback = GetInterruptCallback(module);
+		// A validated Control-mode transfer can outlive the return to Normal mode.
+		var memory = module.Mode == ModuleBase.RunMode.Control ? module.FullMemory : module.Memory;
 		if (input)
-			device.StartInput(module.Memory, address, sector, callback);
+			device.StartInput(memory, address, sector, callback);
 		else
-			device.StartOutput(module.Memory, address, sector, callback);
+			device.StartOutput(memory, address, sector, callback);
 
 		return true;
 	}
