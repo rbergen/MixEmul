@@ -134,7 +134,10 @@ namespace MixLib
 				FloatingPointModule = new FloatingPointModule(this);
 
 			else if (!enabled && FloatingPointModule != null)
+			{
+				FloatingPointModule.CancelCall();
 				FloatingPointModule = null;
+			}
 		}
 
 		public override void AddLogLine(LogLine line)
@@ -164,13 +167,14 @@ namespace MixLib
 		internal override void OnProgramCounterChanged()
 		{
 			base.OnProgramCounterChanged();
+			FloatingPointModule?.CancelCall();
 			this.currentInstructionTicksLeft = 0;
 		}
 
 		internal override void ClearInstructionState()
 		{
 			base.ClearInstructionState();
-			FloatingPointModule?.ClearInstructionState();
+			FloatingPointModule?.CancelCall();
 			this.currentInstructionAddress = int.MinValue;
 			this.currentInstructionMnemonic = null;
 			this.currentInstructionTicksLeft = 0;
@@ -178,6 +182,8 @@ namespace MixLib
 
 		public override void Reset()
 		{
+			FloatingPointModule?.ClearInstructionState();
+			ClearInstructionState();
 			this.fullMemory.Reset();
 			this.registers.Reset();
 			this.devices.Reset();
@@ -185,7 +191,6 @@ namespace MixLib
 			ProgramCounter = 0;
 			TickCounter = 0L;
 			this.ticksUntilTimerUpdate = TimerIntervalTicks;
-			ClearInstructionState();
 			this.deferInterrupt = false;
 
 			this.interruptQueue.Clear();
@@ -332,6 +337,11 @@ namespace MixLib
 		public void Tick()
 		{
 			CompletedWithoutAdvance = false;
+			// A paused call can be replaced in the memory editor before execution resumes.
+			if (Mode == RunMode.Module && FloatingPointModule?.PendingCall is { } call &&
+				call.InstructionValue != Memory[ProgramCounter].LongValue)
+				FloatingPointModule.CancelCall();
+
 			if (Mode != RunMode.Module)
 			{
 				if (DispatchPendingInterrupt() && StopAtBreakpoint())
@@ -397,6 +407,8 @@ namespace MixLib
 			{
 				if (this.mode != value)
 				{
+					if (this.mode == RunMode.Module)
+						FloatingPointModule?.CancelCall();
 					this.mode = value;
 
 					SetMemoryBounds();

@@ -36,11 +36,28 @@ namespace MixLib.Modules
 		}
 
 		// The words after the module program hold the calling machine's registers.
-		internal void SaveRegisters()
-			=> Registers.SaveToMemory(this.fullMemory, this.memoryWordCount, 0);
+		internal void BeginCall(FloatingPointInstructions.ExecutionStatus call)
+		{
+			Registers.SaveToMemory(this.fullMemory, this.memoryWordCount, 0);
+			PendingCall = call;
+			this.mix.Mode = RunMode.Module;
+		}
 
-		internal void RestoreRegisters()
-			=> Registers.LoadFromMemory(this.fullMemory, this.memoryWordCount);
+		internal void RestoreCaller()
+		{
+			if (PendingCall is not { } call)
+				return;
+
+			PendingCall = null;
+			Registers.LoadFromMemory(this.fullMemory, this.memoryWordCount);
+			this.mix.Mode = call.Mode;
+		}
+
+		internal void CancelCall()
+		{
+			if (PendingCall != null)
+				ClearInstructionState();
+		}
 
 		public override string ModuleName
 			=> MyModuleName;
@@ -69,21 +86,20 @@ namespace MixLib.Modules
 			this.mix.Halt(code);
 		}
 
-		internal FloatingPointInstructions.ExecutionStatus PendingCall { get; set; }
+		internal FloatingPointInstructions.ExecutionStatus PendingCall { get; private set; }
 
 		internal override void ClearInstructionState()
 		{
 			base.ClearInstructionState();
-			PendingCall = null;
+			RestoreCaller();
+			ProgramCounter = 0;
+			Status = RunStatus.Idle;
 		}
 
 		public override void Reset()
 		{
 			ClearInstructionState();
-
-			ProgramCounter = 0;
 			AddLogLine(new LogLine(ModuleName, Severity.Info, "Reset", "Module reset"));
-			Status = RunStatus.Idle;
 		}
 
 		private readonly struct ModuleAddresses(SymbolCollection symbols)

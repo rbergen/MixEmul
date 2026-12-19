@@ -1,3 +1,4 @@
+using MixLib.Interrupts;
 using MixLib;
 using MixLib.Modules;
 
@@ -74,5 +75,142 @@ public class FloatingPointExecutionTests
 		second.Tick();
 		first.ProgramCounter.Should().Be(1);
 		second.ProgramCounter.Should().Be(1);
+	}
+
+	private static void PauseInsideCall(Mix machine, ModuleBase.RunMode mode = ModuleBase.RunMode.Normal)
+	{
+		LoadCall(machine, " ENTA 42");
+		machine.Mode = mode;
+		machine.Registers.RA.LongValue = 31;
+		for (int tick = 0; tick < 3; tick++)
+			machine.Tick();
+
+		machine.RequestStop(false);
+		machine.Mode.Should().Be(ModuleBase.RunMode.Module);
+		machine.Registers.RX.LongValue.Should().Be(5);
+	}
+
+	[Theory]
+	[InlineData("load")]
+	[InlineData("module load")]
+	[InlineData("module reset")]
+	[InlineData("disable")]
+	[InlineData("redirect")]
+	[InlineData("change mode")]
+	public void AbandoningCallRestoresControlCaller(string action)
+	{
+		using var machine = Mix.CreateSynchronous();
+		PauseInsideCall(machine, ModuleBase.RunMode.Control);
+		var program = Assembler.Assemble([" ENTA 7", " END 0"]);
+		switch (action)
+		{
+			case "load":
+				machine.LoadInstructionInstances(program.Instances, program.Symbols).Should().BeTrue();
+				break;
+			case "module load":
+				machine.FloatingPointModule.LoadInstructionInstances(program.Instances, program.Symbols).Should().BeTrue();
+				break;
+			case "module reset":
+				machine.FloatingPointModule.Reset();
+				break;
+			case "disable":
+				machine.SetFloatingPointModuleEnabled(false);
+				break;
+			case "change mode":
+				machine.Mode = ModuleBase.RunMode.Control;
+				break;
+			case "redirect":
+				machine.ProgramCounter = 50;
+				break;
+		}
+
+		machine.Mode.Should().Be(ModuleBase.RunMode.Control);
+		machine.Registers.RX.LongValue.Should().Be(-17);
+		machine.Registers.RA.LongValue.Should().Be(31);
+		machine.TickCounter.Should().Be(3);
+	}
+
+	[Fact]
+	public void MachineResetClearsModuleExecutionWithoutRestoringOldRegisters()
+	{
+		using var machine = Mix.CreateSynchronous();
+		PauseInsideCall(machine);
+		machine.Reset();
+
+		machine.Mode.Should().Be(ModuleBase.RunMode.Normal);
+		machine.Registers.RA.LongValue.Should().Be(0);
+		machine.Registers.RX.LongValue.Should().Be(0);
+		machine.FloatingPointModule.Status.Should().Be(ModuleBase.RunStatus.Idle);
+		machine.FloatingPointModule.ProgramCounter.Should().Be(0);
+		machine.TickCounter.Should().Be(0);
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void StopAndRejectedLoadAllowTheSameCallToResume(bool rejectLoad)
+	{
+		using var machine = Mix.CreateSynchronous();
+		PauseInsideCall(machine);
+		if (rejectLoad)
+		{
+			var invalid = Assembler.Assemble([" ORIG 4000", " END 0"]);
+			machine.LoadInstructionInstances(invalid.Instances, invalid.Symbols).Should().BeFalse();
+		}
+
+		machine.StepInstruction().Should().Be(ModuleBase.RunStatus.Stepping);
+		machine.Mode.Should().Be(ModuleBase.RunMode.Normal);
+		machine.Registers.RX.LongValue.Should().Be(-17);
+		machine.Registers.RA.LongValue.Should().Be(42);
+		machine.TickCounter.Should().Be(3);
+	}
+
+	[Fact]
+	public void ReplacingPausedCallExecutesTheNewInstructionWithCallerRegisters()
+	{
+		using var machine = Mix.CreateSynchronous();
+		PauseInsideCall(machine, ModuleBase.RunMode.Control);
+		var edit = Assembler.AssembleInstruction("INCA 1", 0);
+		var replacement = edit.Instance.Should().BeOfType<MixLib.Instruction.MixInstruction.Instance>().Which;
+		machine.Memory[0].LongValue = replacement.InstructionWord.LongValue;
+
+		machine.StepInstruction().Should().Be(ModuleBase.RunStatus.Stepping);
+
+		machine.Mode.Should().Be(ModuleBase.RunMode.Control);
+		machine.ProgramCounter.Should().Be(1);
+		machine.Registers.RA.LongValue.Should().Be(32);
+		machine.Registers.RX.LongValue.Should().Be(-17);
+		machine.TickCounter.Should().Be(4);
+	}
+
+	[Fact]
+	public void LoadingMainProgramPreservesIndependentModuleEntryPoint()
+	{
+		using var machine = Mix.CreateSynchronous();
+		machine.FloatingPointModule.ProgramCounter = 7;
+		var program = Assembler.Assemble([" NOP", " END 0"]);
+		machine.LoadInstructionInstances(program.Instances, program.Symbols).Should().BeTrue();
+		machine.FloatingPointModule.ProgramCounter.Should().Be(7);
+	}
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public void OnlyFullResetDiscardsQueuedInterruptWhenAbandoningCall(bool reset)
+	{
+		using var machine = Mix.CreateSynchronous();
+		PauseInsideCall(machine);
+		machine.QueueInterrupt(new Interrupt(Interrupt.Types.Timer));
+		if (reset)
+			machine.Reset();
+		else
+		{
+			var program = Assembler.Assemble([" ENTA 7", " END 0"]);
+			machine.LoadInstructionInstances(program.Instances, program.Symbols).Should().BeTrue();
+		}
+
+		machine.Tick();
+		machine.Mode.Should().Be(reset ? ModuleBase.RunMode.Normal : ModuleBase.RunMode.Control);
+		machine.ProgramCounter.Should().Be(reset ? 1 : -10);
 	}
 }
