@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -157,7 +157,7 @@ namespace MixGui
 				this.mix.RequestStop(false);
 
 			DateTime updateStartTime = DateTime.Now;
-			Update();
+			RefreshMachineView();
 
 			if (this.mix.IsRunning)
 				this.mix.ContinueRun(DateTime.Now - updateStartTime);
@@ -234,7 +234,7 @@ namespace MixGui
 				this.floatingPointMemoryEditor.Symbols = this.mix.FloatingPointModule.Symbols;
 			}
 
-			Update();
+			RefreshMachineView();
 
 			this.mainMemoryEditor.ClearHistory();
 		}
@@ -260,7 +260,7 @@ namespace MixGui
 		private void TickItem_Click(object sender, EventArgs e)
 		{
 			this.mix.Tick();
-			Update();
+			RefreshMachineView();
 		}
 
 		private bool shutdownStarted;
