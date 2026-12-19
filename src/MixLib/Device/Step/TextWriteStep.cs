@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text;
 using MixLib.Events;
 using MixLib.Misc;
 using MixLib.Type;
@@ -20,27 +19,21 @@ namespace MixLib.Device.Step
 
 		public static void WriteBytes(Stream stream, int bytesPerRecord, List<IMixByteCollection> bytes)
 		{
-			var writer = new StreamWriter(stream, Encoding.ASCII);
-
-			foreach (IMixByteCollection collection in bytes)
-				writer.WriteLine(CreateStringFromBytes([.. collection], bytesPerRecord));
-
-			writer.Flush();
+			using var writer = new StreamWriter(stream, leaveOpen: true);
+			foreach (var collection in bytes)
+				WriteRecord(writer, collection.ToArray(), bytesPerRecord);
 		}
 
-		private static string CreateStringFromBytes(MixByte[] bytes, int maxByteCount)
+		private static void WriteRecord(TextWriter writer, MixByte[] bytes, int width)
 		{
-			var charsToWriteCount = Math.Min(maxByteCount, bytes.Length);
-			char[] charsToWrite = new char[charsToWriteCount];
-			int index = 0;
+			int length = Math.Min(width, bytes.Length);
+			while (length > 0 && bytes[length - 1].ByteValue == 0)
+				length--;
 
-			while (index < charsToWriteCount)
-			{
-				charsToWrite[index] = bytes[index];
-				index++;
-			}
+			for (int i = 0; i < length; i++)
+				writer.Write(bytes[i].CharValue);
 
-			return new String(charsToWrite).TrimEnd(' ');
+			writer.WriteLine();
 		}
 
 		private new class Instance(StreamStatus streamStatus, int recordWordCount) : StreamStep.Instance(streamStatus)
@@ -54,9 +47,9 @@ namespace MixLib.Device.Step
 
 				try
 				{
-					var writer = new StreamWriter(StreamStatus.Stream, Encoding.ASCII);
-					writer.WriteLine(CreateStringFromBytes(this.writeBytes, recordWordCount * FullWord.ByteCount));
-					writer.Flush();
+					using (var writer = new StreamWriter(StreamStatus.Stream, leaveOpen: true))
+						WriteRecord(writer, this.writeBytes, recordWordCount * FullWord.ByteCount);
+
 					StreamStatus.UpdatePosition();
 				}
 				catch (Exception exception)

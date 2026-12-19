@@ -1,6 +1,5 @@
 ﻿using System;
 using System.IO;
-using System.Text;
 using MixLib.Device.Settings;
 using MixLib.Device.Step;
 using MixLib.Events;
@@ -82,7 +81,7 @@ namespace MixLib.Device
 
 					try
 					{
-						var writer = new StreamWriter(StreamStatus.Stream, Encoding.ASCII);
+						using var writer = new StreamWriter(StreamStatus.Stream, leaveOpen: true);
 						writer.WriteLine();
 						writer.WriteLine("===================== PAGE BREAK ===================== PAGE BREAK ===================== PAGE BREAK =====================");
 						writer.WriteLine();

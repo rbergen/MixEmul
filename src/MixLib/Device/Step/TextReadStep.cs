@@ -10,6 +10,8 @@ namespace MixLib.Device.Step
 {
 	public class TextReadStep(int recordWordCount) : StreamStep
 	{
+		// With no detected byte-order mark the first record starts at byte zero.
+		private static readonly Encoding DefaultEncoding = new UTF8Encoding(false, true);
 		private const string MyStatusDescription = "Reading textual data";
 
 		public override string StatusDescription
@@ -20,7 +22,7 @@ namespace MixLib.Device.Step
 
 		public static List<IMixByteCollection> ReadBytes(Stream stream, int bytesPerRecord)
 		{
-			using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+			using var reader = new StreamReader(stream, DefaultEncoding, leaveOpen: true);
 
 			string readText;
 			var readBytes = new List<IMixByteCollection>();
@@ -35,7 +37,7 @@ namespace MixLib.Device.Step
 		{
 			// A byte-order mark belongs to the file, not to each reopened record.
 			bool atStart = status.Position == 0;
-			using var reader = new StreamReader(status.Stream, atStart ? Encoding.ASCII : status.TextEncoding ?? Encoding.ASCII,
+			using var reader = new StreamReader(status.Stream, atStart ? DefaultEncoding : status.TextEncoding ?? DefaultEncoding,
 				detectEncodingFromByteOrderMarks: atStart, leaveOpen: true);
 
 			var line = new StringBuilder();

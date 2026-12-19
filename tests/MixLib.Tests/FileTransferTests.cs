@@ -1,6 +1,8 @@
 using System.Text;
 using System.IO;
 using MixLib.Device;
+using MixLib.Device.Step;
+using MixLib.Type;
 using MixLib.Misc;
 
 namespace MixLib.Tests;
@@ -171,6 +173,101 @@ public class FileTransferTests
 			device.StartInput(machine.Memory, 100, 0, null);
 			Finish(device);
 			((char)machine.Memory[100][0]).Should().Be('A');
+		}
+		finally
+		{
+			File.Delete(path);
+		}
+	}
+
+	[Theory]
+	[InlineData(17)]
+	[InlineData(18)]
+	public void TextOutputPreservesMixCharactersAcrossRecords(int unit)
+	{
+		string path = Path.GetTempFileName();
+		try
+		{
+			using var machine = Mix.CreateSynchronous();
+			var output = (FileBasedDevice)machine.Devices[unit];
+			output.FilePath = path;
+			foreach (char character in "ΔΣΠ")
+			{
+				machine.Memory[100][0] = character;
+				output.StartOutput(machine.Memory, 100, 0, null);
+				Finish(output);
+			}
+
+			string expected = $"Δ{Environment.NewLine}Σ{Environment.NewLine}Π{Environment.NewLine}";
+			File.ReadAllBytes(path).Should().Equal(Encoding.UTF8.GetBytes(expected));
+
+			var input = (FileBasedDevice)machine.Devices[16];
+			input.FilePath = path;
+			foreach (char character in "ΔΣΠ")
+			{
+				input.StartInput(machine.Memory, 200, 0, null);
+				Finish(input);
+				((char)machine.Memory[200][0]).Should().Be(character);
+			}
+		}
+		finally
+		{
+			File.Delete(path);
+		}
+	}
+
+	[Theory]
+	[InlineData("HELLO")]
+	[InlineData("AΔΣΠB")]
+	public void EditorRoundTripKeepsTheStreamOpenAndWritesNoPreamble(string text)
+	{
+		using var stream = new MemoryStream();
+		var record = new MixByteCollection(8);
+		record.Load(text);
+		TextWriteStep.WriteBytes(stream, 8, [record]);
+		stream.ToArray().Should().Equal(Encoding.UTF8.GetBytes(text + Environment.NewLine));
+
+		stream.Position = 0;
+		var records = TextReadStep.ReadBytes(stream, 8);
+		stream.CanRead.Should().BeTrue();
+		records.Should().ContainSingle();
+		records[0].ToString(true).Should().Be(text);
+		records[0][7].ByteValue.Should().Be(0);
+	}
+
+	[Fact]
+	public void TextRecordWidthCountsMixCharactersBeforeTrimmingSpaces()
+	{
+		using var stream = new MemoryStream();
+		var record = new MixByteCollection(6);
+		record.Load("Δ Σ A");
+		TextWriteStep.WriteBytes(stream, 4, [record, new MixByteCollection(6)]);
+		stream.ToArray().Should().Equal(Encoding.UTF8.GetBytes($"Δ Σ{Environment.NewLine}{Environment.NewLine}"));
+	}
+
+	[Fact]
+	public void InvalidUtf8IsReportedWithoutOverwritingMemory()
+	{
+		string path = Path.GetTempFileName();
+		try
+		{
+			using var machine = Mix.CreateSynchronous();
+			var input = (FileBasedDevice)machine.Devices[16];
+			input.FilePath = path;
+			File.WriteAllBytes(path, [0xFF, 0x41, 0x0A]);
+			int errors = 0;
+			input.ReportingEvent += (_, args) =>
+			{
+				if (args.Severity == Severity.Error)
+					errors++;
+			};
+			machine.Memory[100].LongValue = -42;
+
+			input.StartInput(machine.Memory, 100, 0, null);
+			Finish(input);
+
+			errors.Should().Be(1);
+			machine.Memory[100].LongValue.Should().Be(-42);
 		}
 		finally
 		{
