@@ -20,7 +20,7 @@ namespace MixLib.Device.Step
 
 		public static List<IMixByteCollection> ReadBytes(Stream stream, int bytesPerRecord)
 		{
-			var reader = new StreamReader(stream, Encoding.ASCII);
+			using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
 
 			string readText;
 			var readBytes = new List<IMixByteCollection>();
@@ -31,19 +31,47 @@ namespace MixLib.Device.Step
 			return readBytes;
 		}
 
-		private static MixByte[] ProcessReadText(string readText, int resultByteCount)
+		private static string ReadRecord(StreamStatus status)
 		{
-			MixByte[] readBytes = new MixByte[resultByteCount];
-			int readByteCount = (readText == null) ? 0 : Math.Min(readText.Length, resultByteCount);
-			int index = 0;
+			// A byte-order mark belongs to the file, not to each reopened record.
+			bool atStart = status.Position == 0;
+			using var reader = new StreamReader(status.Stream, atStart ? Encoding.ASCII : status.TextEncoding ?? Encoding.ASCII,
+				detectEncodingFromByteOrderMarks: atStart, leaveOpen: true);
 
-			for (; index < readByteCount; index++)
-				readBytes[index] = readText[index];
+			var line = new StringBuilder();
+			int ch;
+			while ((ch = reader.Read()) >= 0)
+			{
+				if (ch is '\r' or '\n')
+					break;
 
-			for (; index < readBytes.Length; index++)
-				readBytes[index] = 0;
+				line.Append((char)ch);
+			}
 
-			return readBytes;
+			string ending = ch switch
+			{
+				'\r' when reader.Peek() == '\n' => "\r\n",
+				'\r' => "\r",
+				'\n' => "\n",
+				_ => string.Empty
+			};
+
+			// StreamReader reads ahead. Resume at the exact byte after this record.
+			string text = line.ToString();
+			var encoding = reader.CurrentEncoding;
+			status.TextEncoding = encoding;
+			long start = atStart ? encoding.Preamble.Length : status.Position;
+			status.Position = start + encoding.GetByteCount(text) + encoding.GetByteCount(ending);
+			return text;
+		}
+
+		private static MixByte[] ProcessReadText(string text, int width)
+		{
+			var bytes = new MixByte[width];
+			for (int i = 0; i < width; i++)
+				bytes[i] = i < text.Length ? text[i] : ' ';
+
+			return bytes;
 		}
 
 		private new class Instance(StreamStatus streamStatus, int recordWordCount) : StreamStep.Instance(streamStatus)
@@ -58,20 +86,14 @@ namespace MixLib.Device.Step
 				if (StreamStatus.Stream == null)
 					return true;
 
-				string readText = null;
 				try
 				{
-					readText = new StreamReader(StreamStatus.Stream, Encoding.ASCII).ReadLine();
-
-					if (readText != null)
-						StreamStatus.Position = Math.Min(StreamStatus.Stream.Length, StreamStatus.Position + readText.Length + Environment.NewLine.Length);
+					this.readBytes = ProcessReadText(ReadRecord(StreamStatus), recordWordCount * FullWord.ByteCount);
 				}
 				catch (Exception exception)
 				{
 					OnReportingEvent(new ReportingEventArgs(Severity.Error, "exception while reading file " + StreamStatus.FileName + ": " + exception.Message));
 				}
-
-				this.readBytes = ProcessReadText(readText, recordWordCount * FullWord.ByteCount);
 
 				return true;
 			}

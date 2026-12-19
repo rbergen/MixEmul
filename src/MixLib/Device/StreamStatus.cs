@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Text;
 using System.Threading;
 using MixLib.Events;
 using MixLib.Misc;
@@ -11,6 +12,8 @@ namespace MixLib.Device
 		private string fileName;
 		private long position;
 		private Stream stream;
+
+		internal Encoding TextEncoding { get; set; }
 
 		public bool PositionSet { get; private set; }
 
@@ -24,6 +27,7 @@ namespace MixLib.Device
 			CloseStream();
 			this.position = 0L;
 			PositionSet = false;
+			TextEncoding = null;
 		}
 
 		public void UpdatePosition()
