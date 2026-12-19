@@ -7,6 +7,18 @@ namespace MixLib.Instruction
 	{
 		public const int InvalidAddress = int.MinValue;
 
+		internal static IMemoryFullWord GetMemoryOperand(ModuleBase module, MixInstruction.Instance instance)
+		{
+			int address = GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
+			return address == InvalidAddress ? null : module.Memory[address];
+		}
+
+		internal static WordField ReadField(ModuleBase module, MixInstruction.Instance instance)
+		{
+			var word = GetMemoryOperand(module, instance);
+			return word == null ? null : WordField.LoadFromFullWord(instance.FieldSpec, word);
+		}
+
 		internal static bool AddToRegister(ModuleBase module, Register register, long value)
 		{
 			long sum = register.LongValue + value;

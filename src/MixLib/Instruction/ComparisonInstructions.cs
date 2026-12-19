@@ -15,15 +15,14 @@ namespace MixLib.Instruction
 		/// </summary>
 		public static bool Compare(ModuleBase module, MixInstruction.Instance instance)
 		{
-			var indexedAddress = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
-
-			if (indexedAddress == int.MinValue)
+			var operand = InstructionHelpers.GetMemoryOperand(module, instance);
+			if (operand == null)
 				return false;
 
 			int registerIndex = instance.MixInstruction.Opcode - OpcodeBase;
-			Register register = module.Registers[registerIndex];
-
-			module.Registers.CompareIndicator = WordField.LoadFromFullWord(instance.FieldSpec, register.FullWordValue).CompareTo(module.Memory[indexedAddress]).ToCompValue();
+			var register = module.Registers[registerIndex];
+			var field = WordField.LoadFromFullWord(instance.FieldSpec, register.FullWordValue);
+			module.Registers.CompareIndicator = field.CompareTo(operand).ToCompValue();
 
 			return true;
 		}

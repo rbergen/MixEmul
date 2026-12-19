@@ -8,17 +8,9 @@ public static class ArithmaticInstructions
 {
 	private const byte SubOpcode = 2;
 
-	private static WordField GetOperand(ModuleBase module, MixInstruction.Instance instance)
-	{
-		int address = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
-		return address == InstructionHelpers.InvalidAddress
-			? null
-			: WordField.LoadFromFullWord(instance.FieldSpec, module.Memory[address]);
-	}
-
 	public static bool AddSubstract(ModuleBase module, MixInstruction.Instance instance)
 	{
-		var operand = GetOperand(module, instance);
+		var operand = InstructionHelpers.ReadField(module, instance);
 		if (operand == null)
 			return false;
 
@@ -29,7 +21,7 @@ public static class ArithmaticInstructions
 
 	public static bool Divide(ModuleBase module, MixInstruction.Instance instance)
 	{
-		var operand = GetOperand(module, instance);
+		var operand = InstructionHelpers.ReadField(module, instance);
 		if (operand == null)
 			return false;
 
@@ -54,7 +46,7 @@ public static class ArithmaticInstructions
 
 	public static bool Multiply(ModuleBase module, MixInstruction.Instance instance)
 	{
-		var operand = GetOperand(module, instance);
+		var operand = InstructionHelpers.ReadField(module, instance);
 		if (operand == null)
 			return false;
 

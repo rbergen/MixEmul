@@ -176,17 +176,15 @@ public class WordFieldTests
 	}
 
 	[Fact]
-	public void LoadFromRegister_WithLargerFieldThanRegister_ShouldThrowArgumentOutOfRangeException()
+	public void LoadFromRegister_WiderFieldZeroPadsAnIndexRegister()
 	{
-		var register = new IndexRegister(); // ByteCountWithPadding = 5
-		// We need a field that has ByteCount > 5, but such fields don't exist in valid FieldSpecs
-		// because the max is (0,6) which still has ByteCount of 5
-		// This test documents that limitation
-		var fieldSpec = new FieldSpec(1, 5); // ByteCount = 5, fits exactly
+		var register = new IndexRegister { LongValue = -66 };
+		var field = WordField.LoadFromRegister(new FieldSpec(1, 5), register);
 
-		var field = WordField.LoadFromRegister(fieldSpec, register);
-
-		field.Should().NotBeNull();
+		field.ByteCount.Should().Be(5);
+		field.LongValue.Should().Be(66);
+		field[3].ByteValue.Should().Be(1);
+		field[4].ByteValue.Should().Be(2);
 	}
 
 	[Fact]

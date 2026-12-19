@@ -71,22 +71,16 @@ namespace MixLib.Type
 			return field;
 		}
 
+		internal static WordField Zero(FieldSpec fieldSpec)
+			=> new(fieldSpec, fieldSpec.ByteCount);
+
 		public static WordField LoadFromRegister(FieldSpec fieldSpec, Register register)
 		{
-			int fieldSpecByteCount = fieldSpec.ByteCount;
-
-			if (fieldSpecByteCount > register.ByteCountWithPadding)
-				throw new ArgumentOutOfRangeException(nameof(fieldSpec), fieldSpec, "bytecount too large for this register");
-
-			var field = new WordField(fieldSpec, fieldSpecByteCount);
-			int fromRegisterStartIndex = register.ByteCountWithPadding - fieldSpecByteCount;
-			fieldSpecByteCount--;
-
-			while (fieldSpecByteCount >= 0)
-			{
-				field[fieldSpecByteCount] = register.GetByteWithPadding(fromRegisterStartIndex + fieldSpecByteCount);
-				fieldSpecByteCount--;
-			}
+			// Stores take the rightmost bytes and zero-fill any wider destination field.
+			var field = Zero(fieldSpec);
+			int count = Math.Min(field.ByteCount, register.ByteCount);
+			for (int i = 1; i <= count; i++)
+				field[field.ByteCount - i] = register[register.ByteCount - i];
 
 			if (fieldSpec.IncludesSign)
 				field.Sign = register.Sign;
