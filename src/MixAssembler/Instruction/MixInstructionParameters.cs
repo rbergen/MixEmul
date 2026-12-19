@@ -141,26 +141,17 @@ namespace MixAssembler.Instruction
 			if (indexCharIndex < 0)
 				indexCharIndex = sectionCharIndex;
 
-			var address = APartValue.ParseValue(addressField[..indexCharIndex], 0, status);
+			var address = status.ParseOperand(addressField[..indexCharIndex], 0, "address", APartValue.ParseValue);
 			if (address == null)
-			{
-				status.ReportParsingError(0, indexCharIndex, "unable to parse address");
 				return null;
-			}
 
-			var index = IPartValue.ParseValue(addressField[indexCharIndex..sectionCharIndex], indexCharIndex, status);
+			var index = status.ParseOperand(addressField[indexCharIndex..sectionCharIndex], indexCharIndex, "index", IPartValue.ParseValue);
 			if (index == null)
-			{
-				status.ReportParsingError(indexCharIndex, sectionCharIndex - indexCharIndex, "unable to parse index");
 				return null;
-			}
 
-			var field = FPartValue.ParseValue(addressField[sectionCharIndex..], sectionCharIndex, status);
+			var field = status.ParseOperand(addressField[sectionCharIndex..], sectionCharIndex, "field", FPartValue.ParseValue);
 			if (field == null)
-			{
-				status.ReportParsingError(sectionCharIndex, addressField.Length - sectionCharIndex, "unable to parse field");
 				return null;
-			}
 
 			return new MixInstructionParameters(address, indexCharIndex, index, sectionCharIndex, field, addressField.Length);
 		}

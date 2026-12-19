@@ -1,4 +1,6 @@
-﻿using MixLib.Type;
+﻿using System;
+using MixLib.Misc;
+using MixLib.Type;
 
 namespace MixAssembler
 {
@@ -8,6 +10,22 @@ namespace MixAssembler
 		public SymbolCollection Symbols { get; private set; } = symbols ?? [];
 
 		public ParsingStatus() : this(null) { }
+
+		internal IValue ParseOperand(string text, int start, string name, Func<string, int, ParsingStatus, IValue> parse)
+		{
+			int firstFinding = Findings.Count;
+			var value = parse(text, start, this);
+			if (value != null)
+				return value;
+
+			// Keep any more specific error and its exact source span.
+			for (int i = firstFinding; i < Findings.Count; i++)
+				if (Findings[i].Severity == Severity.Error)
+					return null;
+
+			ReportParsingError(start, text.Length, $"unable to parse {name}");
+			return null;
+		}
 
 		public void ReportParsingError(int causeStartIndex, int causeLength, string message)
 			=> ReportParsingError(LineSection, causeStartIndex, causeLength, message);

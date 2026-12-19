@@ -44,10 +44,8 @@ namespace MixAssembler
 					if (symbol == null)
 						return true;
 
-					var expression = WValue.ParseValue(addressField, 0, status);
-					if (expression == null)
-						status.ReportParsingError(0, addressField.Length, "unable to parse value");
-					else if (IsAssemblyValueDefined(expression, addressField, status))
+					var expression = status.ParseOperand(addressField, 0, "value", WValue.ParseValue);
+					if (expression != null && IsAssemblyValueDefined(expression, addressField, status))
 						symbol.SetValue(expression.GetSign(status.LocationCounter), expression.GetMagnitude(status.LocationCounter));
 
 					return true;
