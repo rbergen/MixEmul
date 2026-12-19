@@ -246,6 +246,14 @@ namespace MixGui.Components
 			OnValueChanged(new WordEditorValueChangedEventArgs(oldValue, newValue));
 		}
 
+		protected override void Dispose(bool disposing)
+		{
+			// Unsigned editors keep the sign button outside the child control collection.
+			if (disposing && this.signButton?.Parent == null)
+				this.signButton?.Dispose();
+			base.Dispose(disposing);
+		}
+
 		private void ReinitializeComponent()
 		{
 			Controls.Clear();

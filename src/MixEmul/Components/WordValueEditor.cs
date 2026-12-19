@@ -92,10 +92,6 @@ namespace MixGui.Components
 		protected virtual void OnValueChanged(WordEditorValueChangedEventArgs args)
 			=> ValueChanged?.Invoke(this, args);
 
-		protected override void Dispose(bool disposing)
-		{
-		}
-
 		private void This_KeyDown(object sender, KeyEventArgs e)
 		{
 			if (e.Modifiers != Keys.None)

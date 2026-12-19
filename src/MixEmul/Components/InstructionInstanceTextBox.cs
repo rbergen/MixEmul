@@ -306,6 +306,16 @@ namespace MixGui.Components
 			this.editMode = true;
 		}
 
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing)
+			{
+				ToolTip = null;
+				this.contextMenu?.Dispose();
+			}
+			base.Dispose(disposing);
+		}
+
 		private void ShowNonInstruction(string text)
 		{
 			this.noInstructionRendered = true;
@@ -316,7 +326,8 @@ namespace MixGui.Components
 			SuspendLayout();
 			base.Text = text;
 			Select(0, TextLength);
-			SelectionFont = new Font(Font.Name, Font.Size, FontStyle.Italic, Font.Unit, Font.GdiCharSet);
+			using var italic = new Font(Font, FontStyle.Italic);
+			SelectionFont = italic;
 
 			ForeColor = this.immutableTextColor;
 			SelectionLength = 0;
@@ -552,6 +563,7 @@ namespace MixGui.Components
 			get => this.toolTip;
 			set
 			{
+				this.toolTip?.SetToolTip(this, null);
 				this.toolTip = value;
 				this.toolTip?.SetToolTip(this, this.caption);
 			}

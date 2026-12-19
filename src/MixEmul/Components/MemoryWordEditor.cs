@@ -53,7 +53,6 @@ namespace MixGui.Components
 			this.addressLabel = new Label();
 			this.colonLabel = new Label();
 			this.equalsLabel = new Label();
-			this.colonLabel = new Label();
 			this.colonLabel3 = new Label();
 			this.sourceLineLabel = new Label();
 			this.colonLabel2 = new Label();
@@ -62,8 +61,8 @@ namespace MixGui.Components
 
 			MemoryWord = memoryWord;
 
-			UpdateShowSourceInlineLayout(true);
-			UpdateProfilingLayout(true);
+			UpdateShowSourceInlineLayout();
+			UpdateProfilingLayout();
 		}
 
 		public Control EditorControl
@@ -297,46 +296,23 @@ namespace MixGui.Components
 			}
 		}
 
-		private void UpdateShowSourceInlineLayout(bool force = false)
+		private void UpdateShowSourceInlineLayout()
 		{
-			if (!force && this.sourceLineLabel.Visible == GuiSettings.ShowSourceInline)
-				return;
-
-			if (!GuiSettings.ShowSourceInline)
-			{
-				this.colonLabel3.Visible = false;
-				this.sourceLineLabel.Visible = false;
-				this.instructionTextBox.ShowSourceLineToolTip = true;
-			}
-			else
-			{
-				this.colonLabel3.Visible = true;
-				this.sourceLineLabel.Visible = true;
-				this.instructionTextBox.ShowSourceLineToolTip = false;
-			}
+			// Visible also reflects the parent tab, which can be hidden during a settings change.
+			bool inline = GuiSettings.ShowSourceInline;
+			this.colonLabel3.Visible = inline;
+			this.sourceLineLabel.Visible = inline;
+			this.instructionTextBox.ShowSourceLineToolTip = !inline;
 		}
 
-
-		private void UpdateProfilingLayout(bool force = false)
+		private void UpdateProfilingLayout()
 		{
-			if (ExecutionSettings.ProfilingEnabled)
+			bool enabled = ExecutionSettings.ProfilingEnabled;
+			this.colonLabel2.Visible = enabled;
+			this.profileLabel.Visible = enabled;
+			this.profileLabel.Enabled = enabled;
+			if (enabled)
 				UpdateProfilingCount();
-
-			if (!force && this.profileLabel.Enabled == ExecutionSettings.ProfilingEnabled)
-				return;
-
-			if (!ExecutionSettings.ProfilingEnabled)
-			{
-				this.colonLabel2.Visible = false;
-				this.profileLabel.Visible = false;
-				this.profileLabel.Enabled = false;
-			}
-			else
-			{
-				this.colonLabel2.Visible = true;
-				this.profileLabel.Visible = true;
-				this.profileLabel.Enabled = true;
-			}
 		}
 
 		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -418,8 +394,26 @@ namespace MixGui.Components
 			OnValueChanged(args);
 		}
 
+		private void RefreshSourceLine()
+		{
+			string source = this.memoryWord.SourceLine ?? string.Empty;
+			if (this.sourceLineLabel.Text == source)
+				return;
+
+			this.sourceLineLabel.Text = source;
+			SetSourceLineLabelToolTip();
+		}
+
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing)
+				this.toolTip?.SetToolTip(this.sourceLineLabel, null);
+			base.Dispose(disposing);
+		}
+
 		public new void Update()
 		{
+			RefreshSourceLine();
 			this.fullWordEditor.Update();
 			this.instructionTextBox.Update();
 
@@ -489,9 +483,7 @@ namespace MixGui.Components
 				this.instructionTextBox.MemoryAddress = this.memoryWord.Index;
 				this.fullWordEditor.WordValue = this.memoryWord;
 				this.instructionTextBox.InstructionWord = this.memoryWord;
-				this.sourceLineLabel.Text = this.memoryWord.SourceLine ?? string.Empty;
-
-				SetSourceLineLabelToolTip();
+				RefreshSourceLine();
 
 				if (this.profileLabel.Enabled)
 					UpdateProfilingCount();
@@ -525,8 +517,10 @@ namespace MixGui.Components
 		{
 			set
 			{
+				this.toolTip?.SetToolTip(this.sourceLineLabel, null);
 				this.toolTip = value;
-				this.instructionTextBox.ToolTip = this.toolTip;
+				this.instructionTextBox.ToolTip = value;
+				SetSourceLineLabelToolTip();
 			}
 		}
 

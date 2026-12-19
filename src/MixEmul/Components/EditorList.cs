@@ -19,7 +19,7 @@ namespace MixGui.Components
 		private readonly List<T> editors;
 		private bool resizeInProgress;
 		private bool sizeAdaptationPending;
-		private readonly int minIndex;
+		private int minIndex;
 		private int maxIndex;
 		private CreateEditorCallback createEditor;
 		private LoadEditorCallback loadEditor;
@@ -38,7 +38,7 @@ namespace MixGui.Components
 			this.maxIndex = maxIndex;
 			this.createEditor = createEditor;
 			this.loadEditor = loadEditor;
-			this.firstVisibleIndex = 0;
+			this.firstVisibleIndex = minIndex <= maxIndex ? Math.Clamp(0, minIndex, maxIndex) : minIndex;
 
 			IsReloading = false;
 			this.readOnly = false;
@@ -213,7 +213,7 @@ namespace MixGui.Components
 
 		private Control CreateFirstEditor()
 		{
-			var editor = this.createEditor(0);
+			var editor = this.createEditor(this.firstVisibleIndex);
 			Control editorControl = editor.EditorControl;
 			editorControl.Anchor = AnchorStyles.Right | AnchorStyles.Left | AnchorStyles.Top;
 			editorControl.Location = new Point(0, 0);
@@ -524,9 +524,8 @@ namespace MixGui.Components
 			get => this.minIndex;
 			set
 			{
-				this.maxIndex = value;
-
-				this.indexScrollBar.Minimum = this.minIndex;
+				this.minIndex = value;
+				this.indexScrollBar.Minimum = value;
 
 				AdaptToSize();
 			}
