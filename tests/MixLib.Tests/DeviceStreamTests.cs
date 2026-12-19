@@ -1,4 +1,5 @@
 using System.IO;
+using System.Threading;
 using MixLib.Device;
 using MixLib.Device.Settings;
 
@@ -6,6 +7,20 @@ namespace MixLib.Tests;
 
 public class DeviceStreamTests
 {
+	[Fact]
+	public void EditingOneFileDoesNotDelayAnotherDeviceOnADifferentPath()
+	{
+		using var machine = Mix.CreateSynchronous();
+		var tape = (TapeDevice)machine.Devices[0];
+		var other = (TapeDevice)machine.Devices[1];
+		using var edit = tape.BeginFileEdit();
+
+		var transfer = new Thread(() => other.StartIoc(0, 0, null)) { IsBackground = true };
+		transfer.Start();
+		transfer.Join(TimeSpan.FromSeconds(5)).Should().BeTrue();
+		other.Busy.Should().BeTrue();
+	}
+
 	[Theory]
 	[InlineData(true)]
 	[InlineData(false)]

@@ -5,18 +5,18 @@ using MixLib.Misc;
 
 namespace MixLib.Device.Step;
 
-internal sealed class OpenStreamStep(string description, Func<string, FileStream> open, bool startAtEnd = false) : StreamStep
+internal sealed class OpenStreamStep(string description, Func<string, FileStream> open, bool startAtEnd = false, bool append = false) : StreamStep
 {
 	public static OpenStreamStep Reader(string description)
 		=> new(description, path => new FileStream(path, FileMode.OpenOrCreate, FileAccess.Read, FileShare.ReadWrite));
 
 	public static OpenStreamStep Writer(string description)
-		=> new(description, path => new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read), startAtEnd: true);
+		=> new(description, path => new FileStream(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read), append: true);
 
 	public override string StatusDescription => description;
 
 	public override StreamStep.Instance CreateStreamInstance(StreamStatus streamStatus)
-		=> new Instance(streamStatus, open, startAtEnd);
+		=> new Instance(streamStatus, open, append || (startAtEnd && !streamStatus.PositionSet));
 
 	private new sealed class Instance(StreamStatus status, Func<string, FileStream> open, bool startAtEnd) : StreamStep.Instance(status)
 	{
@@ -24,10 +24,9 @@ internal sealed class OpenStreamStep(string description, Func<string, FileStream
 		{
 			try
 			{
-				bool resume = StreamStatus.PositionSet;
 				var stream = open(StreamStatus.FileName);
 				StreamStatus.Stream = stream;
-				if (startAtEnd && !resume)
+				if (startAtEnd)
 					StreamStatus.Position = stream.Length;
 			}
 			catch (Exception exception)

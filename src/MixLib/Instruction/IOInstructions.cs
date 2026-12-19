@@ -57,7 +57,7 @@ public static class IOInstructions
 			return false;
 		}
 
-		if (device.Busy)
+		if (device.TransferBlocked)
 			return false;
 
 		int sector = GetSector(module.Registers.RX);
@@ -75,7 +75,7 @@ public static class IOInstructions
 	public static bool IOControl(ModuleBase module, MixInstruction.Instance instance)
 	{
 		var device = GetDevice(module, instance);
-		if (device == null || device.Busy)
+		if (device == null || device.TransferBlocked)
 			return false;
 
 		// IOC uses the indexed value as a device command, which can be negative.

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Threading;
 using MixLib.Device.Settings;
@@ -11,7 +12,8 @@ namespace MixLib.Device
 	{
 		public const string FileNameExtension = "mixdev";
 
-		private readonly Lock transferGate = new();
+		private ConcurrentDictionary<string, Lock> transferGates = new(StringComparer.OrdinalIgnoreCase);
+		private FileBasedDevice[] peers = [];
 		private readonly string fileNamePrefix;
 		private string filePath;
 
@@ -48,11 +50,52 @@ namespace MixLib.Device
 			base.Reset();
 		}
 
-		/// <summary>Excludes new transfers during a synchronous file edit. Release before refreshing the UI.</summary>
+		internal static void Coordinate(FileBasedDevice[] devices)
+		{
+			var gates = new ConcurrentDictionary<string, Lock>(StringComparer.OrdinalIgnoreCase);
+			foreach (var device in devices)
+			{
+				device.transferGates = gates;
+				device.peers = devices;
+			}
+		}
+
+		private string TransferPath()
+		{
+			string path = FilePath;
+			try
+			{
+				return Path.GetFullPath(path);
+			}
+			catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
+			{
+				// Let the normal device open step report an invalid path.
+				return path;
+			}
+		}
+
+		// A running transfer retains its original path across settings changes.
+		private bool FileInUse(string path)
+		{
+			foreach (var peer in this.peers)
+			{
+				if (peer.Busy && StringComparer.OrdinalIgnoreCase.Equals(peer.StreamStatus.FileName, path))
+					return true;
+			}
+
+			return false;
+		}
+
+		internal override bool TransferBlocked => Busy || FileInUse(TransferPath());
+
+		private Lock GateFor(string path) => this.transferGates.GetOrAdd(path, static _ => new Lock());
+
+		/// <summary>Excludes new transfers to this path until the synchronous file edit finishes.</summary>
 		public Lock.Scope BeginFileEdit()
 		{
-			var scope = this.transferGate.EnterScope();
-			if (!Busy)
+			string path = TransferPath();
+			var scope = GateFor(path).EnterScope();
+			if (!Busy && !FileInUse(path))
 				return scope;
 
 			scope.Dispose();
@@ -61,12 +104,13 @@ namespace MixLib.Device
 
 		protected override void StartTransfer(DeviceStep firstStep, InOutputOperands operands)
 		{
-			lock (this.transferGate)
+			string path = TransferPath();
+			lock (GateFor(path))
 			{
-				if (Busy)
+				if (Busy || FileInUse(path))
 					return;
 
-				StreamStatus.FileName = FilePath;
+				StreamStatus.FileName = path;
 				base.StartTransfer(firstStep, operands);
 			}
 		}

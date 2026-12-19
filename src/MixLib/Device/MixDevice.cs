@@ -33,6 +33,8 @@ namespace MixLib.Device
 		public bool Busy
 			=> CurrentStep != null;
 
+		internal virtual bool TransferBlocked => Busy;
+
 		public string StatusDescription
 			=> CurrentStep?.StatusDescription ?? IdleDescription;
 

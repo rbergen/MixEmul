@@ -60,6 +60,80 @@ public class FileTransferTests
 	}
 
 	[Fact]
+	public void InvalidPathIsReportedByTheDeviceInsteadOfEscapingTransferStartup()
+	{
+		using var machine = Mix.CreateSynchronous();
+		var reader = (CardReaderDevice)machine.Devices[16];
+		reader.FilePath = "invalid\0name";
+		int errors = 0;
+		reader.ReportingEvent += (_, args) =>
+		{
+			if (args.Severity == Severity.Error)
+				errors++;
+		};
+
+		reader.StartInput(machine.Memory, 100, 0, null);
+		Finish(reader);
+		errors.Should().Be(1);
+	}
+
+	[Fact]
+	public void AlternatingOutputDevicesAppendAtTheCurrentEnd()
+	{
+		string path = Path.GetTempFileName();
+		try
+		{
+			using var machine = Mix.CreateSynchronous();
+			foreach (var (unit, letter) in new[] { (17, 'A'), (18, 'B'), (17, 'C') })
+			{
+				var device = (FileBasedDevice)machine.Devices[unit];
+				device.FilePath = path;
+				machine.Memory[100][0] = letter;
+				device.StartOutput(machine.Memory, 100, 0, null);
+				Finish(device);
+			}
+
+			File.ReadAllLines(path).Should().Equal("A", "B", "C");
+		}
+		finally
+		{
+			File.Delete(path);
+		}
+	}
+
+	[Fact]
+	public void SharedPathBlocksEditsAndDefersTheSecondOutputInstruction()
+	{
+		string path = Path.GetTempFileName();
+		try
+		{
+			using var machine = Mix.CreateSynchronous();
+			var punch = (CardWriterDevice)machine.Devices[17];
+			var printer = (PrinterDevice)machine.Devices[18];
+			punch.FilePath = path;
+			printer.FilePath = Path.Combine(Path.GetDirectoryName(path), ".", Path.GetFileName(path).ToUpperInvariant());
+			var program = MixAssembler.Assembler.Assemble([" OUT 100(17)", " OUT 200(18)", " HLT", " END 0"]);
+			machine.LoadInstructionInstances(program.Instances, program.Symbols).Should().BeTrue();
+			machine.Memory[100][0] = 'A';
+			machine.Memory[200][0] = 'B';
+
+			machine.StepInstruction();
+			punch.Busy.Should().BeTrue();
+			Assert.Throws<InvalidOperationException>(() => { using var edit = printer.BeginFileEdit(); });
+
+			machine.StepInstruction();
+			punch.Busy.Should().BeFalse();
+			printer.Busy.Should().BeTrue();
+			machine.StepInstruction();
+			File.ReadAllLines(path).Should().Equal("A", "B");
+		}
+		finally
+		{
+			File.Delete(path);
+		}
+	}
+
+	[Fact]
 	public void CorruptDiskRecordCanBeRepairedAndRetried()
 	{
 		string path = Path.GetTempFileName();
