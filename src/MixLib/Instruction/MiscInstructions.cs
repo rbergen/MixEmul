@@ -1,5 +1,4 @@
-﻿using System.Collections.Generic;
-using MixLib.Interrupts;
+﻿using MixLib.Interrupts;
 using MixLib.Modules;
 using MixLib.Type;
 
@@ -10,8 +9,6 @@ namespace MixLib.Instruction
 	/// </summary>
 	public static class MiscInstructions
 	{
-		private static readonly SortedDictionary<string, MoveStatus> moveStatuses = [];
-
 		private const byte ZeroCharValue = 30;
 
 
@@ -111,14 +108,13 @@ namespace MixLib.Instruction
 		/// </summary>
 		public static bool Move(ModuleBase module, MixInstruction.Instance instance)
 		{
-
-			moveStatuses.TryGetValue(module.ModuleName, out MoveStatus status);
+			var status = module.PendingMove;
 
 			// if we have a move status, check if it applies to this instruction
 			if (status != null && status.ProgramCounter != module.ProgramCounter)
 			{
 				status = null;
-				moveStatuses.Remove(module.ModuleName);
+				module.PendingMove = null;
 			}
 
 			if (status == null)
@@ -132,7 +128,7 @@ namespace MixLib.Instruction
 					return false;
 
 				status = new MoveStatus(module.ProgramCounter, fromAddress, toAddress, instance.FieldSpec.MixByteValue.ByteValue);
-				moveStatuses[module.ModuleName] = status;
+				module.PendingMove = status;
 
 				return false;
 			}
@@ -150,7 +146,7 @@ namespace MixLib.Instruction
 					if (currentFromAddress > memory.MaxWordIndex || currentToAddress > memory.MaxWordIndex)
 					{
 						module.ReportRuntimeError("Source or target address overflow");
-						moveStatuses.Remove(module.ModuleName);
+						module.PendingMove = null;
 
 						return false;
 					}
@@ -168,7 +164,7 @@ namespace MixLib.Instruction
 
 					if (status.CurrentWord >= status.WordCount)
 					{
-						moveStatuses.Remove(module.ModuleName);
+						module.PendingMove = null;
 						return true;
 					}
 
@@ -185,7 +181,7 @@ namespace MixLib.Instruction
 		/// This helper class tracks the status of a running MOVE instruction. It is necessary because a MIX MOVE instruction takes
 		/// several ticks, the exact number of ticks depending on the number of words moved.
 		/// </summary>
-		private class MoveStatus(int programCounter, int fromAddress, int toAddress, byte wordCount)
+		internal sealed class MoveStatus(int programCounter, int fromAddress, int toAddress, byte wordCount)
 		{
 			public int CurrentWord { get; private set; } = 0;
 			public WordStates CurrentWordState { get; set; } = WordStates.BeforeMove;

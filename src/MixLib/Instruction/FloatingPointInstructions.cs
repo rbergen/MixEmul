@@ -14,7 +14,6 @@ namespace MixLib.Instruction
 		private const int FCMP_Opcode = 56;
 		public const string FCMP_Mnemonic = "FCMP";
 
-		private static ExecutionStatus executionStatus;
 		private static readonly int[] prenormOpcodes = [FADD_Opcode, FSUB_Opcode, FMUL_Opcode, FDIV_Opcode];
 
 		public static bool DoFloatingPoint(ModuleBase module, MixInstruction.Instance instance)
@@ -32,12 +31,15 @@ namespace MixLib.Instruction
 				return false;
 			}
 
-			if (executionStatus != null && executionStatus.ProgramCounter != module.ProgramCounter)
-				executionStatus = null;
+			var executionStatus = floatingPointModule.PendingCall;
+			if (executionStatus == null || executionStatus.ProgramCounter != module.ProgramCounter ||
+				executionStatus.Mnemonic != instance.Instruction.Mnemonic)
+			{
+				executionStatus = new ExecutionStatus(module.Mode, module.ProgramCounter, instance.Instruction.Mnemonic);
+				floatingPointModule.PendingCall = executionStatus;
+			}
 
-			executionStatus ??= new ExecutionStatus(module.Mode, module.ProgramCounter, instance.Instruction.Mnemonic);
-
-			if (executionStatus.CurrentStep == ExecutionStatus.Step.Initialize && !InitializeInstruction(module, instance, floatingPointModule))
+			if (executionStatus.CurrentStep == ExecutionStatus.Step.Initialize && !InitializeInstruction(module, instance, floatingPointModule, executionStatus))
 				return false;
 
 			executionStatus.OverflowDetected |= floatingPointModule.Tick();
@@ -46,7 +48,7 @@ namespace MixLib.Instruction
 			{
 				case ModuleBase.RunStatus.Idle:
 
-					var result = ProcessStep(module, floatingPointModule);
+					var result = ProcessStep(module, floatingPointModule, executionStatus);
 
 					if (result.HasValue)
 						return result.Value;
@@ -63,7 +65,7 @@ namespace MixLib.Instruction
 					module.ReportRuntimeError($"Floating point module failed to execute instruction {executionStatus.Mnemonic}");
 					module.Mode = executionStatus.Mode;
 
-					executionStatus = null;
+					floatingPointModule.PendingCall = null;
 
 					break;
 			}
@@ -71,7 +73,7 @@ namespace MixLib.Instruction
 			return false;
 		}
 
-		private static bool? ProcessStep(ModuleBase module, FloatingPointModule floatingPointModule)
+		private static bool? ProcessStep(ModuleBase module, FloatingPointModule floatingPointModule, ExecutionStatus executionStatus)
 		{
 			switch (executionStatus.CurrentStep)
 			{
@@ -116,7 +118,7 @@ namespace MixLib.Instruction
 
 					module.Mode = ModuleBase.RunMode.Normal;
 
-					executionStatus = null;
+					floatingPointModule.PendingCall = null;
 
 					return true;
 			}
@@ -124,7 +126,7 @@ namespace MixLib.Instruction
 			return null;
 		}
 
-		private static bool InitializeInstruction(ModuleBase module, MixInstruction.Instance instance, FloatingPointModule floatingPointModule)
+		private static bool InitializeInstruction(ModuleBase module, MixInstruction.Instance instance, FloatingPointModule floatingPointModule, ExecutionStatus executionStatus)
 		{
 			executionStatus.RAValue = module.Registers.RA.FullWordValue;
 
@@ -136,7 +138,7 @@ namespace MixLib.Instruction
 				var indexedAddress = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
 				if (indexedAddress == int.MinValue)
 				{
-					executionStatus = null;
+					floatingPointModule.PendingCall = null;
 					return false;
 				}
 
@@ -148,7 +150,7 @@ namespace MixLib.Instruction
 			if (!floatingPointModule.ValidateCall(executionStatus.Mnemonic))
 			{
 				module.ReportRuntimeError("Unable to initialize floating point module");
-				executionStatus = null;
+				floatingPointModule.PendingCall = null;
 
 				return false;
 			}
@@ -181,7 +183,7 @@ namespace MixLib.Instruction
 			return true;
 		}
 
-		private class ExecutionStatus(ModuleBase.RunMode mode, int programCounter, string mnemonic)
+		internal sealed class ExecutionStatus(ModuleBase.RunMode mode, int programCounter, string mnemonic)
 		{
 			public ModuleBase.RunMode Mode => mode;
 			public string Mnemonic => mnemonic;

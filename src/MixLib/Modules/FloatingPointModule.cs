@@ -75,8 +75,17 @@ namespace MixLib.Modules
 			this.mix.Halt(code);
 		}
 
+		internal FloatingPointInstructions.ExecutionStatus PendingCall { get; set; }
+
+		internal override void ClearInstructionState()
+		{
+			base.ClearInstructionState();
+			PendingCall = null;
+		}
+
 		public override void Reset()
 		{
+			ClearInstructionState();
 			this.registers.Reset();
 
 			ProgramCounter = 0;

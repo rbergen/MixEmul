@@ -68,9 +68,7 @@ namespace MixLib
 
 			SetMemoryBounds();
 
-			this.currentInstructionAddress = int.MinValue;
-			this.currentInstructionMnemonic = null;
-			this.currentInstructionTicksLeft = int.MinValue;
+			ClearInstructionState();
 			this.interruptExecuted = false;
 
 			BreakpointManager = null;
@@ -178,6 +176,15 @@ namespace MixLib
 			Status = RunStatus.Idle;
 		}
 
+		internal override void ClearInstructionState()
+		{
+			base.ClearInstructionState();
+			FloatingPointModule?.ClearInstructionState();
+			this.currentInstructionAddress = int.MinValue;
+			this.currentInstructionMnemonic = null;
+			this.currentInstructionTicksLeft = int.MinValue;
+		}
+
 		public override void Reset()
 		{
 			this.fullMemory.Reset();
@@ -186,9 +193,7 @@ namespace MixLib
 
 			ProgramCounter = 0;
 			TickCounter = 0L;
-			this.currentInstructionAddress = int.MinValue;
-			this.currentInstructionMnemonic = null;
-			this.currentInstructionTicksLeft = int.MinValue;
+			ClearInstructionState();
 			this.interruptExecuted = false;
 
 			this.interruptQueue.Clear();

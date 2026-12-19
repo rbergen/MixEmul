@@ -35,6 +35,11 @@ namespace MixLib.Modules
 
 		public abstract void AddLogLine(LogLine line);
 
+		internal MiscInstructions.MoveStatus PendingMove { get; set; }
+
+		internal virtual void ClearInstructionState()
+			=> PendingMove = null;
+
 		internal bool JumpTaken { get; set; }
 
 		public int ProgramCounter
@@ -113,6 +118,7 @@ namespace MixLib.Modules
 
 		public virtual bool LoadInstructionInstances(InstructionInstanceBase[] instances, SymbolCollection symbols)
 		{
+			ClearInstructionState();
 			Memory.ClearSourceLines();
 			ResetProfilingCounts();
 
