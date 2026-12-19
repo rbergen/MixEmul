@@ -423,6 +423,9 @@ namespace MixGui
 				_ => this.mix.Status.ToString()
 			};
 
+		// Preserve the emulator refresh behavior for existing MixForm callers.
+		public new void Update() => RefreshMachineView();
+
 		private void RefreshMachineView()
 		{
 			this.updating = true;
