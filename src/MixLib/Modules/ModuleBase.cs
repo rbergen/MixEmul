@@ -185,8 +185,16 @@ namespace MixLib.Modules
 				ProgramCounter++;
 			}
 
-			if (Status == RunStatus.Running && IsBreakpointSet(ProgramCounter))
-				ReportBreakpointReached();
+			StopAtBreakpoint();
+		}
+
+		protected bool StopAtBreakpoint()
+		{
+			if (Status != RunStatus.Running || !IsBreakpointSet(ProgramCounter))
+				return false;
+
+			ReportBreakpointReached();
+			return true;
 		}
 
 		protected void ReportInvalidInstruction(InstanceValidationError[] errors)

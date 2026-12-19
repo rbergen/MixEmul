@@ -22,6 +22,21 @@ public class InterruptTimingTests
 	}
 
 	[Fact]
+	public void InterruptQueuedAfterLoadPrecedesTheFirstInstruction()
+	{
+		using var machine = Mix.CreateSynchronous();
+		machine.LoadInstruction("ENTA 42");
+		machine.QueueInterrupt(new Interrupt(Interrupt.Types.Timer));
+
+		machine.StepInstruction();
+
+		machine.Mode.Should().Be(ModuleBase.RunMode.Control);
+		machine.ProgramCounter.Should().Be(-10);
+		machine.Registers.RA.LongValue.Should().Be(0);
+		machine.TickCounter.Should().Be(1);
+	}
+
+	[Fact]
 	public void PendingInterruptWaitsForEveryWordOfMove()
 	{
 		using var machine = Mix.CreateSynchronous();

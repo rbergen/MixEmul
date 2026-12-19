@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Threading.Tasks;
+using MixLib.Interrupts;
 using MixLib.Misc;
 using MixLib.Modules;
 using MixLib.Settings;
@@ -19,7 +20,7 @@ public class InstructionBoundaryTests
 	[InlineData("JMP 0", 1, 0)]
 	public async Task ResumeFromBreakpointStopsOnlyAfterInstructionCompletes(string instruction, int ticks, int nextAddress)
 	{
-		using var machine = new Mix { RunDetached = true, BreakpointManager = new Breakpoints() };
+		using var machine = new Mix { RunDetached = true, BreakpointManager = new Breakpoints(0, 1) };
 		machine.LoadInstruction(instruction);
 		machine.Registers.RI1.LongValue = 200;
 		var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -59,9 +60,36 @@ public class InstructionBoundaryTests
 		}
 	}
 
-	private sealed class Breakpoints : IBreakpointManager
+	[Theory]
+	[InlineData(-11)]
+	[InlineData(-36)]
+	public async Task RunStopsBeforeExecutingTheInterruptVector(int vector)
 	{
-		ICollection IBreakpointManager.Breakpoints => new[] { 0, 1 };
-		public bool IsBreakpointSet(int address) => address is 0 or 1;
+		using var machine = new Mix { RunDetached = true, BreakpointManager = new Breakpoints(vector, vector + 1) };
+		machine.LoadInstruction("NOP");
+		machine.Tick();
+		machine.QueueInterrupt(vector == -11 ? new Interrupt(Interrupt.Types.Timer) : new Interrupt(16));
+		var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		machine.StepPerformed += (_, _) => stopped.TrySetResult();
+
+		machine.StartRun();
+		await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+		machine.Status.Should().Be(ModuleBase.RunStatus.BreakpointReached);
+		machine.ProgramCounter.Should().Be(vector);
+		machine.TickCounter.Should().Be(1);
+
+		stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		machine.StartRun();
+		await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
+		machine.Status.Should().Be(ModuleBase.RunStatus.BreakpointReached);
+		machine.ProgramCounter.Should().Be(vector + 1);
+		machine.TickCounter.Should().Be(2);
+	}
+
+	private sealed class Breakpoints(params int[] addresses) : IBreakpointManager
+	{
+		ICollection IBreakpointManager.Breakpoints => addresses;
+		public bool IsBreakpointSet(int address) => Array.IndexOf(addresses, address) >= 0;
 	}
 }

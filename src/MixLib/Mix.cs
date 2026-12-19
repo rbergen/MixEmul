@@ -167,7 +167,7 @@ namespace MixLib
 			FloatingPointModule?.ClearInstructionState();
 			this.currentInstructionAddress = int.MinValue;
 			this.currentInstructionMnemonic = null;
-			this.currentInstructionTicksLeft = int.MinValue;
+			this.currentInstructionTicksLeft = 0;
 		}
 
 		public override void Reset()
@@ -302,21 +302,24 @@ namespace MixLib
 			FloatingPointModule?.ResetProfilingCounts();
 		}
 
-		private void DispatchPendingInterrupt()
+		private bool DispatchPendingInterrupt()
 		{
 			if (Mode != RunMode.Normal || this.currentInstructionTicksLeft != 0 || PendingMove != null ||
 				Status is not (RunStatus.Running or RunStatus.Stepping or RunStatus.Idle))
-				return;
+				return false;
 
 			// INT protects the first normal instruction, even when the queue is empty.
 			if (this.deferInterrupt)
 			{
 				this.deferInterrupt = false;
-				return;
+				return false;
 			}
 
-			if (this.interruptQueue.TryDequeue(out var interrupt))
-				InterruptHandler.HandleInterrupt(this, interrupt);
+			if (!this.interruptQueue.TryDequeue(out var interrupt))
+				return false;
+
+			InterruptHandler.HandleInterrupt(this, interrupt);
+			return true;
 		}
 
 		public void Tick()
@@ -324,7 +327,9 @@ namespace MixLib
 			CompletedWithoutAdvance = false;
 			if (Mode != RunMode.Module)
 			{
-				DispatchPendingInterrupt();
+				if (DispatchPendingInterrupt() && StopAtBreakpoint())
+					return;
+
 				IncreaseTickCounter();
 
 				if (Status == RunStatus.Halted)
