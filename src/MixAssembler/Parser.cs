@@ -25,7 +25,6 @@ namespace MixAssembler
 		private const int AddressFieldIndex = 2;
 		private const int CommentFieldIndex = 3;
 
-		private static readonly InstructionSet instructionSet = new();
 		private static readonly LoaderInstructions loaderInstructions = new();
 
 		private static bool IsCommentLine(string sourceLine)
@@ -122,7 +121,7 @@ namespace MixAssembler
 				return;
 			}
 
-			instruction = instructionSet[opField];
+			instruction = InstructionSet.Instance[opField];
 
 			if (instruction != null)
 			{

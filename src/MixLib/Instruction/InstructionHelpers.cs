@@ -1,4 +1,4 @@
-﻿using MixLib.Modules;
+using MixLib.Modules;
 using MixLib.Type;
 
 namespace MixLib.Instruction
@@ -72,28 +72,12 @@ namespace MixLib.Instruction
 
 		public static InstanceValidationError[] ValidateIndexAndFieldSpec(MixInstruction.Instance instance)
 		{
-			int index = 0;
-			InstanceValidationError[] errorArray = new InstanceValidationError[2];
+			var indexErrors = ValidateIndex(instance);
+			if (instance.FieldSpec.IsValid)
+				return indexErrors;
 
-			if (instance.Index > 6)
-			{
-				errorArray[index] = new InstanceValidationError(InstanceValidationError.Sources.Index, 0, 6);
-				index++;
-			}
-
-			if (!instance.FieldSpec.IsValid)
-			{
-				errorArray[index] = new InstanceValidationError(InstanceValidationError.Sources.FieldSpec, "valid fieldspec required");
-				index++;
-			}
-
-			if (index == 1)
-				return [errorArray[0]];
-
-			if (index == 2)
-				return errorArray;
-
-			return null;
+			var fieldError = new InstanceValidationError(InstanceValidationError.Sources.FieldSpec, "valid fieldspec required");
+			return indexErrors == null ? [fieldError] : [.. indexErrors, fieldError];
 		}
 	}
 }
