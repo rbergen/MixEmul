@@ -31,10 +31,9 @@ namespace MixGui
 		private OpenFileDialog openProgramFileDialog;
 		private PreferencesForm preferencesForm;
 		private bool readOnly;
-		private bool running;
+		private readonly ExecutionController execution;
 		private bool updating;
 		private SourceAndFindingsForm sourceAndFindingsForm;
-		private SteppingState steppingState;
 		private readonly TeletypeForm teletype;
 		private readonly LongValueTextBox pcBox;
 		private MemoryEditor floatingPointMemoryEditor;
@@ -59,6 +58,7 @@ namespace MixGui
 
 			this.programLoader = new ProgramLoader(this.logListView.AddLogLine);
 			this.mix = new Mix();
+			this.execution = new ExecutionController(this.mix);
 			this.mix.StepPerformed += Mix_StepPerformed;
 			this.mix.LogLineAdded += Mix_LogLineAdded;
 
@@ -153,8 +153,6 @@ namespace MixGui
 			this.openProgramFileDialog = null;
 			this.sourceAndFindingsForm = null;
 			this.readOnly = false;
-			this.running = false;
-			this.steppingState = SteppingState.Idle;
 
 			var symbols = new SymbolCollection();
 			this.symbolListView.Symbols = symbols;
@@ -290,47 +288,18 @@ namespace MixGui
 			RefreshMachineView();
 		}
 
-		private void SwitchRunningState()
+		private void UpdateExecutionControls()
 		{
-			if (this.steppingState == SteppingState.Idle)
-			{
-				SetSteppingState(SteppingState.Stepping);
-				this.running = true;
-				this.mix.StartRun();
-				UpdateStatusIndicator();
-			}
-			else
-			{
-				this.running = false;
-				this.mix.RequestStop();
-			}
+			ReadOnly = this.execution.Busy;
+			string caption = this.execution.Busy ? "St&op" : "R&un";
+			this.runToolStripButton.Text = caption;
+			this.runToolStripMenuItem.Text = caption;
 		}
 
 		private void PcChanged(LongValueTextBox source, LongValueTextBox.ValueChangedEventArgs args)
 		{
 			if (!this.updating)
 				ImplementPCChange((int)args.NewValue);
-		}
-
-		private void SetSteppingState(SteppingState state)
-		{
-			if (this.steppingState != state)
-			{
-				this.steppingState = state;
-
-				if (this.steppingState == SteppingState.Idle)
-				{
-					ReadOnly = false;
-					this.runToolStripButton.Text = "R&un";
-					this.runToolStripMenuItem.Text = "R&un";
-				}
-				else
-				{
-					ReadOnly = true;
-					this.runToolStripButton.Text = "St&op";
-					this.runToolStripMenuItem.Text = "St&op";
-				}
-			}
 		}
 
 		private void SwitchTeletypeVisibility()
@@ -346,7 +315,7 @@ namespace MixGui
 			=> this.toolStripStatusLabel.Text = this.mix.Status switch
 			{
 				ModuleBase.RunStatus.InvalidInstruction => "Encountered invalid instruction",
-				ModuleBase.RunStatus.RuntimeError => "Runtime error occured",
+				ModuleBase.RunStatus.RuntimeError => "Runtime error occurred",
 				ModuleBase.RunStatus.BreakpointReached => "Breakpoint reached",
 				_ => this.mix.Status.ToString()
 			};
@@ -447,16 +416,9 @@ namespace MixGui
 				foreach (MemoryEditor editor in MemoryEditors)
 					editor.ReadOnly = this.readOnly;
 
-				this.mainMemoryEditor.ReadOnly = this.readOnly;
 				this.openProgramToolStripMenuItem.Enabled = !this.readOnly;
 				this.preferencesToolStripMenuItem.Enabled = !this.readOnly;
 			}
-		}
-
-		private enum SteppingState
-		{
-			Idle,
-			Stepping
 		}
 
 		private void ImplementFloatingPointPCChange(int address)

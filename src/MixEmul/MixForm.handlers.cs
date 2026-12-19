@@ -18,7 +18,19 @@ namespace MixGui
 			=> Close();
 
 		private void RunItem_Click(object sender, EventArgs e)
-			=> SwitchRunningState();
+		{
+			if (this.execution.Busy)
+				this.execution.Stop();
+			else
+				StartRun();
+		}
+
+		private void StartRun()
+		{
+			this.execution.Run();
+			UpdateExecutionControls();
+			UpdateStatusIndicator();
+		}
 
 		private void ShowPCButton_Click(object sender, EventArgs e)
 			=> this.mainMemoryEditor.MakeAddressVisible(this.mix.ProgramCounter);
@@ -114,7 +126,7 @@ namespace MixGui
 			if (this.shutdownStarted)
 				return;
 
-			this.mix.RequestStop();
+			this.execution.Stop();
 			this.teletype.StatusText = "Teletype input required";
 
 			if (!this.teletype.Visible)
@@ -147,20 +159,9 @@ namespace MixGui
 			if (this.shutdownStarted)
 				return;
 
-			if (!this.running)
-				this.mix.RequestStop(false);
-
-			DateTime updateStartTime = DateTime.Now;
-			RefreshMachineView();
-
-			if (this.mix.IsRunning)
-				this.mix.ContinueRun(DateTime.Now - updateStartTime);
-
-			else
-			{
-				this.running = false;
-				SetSteppingState(SteppingState.Idle);
-			}
+			this.execution.StepPerformed(RefreshMachineView);
+			if (!this.execution.Busy)
+				UpdateExecutionControls();
 		}
 
 		private void OpenProgramMenuItem_Click(object sender, EventArgs e)
@@ -241,8 +242,8 @@ namespace MixGui
 
 		private void StepItem_Click(object sender, EventArgs e)
 		{
-			SetSteppingState(SteppingState.Stepping);
-			this.mix.StartStep();
+			this.execution.Step();
+			UpdateExecutionControls();
 		}
 
 		private void Teletype_VisibleChanged(object sender, EventArgs e)
@@ -335,10 +336,10 @@ namespace MixGui
 
 		private void GoItem_Click(object sender, EventArgs e)
 		{
-			if (this.steppingState == SteppingState.Idle)
+			if (!this.execution.Busy)
 			{
 				this.mix.PrepareLoader();
-				SwitchRunningState();
+				StartRun();
 			}
 		}
 
