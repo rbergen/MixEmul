@@ -86,34 +86,30 @@ namespace MixAssembler
 
 		public static InstructionInstanceBase Assemble(string instructionLine, int locationCounter, out ParsedSourceLine parsedLine, SymbolCollection symbols, out AssemblyFindingCollection findings)
 		{
-			var status = new ParsingStatus(symbols)
+			var result = AssembleInstruction(instructionLine, locationCounter, symbols);
+			parsedLine = result.ParsedLine;
+			findings = result.Findings;
+			return result.Instance;
+		}
+
+		public static InstructionAssemblyResult AssembleInstruction(string instructionLine, int locationCounter, SymbolCollection symbols = null)
+		{
+			var status = new ParsingStatus { LocationCounter = locationCounter, ProgramSymbols = symbols };
+			var line = Parser.ParseInstructionLine(instructionLine, status);
+			var findings = status.Findings;
+			if (findings.ContainsErrors)
+				return new(null, line, findings);
+
+			if (!line.IsDefined)
 			{
-				LocationCounter = locationCounter,
-				LineNumber = 0
-			};
-
-			parsedLine = Parser.ParseInstructionLine(instructionLine, status);
-			findings = status.Findings;
-
-			// if errors were found while parsing, abort assembly
-			if (status.Findings.ContainsErrors)
-				return null;
-
-			if (!parsedLine.IsDefined)
-			{
-				status.Findings.Add(new AssemblyError(0, LineSection.EntireLine, 0, 0, new ValidationError("line is not an instruction")));
-				return null;
+				findings.Add(new AssemblyError(0, LineSection.EntireLine, 0, 0, new ValidationError("line is not an instruction")));
+				return new(null, line, findings);
 			}
 
+			// Parsing advances the location counter. Encode at the original edit address.
 			status.LocationCounter = locationCounter;
-			status.LineNumber = 0;
-			var instructionInstance = parsedLine.CreateInstance(status);
-
-			// if errors were found while assembling, don't return the instruction instance: it would be useless anyway
-			if (status.Findings.ContainsErrors)
-				return null;
-
-			return instructionInstance;
+			var instance = line.CreateInstance(status);
+			return new(findings.ContainsErrors ? null : instance, line, findings);
 		}
 	}
 }

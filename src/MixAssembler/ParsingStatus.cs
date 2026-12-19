@@ -9,6 +9,9 @@ namespace MixAssembler
 		public LineSection LineSection { get; set; } = LineSection.LocationField;
 		public SymbolCollection Symbols { get; private set; } = symbols ?? [];
 
+		// Interactive edits can read loaded symbols but create temporary names only in Symbols.
+		internal SymbolCollection ProgramSymbols { get; init; }
+
 		public ParsingStatus() : this(null) { }
 
 		internal IValue ParseOperand(string text, int start, string name, Func<string, int, ParsingStatus, IValue> parse)

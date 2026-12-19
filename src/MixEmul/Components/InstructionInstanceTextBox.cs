@@ -210,7 +210,7 @@ namespace MixGui.Components
 		{
 			this.editMode = false;
 
-			var instance = Assembler.Assemble(Text, MemoryAddress, out ParsedSourceLine line, Symbols, out AssemblyFindingCollection findings);
+			var (instance, line, findings) = Assembler.AssembleInstruction(Text, MemoryAddress, Symbols);
 
 			if (instance != null && instance is not MixInstruction.Instance)
 			{
@@ -238,11 +238,11 @@ namespace MixGui.Components
 				this.updating = false;
 			}
 
-			if (instance == null)
+			if (instance is not MixInstruction.Instance instruction)
 				return false;
 
 			var oldValue = new FullWord(this.instructionWord.LongValue);
-			this.instructionWord.LongValue = ((MixInstruction.Instance)instance).InstructionWord.LongValue;
+			this.instructionWord.LongValue = instruction.InstructionWord.LongValue;
 
 			Update();
 

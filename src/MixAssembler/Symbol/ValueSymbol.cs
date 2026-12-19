@@ -74,7 +74,7 @@ namespace MixAssembler.Symbol
 			if (!IsValueSymbolName(text))
 				return null;
 
-			SymbolBase symbol = status.Symbols[text];
+			SymbolBase symbol = status.Symbols[text] ?? status.ProgramSymbols?[text];
 			if (symbol == null)
 			{
 				symbol = new ValueSymbol(text);

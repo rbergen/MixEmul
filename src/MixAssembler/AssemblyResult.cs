@@ -12,3 +12,8 @@ public sealed record AssemblyResult(
 	InstructionInstanceBase[]? Instances,
 	SymbolCollection? Symbols,
 	AssemblyFindingCollection Findings);
+
+public sealed record InstructionAssemblyResult(
+	InstructionInstanceBase? Instance,
+	ParsedSourceLine ParsedLine,
+	AssemblyFindingCollection Findings);
