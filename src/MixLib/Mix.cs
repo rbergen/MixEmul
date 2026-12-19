@@ -272,10 +272,8 @@ namespace MixLib
 				[MixInstruction.OpcodeByte] = IOInstructions.INOpCode,
 				[MixInstruction.FieldSpecByte] = Devices.CardReaderUnitCode
 			};
-			var instruction = InstructionSet.Instance.GetInstruction(instructionWord);
-			var instance = instruction.CreateInstance(instructionWord);
-
-			int ticksLeft = instruction.TickCount;
+			var instance = InstructionSet.Instance.Decode(instructionWord);
+			int ticksLeft = instance.MixInstruction.TickCount;
 			while (ticksLeft-- > 0)
 				IncreaseTickCounter();
 

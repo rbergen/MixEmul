@@ -216,4 +216,15 @@ public class FieldSpecTests
 
 		fieldSpec.MixByteValue.ByteValue.Should().Be(expectedValue);
 	}
+
+	[Fact]
+	public void MissingAndExplicitFieldsCompareSymmetrically()
+	{
+		FieldSpec missing = null;
+		var field = new FieldSpec(5);
+		(missing == field).Should().BeFalse();
+		(field == missing).Should().BeFalse();
+		(missing != field).Should().BeTrue();
+		(missing == null).Should().BeTrue();
+	}
 }

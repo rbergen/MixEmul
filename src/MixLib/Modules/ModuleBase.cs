@@ -149,14 +149,13 @@ namespace MixLib.Modules
 			if (PendingMove != null)
 				return PendingMove.Instruction;
 
-			var instruction = InstructionSet.Instance.GetInstruction(word);
-			if (instruction == null)
+			var instance = InstructionSet.Instance.Decode(word);
+			if (instance == null)
 			{
 				ReportInvalidInstruction("Opcode (and field) do not encode an instruction");
 				return null;
 			}
 
-			var instance = instruction.CreateInstance(word);
 			var errors = instance.Validate();
 			if (errors == null)
 				return instance;

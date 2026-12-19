@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using MixLib.Instruction;
 using MixLib.Utils;
 
 namespace MixLib.Type
@@ -24,14 +23,7 @@ namespace MixLib.Type
 			defaultCharString = defaultWord.ToString(true);
 			defaultNonCharString = defaultWord.ToString(false);
 
-			var instruction = InstructionSet.Instance.GetInstruction(defaultWord);
-			if (instruction != null)
-			{
-				var instance = instruction.CreateInstance(defaultWord);
-
-				if (instance != null)
-					defaultInstructionString = new InstructionText(instance).InstanceText;
-			}
+			defaultInstructionString = InstructionSet.Instance.Decode(defaultWord)?.ToString();
 		}
 
 		public int BitCount

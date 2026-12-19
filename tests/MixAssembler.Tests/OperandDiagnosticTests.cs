@@ -102,4 +102,41 @@ public class OperandDiagnosticTests
 		new[] { (int)word[0], (int)word[1], (int)word[2], (int)word[3], (int)word[4] }
 			.Should().Equal(high, low, 6, 13, 8);
 	}
+
+	[Theory]
+	[InlineData("ADD", "FADD")]
+	[InlineData("SUB", "FSUB")]
+	[InlineData("MUL", "FMUL")]
+	[InlineData("DIV", "FDIV")]
+	[InlineData("CMPA", "FCMP")]
+	public void ExplicitFloatingPointFieldSelectsTheRuntimeOperation(string mnemonic, string expected)
+	{
+		var result = Assembler.AssembleInstruction($"{mnemonic} -0,2(0:6)", 0);
+		var instance = result.Instance.Should().BeOfType<MixInstruction.Instance>().Which;
+		instance.MixInstruction.Should().BeSameAs(InstructionSet.Instance[expected]);
+		instance.ToString().Should().Be($"{expected} -0,2");
+		result.ParsedLine.OpField.Should().Be(mnemonic);
+	}
+
+	[Fact]
+	public void ValidInstructionTextRoundTripsEveryOpcodeAndField()
+	{
+		var set = InstructionSet.Instance;
+		var word = new FullWord { Sign = Word.Signs.Negative, [MixInstruction.IndexByte] = 6 };
+		for (int opcode = 0; opcode <= MixByte.MaxValue; opcode++)
+		for (int field = 0; field <= MixByte.MaxValue; field++)
+		{
+			word[MixInstruction.OpcodeByte] = opcode;
+			word[MixInstruction.FieldSpecByte] = field;
+			var instance = set.Decode(word);
+			if (instance == null || instance.Validate() != null)
+				continue;
+
+			var result = Assembler.AssembleInstruction(instance.ToString(), 0);
+			var encoded = result.Instance.Should().BeOfType<MixInstruction.Instance>().Which;
+			encoded.MixInstruction.Should().BeSameAs(instance.MixInstruction);
+			encoded.InstructionWord.MagnitudeLongValue.Should().Be(word.MagnitudeLongValue);
+			encoded.AddressSign.Should().Be(Word.Signs.Negative);
+		}
+	}
 }

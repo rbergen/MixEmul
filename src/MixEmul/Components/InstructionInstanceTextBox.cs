@@ -433,15 +433,14 @@ namespace MixGui.Components
 
 			this.lastRenderedMagnitude = this.instructionWord.MagnitudeLongValue;
 			this.lastRenderedSign = this.instructionWord.Sign;
-			var instruction = InstructionSet.Instance.GetInstruction(this.instructionWord);
+			var instance = InstructionSet.Instance.Decode(this.instructionWord);
 
-			if (instruction == null)
+			if (instance == null)
 			{
 				HandleNoInstruction(sourceCaption);
 				return;
 			}
 
-			var instance = instruction.CreateInstance(this.instructionWord);
 			var errors = instance.Validate();
 			var text = new InstructionText(instance);
 

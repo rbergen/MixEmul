@@ -49,11 +49,7 @@ namespace MixLib.Type
 
 			if ((!isStartIndex || options.SearchFromField <= FieldTypes.Instruction) && (options.SearchFields & FieldTypes.Instruction) == FieldTypes.Instruction)
 			{
-				var instruction = InstructionSet.Instance.GetInstruction(this);
-				if (instruction == null)
-					return null;
-
-				var instance = instruction.CreateInstance(this);
+				var instance = InstructionSet.Instance.Decode(this);
 				if (instance == null)
 					return null;
 

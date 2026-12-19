@@ -1,4 +1,5 @@
-﻿using System;
+﻿using MixLib;
+using System;
 using MixAssembler.Value;
 using MixLib.Instruction;
 using MixLib.Type;
@@ -77,7 +78,12 @@ namespace MixAssembler.Instruction
 				[MixInstruction.OpcodeByte] = mixInstruction.Opcode
 			};
 
-			var instance = mixInstruction.CreateInstance(instructionWord);
+			// A fixed field can select a different operation, e.g. ADD(6) encodes FADD.
+			// Preserve caller-supplied templates outside the standard instruction set.
+			var set = InstructionSet.Instance;
+			var instance = ReferenceEquals(set[mixInstruction.Mnemonic], mixInstruction)
+				? set.Decode(instructionWord)
+				: mixInstruction.CreateInstance(instructionWord);
 			ReportInstanceErrors(status, instance);
 
 			return instance;

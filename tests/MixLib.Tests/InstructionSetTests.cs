@@ -95,4 +95,24 @@ public class InstructionSetTests
 		errors.Select(error => error.Source).Should().Equal(
 			InstanceValidationError.Sources.Index, InstanceValidationError.Sources.FieldSpec);
 	}
+
+	[Fact]
+	public void EveryTemplateHasUnambiguousFieldMetadata()
+	{
+		var set = InstructionSet.Instance;
+		for (byte opcode = 0; opcode <= MixByte.MaxValue; opcode++)
+		{
+			foreach (var instruction in set[opcode])
+			{
+				var metadata = instruction.MetaFieldSpec;
+				bool fixedField = metadata.Presence == MetaFieldSpec.Presences.Forbidden;
+				bool optional = metadata.Presence == MetaFieldSpec.Presences.Optional;
+				(instruction.FieldSpec is not null).Should().Be(fixedField);
+				(metadata.DefaultFieldSpec is not null).Should().Be(optional);
+				var field = instruction.FieldSpec ?? metadata.DefaultFieldSpec;
+				set.GetInstruction(opcode, field).Should().BeSameAs(instruction);
+				instruction.TickCount.Should().BePositive();
+			}
+		}
+	}
 }

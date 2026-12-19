@@ -114,6 +114,10 @@ namespace MixLib
 			this.opcodeInstructionMap.GetOrCreate(instruction.Opcode).Add(instruction);
 		}
 
+		// Select the operation from the encoded bytes. Operand validation is a separate step.
+		public MixInstruction.Instance Decode(IFullWord word)
+			=> GetInstruction(word)?.CreateInstance(word);
+
 		public MixInstruction GetInstruction(IFullWord word)
 			=> FindInstruction(word[MixInstruction.OpcodeByte], word[MixInstruction.FieldSpecByte].ByteValue);
 
