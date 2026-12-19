@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using MixGui.Components;
 using MixGui.Settings;
+using MixGui.Utils;
 using MixLib;
 using MixLib.Device;
 using Xunit;
@@ -59,6 +60,39 @@ public sealed class PendingDeviceEditTests : IDisposable
 		Assert.True(form.SavePendingChanges());
 		Assert.Equal(new[] { "REPLACEMENT", "" }, File.ReadAllLines(replacement));
 	});
+
+	[Theory]
+	[InlineData(0)]
+	[InlineData(16)]
+	public void DeleteProtectsPendingEditsReadOnlyFilesAndActiveTransfers(int unit)
+	{
+		using var machine = Mix.CreateSynchronous();
+		var device = (FileBasedDevice)machine.Devices[unit];
+		device.FilePath = Path.Combine(directory.FullName, device.DefaultFileName);
+		File.WriteAllText(device.FilePath, "ORIGINAL");
+
+		Assert.Throws<InvalidOperationException>(() => DeviceFileOperations.Delete(device, readOnly: false, changesPending: true));
+		Assert.Throws<InvalidOperationException>(() => DeviceFileOperations.Delete(device, readOnly: true, changesPending: false));
+		device.StartInput(machine.Memory, 100, 0, null);
+		Assert.Throws<InvalidOperationException>(() => DeviceFileOperations.Delete(device, readOnly: false, changesPending: false));
+		Assert.True(device.Busy);
+		Assert.Equal("ORIGINAL", File.ReadAllText(device.FilePath));
+	}
+
+	[Theory]
+	[InlineData(17)]
+	[InlineData(18)]
+	public void IdleOutputCanStillBeCleared(int unit)
+	{
+		using var machine = Mix.CreateSynchronous();
+		var device = (FileBasedDevice)machine.Devices[unit];
+		device.FilePath = Path.Combine(directory.FullName, device.DefaultFileName);
+		File.WriteAllText(device.FilePath, "OUTPUT");
+
+		DeviceFileOperations.Delete(device, readOnly: true, changesPending: false);
+
+		Assert.False(File.Exists(device.FilePath));
+	}
 
 	[Fact]
 	public void DirectoryChangeRedirectsRelativePathsButKeepsAbsoluteOverrides()

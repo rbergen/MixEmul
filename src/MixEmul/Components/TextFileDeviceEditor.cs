@@ -362,6 +362,7 @@ namespace MixGui.Components
 			{
 				using var pause = this.monitor.Pause();
 
+				DeviceFileOperations.EnsureIdle(Device);
 				using var data = new MemoryStream();
 				this.writeDeviceBytes(data, this.deviceBytesPerRecord, this.editBytes);
 				var saved = data.ToArray();
@@ -474,13 +475,10 @@ namespace MixGui.Components
 			if (Device == null || !File.Exists(Device.FilePath))
 				return;
 
-			Device.CloseStream();
-
 			try
 			{
-				File.Delete(Device.FilePath);
-
-				Device.Reset();
+				using var pause = this.monitor.Pause();
+				DeviceFileOperations.Delete(Device, ReadOnly, ChangesPending);
 			}
 			catch (Exception ex)
 			{
@@ -496,13 +494,7 @@ namespace MixGui.Components
 			if (Device == null)
 				return;
 
-			if (ReadOnly)
-				throw new InvalidOperationException("The device is read-only.");
-			if (ChangesPending)
-				throw new InvalidOperationException("Save or revert pending edits before importing a file.");
-			if (Device.Busy)
-				throw new InvalidOperationException("Wait for the current device transfer to finish.");
-
+			DeviceFileOperations.EnsureReplaceable(Device, ReadOnly, ChangesPending);
 			using var pause = this.monitor.Pause();
 			using var source = File.OpenRead(filePath);
 			// Validate the same bytes we will publish, keeping the source locked against writes.

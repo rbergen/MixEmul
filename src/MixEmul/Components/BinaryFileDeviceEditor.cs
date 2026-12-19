@@ -373,6 +373,7 @@ namespace MixGui.Components
 			{
 				using var pause = this.monitor.Pause();
 
+				DeviceFileOperations.EnsureIdle(Device);
 				long offset = this.calculateBytePosition(this.lastReadRecord);
 				long end = this.calculateBytePosition(this.lastReadRecord + 1);
 				this.recordSnapshot = BinaryDeviceFile.WriteRecord(this.device.FilePath, offset, end - offset,
@@ -503,6 +504,7 @@ namespace MixGui.Components
 				if (!virtualTail)
 				{
 					using var pause = this.monitor.Pause();
+					DeviceFileOperations.EnsureIdle(Device);
 					BinaryDeviceFile.Truncate(this.device.FilePath, this.calculateBytePosition(this.deviceRecordCount), newLength, tail);
 					this.lastReadLength = newLength;
 				}
@@ -517,16 +519,13 @@ namespace MixGui.Components
 
 		public void DeleteDeviceFile()
 		{
-			if (this.device == null || !File.Exists(this.device.FilePath))
+			if (Device == null || !File.Exists(Device.FilePath))
 				return;
-
-			this.device.CloseStream();
 
 			try
 			{
-				File.Delete(this.device.FilePath);
-
-				this.device.Reset();
+				using var pause = this.monitor.Pause();
+				DeviceFileOperations.Delete(Device, ReadOnly, ChangesPending);
 			}
 			catch (Exception ex)
 			{

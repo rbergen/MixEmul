@@ -47,6 +47,31 @@ public sealed class TextDeviceSaveTests : IDisposable
 	});
 
 	[Fact]
+	public Task BusyReaderKeepsEditsPendingUntilTransferFinishes() => UiThread.Run(() =>
+	{
+		using var machine = MixLib.Mix.CreateSynchronous();
+		var reader = (CardReaderDevice)machine.Devices[16];
+		reader.FilePath = Path.Combine(directory.FullName, "cards.mixdev");
+		File.WriteAllText(reader.FilePath, "ORIGINAL");
+		using var editor = new TextFileDeviceEditor();
+		editor.Initialize(CardReaderDevice.BytesPerRecord, FileBasedDevice.OpenStream, TextReadStep.ReadBytes, TextWriteStep.WriteBytes);
+		Assert.True(editor.SetDevice(reader));
+		Assert.IsType<Button>(Assert.Single(editor.Controls.Find("mAppendButton", true))).PerformClick();
+
+		reader.StartInput(machine.Memory, 100, 0, null);
+		Assert.False(editor.TryWriteRecords(out var error));
+		Assert.IsType<InvalidOperationException>(error);
+		Assert.Equal("ORIGINAL", File.ReadAllText(reader.FilePath));
+
+		for (int i = 0; reader.Busy && i < 100000; i++)
+			reader.Tick();
+		Assert.False(reader.Busy);
+		Assert.Equal('O', (char)machine.Memory[100][0]);
+		Assert.True(editor.TryWriteRecords(out _));
+		Assert.Equal(new[] { "ORIGINAL", "" }, File.ReadAllLines(reader.FilePath));
+	});
+
+	[Fact]
 	public Task LockedDestinationKeepsEditsPendingUntilRetry() => UiThread.Run(() =>
 	{
 		string path = Path.Combine(directory.FullName, "cards.mixdev");
