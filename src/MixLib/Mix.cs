@@ -19,6 +19,7 @@ namespace MixLib
 		private const int MemoryMinIndex = -3999;
 		private const int MemoryMaxIndex = 3999;
 		private const int TimerMemoryAddress = -10;
+		private const int TimerIntervalTicks = 1000;
 
 		private readonly Devices devices = new();
 		private readonly Memory fullMemory = new(MemoryMinIndex, MemoryMaxIndex);
@@ -37,7 +38,7 @@ namespace MixLib
 		internal bool ShutdownRequested => this.shutdownRequested;
 		private RunStatus status;
 		private RunMode mode;
-		private bool interruptExecuted;
+		private bool deferInterrupt;
 		private readonly Lock synchronousStepLock = new();
 		private bool steppingSynchronously;
 		private readonly Lock syncLock = new();
@@ -69,7 +70,7 @@ namespace MixLib
 			SetMemoryBounds();
 
 			ClearInstructionState();
-			this.interruptExecuted = false;
+			this.deferInterrupt = false;
 
 			BreakpointManager = null;
 			if (useWorker)
@@ -178,7 +179,7 @@ namespace MixLib
 			ProgramCounter = 0;
 			TickCounter = 0L;
 			ClearInstructionState();
-			this.interruptExecuted = false;
+			this.deferInterrupt = false;
 
 			this.interruptQueue.Clear();
 
@@ -251,15 +252,13 @@ namespace MixLib
 		private void IncreaseTickCounter()
 		{
 			TickCounter++;
-			if (TickCounter % 1000 == 0)
+			if (TickCounter % TimerIntervalTicks == 0)
 			{
-				long timerValue = this.fullMemory[TimerMemoryAddress].LongValue;
-				if (timerValue > 0)
-				{
-					this.fullMemory[TimerMemoryAddress].LongValue = timerValue - 1;
-
+				var timer = this.fullMemory[TimerMemoryAddress];
+				long nextValue = timer.LongValue - 1;
+				timer.LongValue = nextValue;
+				if (nextValue == 0)
 					QueueInterrupt(new Interrupt(Interrupt.Types.Timer));
-				}
 			}
 
 			this.devices.Tick();
@@ -294,7 +293,7 @@ namespace MixLib
 		}
 
 		public void SignalInterruptExecuted()
-			=> this.interruptExecuted = true;
+			=> this.deferInterrupt = true;
 
 		public override void ResetProfilingCounts()
 		{
@@ -302,20 +301,29 @@ namespace MixLib
 			FloatingPointModule?.ResetProfilingCounts();
 		}
 
+		private void DispatchPendingInterrupt()
+		{
+			if (Mode != RunMode.Normal || this.currentInstructionTicksLeft != 0 || PendingMove?.ProgramCounter == ProgramCounter ||
+				Status is not (RunStatus.Running or RunStatus.Stepping or RunStatus.Idle))
+				return;
+
+			// INT protects the first normal instruction, even when the queue is empty.
+			if (this.deferInterrupt)
+			{
+				this.deferInterrupt = false;
+				return;
+			}
+
+			if (this.interruptQueue.TryDequeue(out var interrupt))
+				InterruptHandler.HandleInterrupt(this, interrupt);
+		}
+
 		public void Tick()
 		{
 			JumpTaken = false;
 			if (Mode != RunMode.Module)
 			{
-				if (this.interruptQueue.Count > 0 && this.currentInstructionTicksLeft == 0 && Mode != RunMode.Control && (Status == RunStatus.Running || Status == RunStatus.Stepping || Status == RunStatus.Idle))
-				{
-					if (this.interruptExecuted)
-						this.interruptExecuted = false;
-
-					else
-						InterruptHandler.HandleInterrupt(this, this.interruptQueue.Dequeue());
-				}
-
+				DispatchPendingInterrupt();
 				IncreaseTickCounter();
 
 				if (Status == RunStatus.Halted)
