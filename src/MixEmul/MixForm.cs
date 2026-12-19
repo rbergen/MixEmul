@@ -216,6 +216,7 @@ namespace MixGui
 				this.components?.Dispose();
 				this.mix?.Dispose();
 				this.teletype?.Dispose();
+				this.deviceEditor?.Dispose();
 			}
 
 			base.Dispose(disposing);

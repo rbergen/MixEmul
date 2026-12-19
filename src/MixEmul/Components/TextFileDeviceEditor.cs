@@ -3,11 +3,9 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
-using System.Timers;
 using System.Windows.Forms;
 using MixGui.Settings;
 using MixLib.Device;
-using MixLib.Device.Settings;
 using MixLib.Type;
 
 namespace MixGui.Components
@@ -18,28 +16,22 @@ namespace MixGui.Components
 		public delegate List<IMixByteCollection> ReadMixByteCallback(Stream stream, int bytesPerRecord);
 		public delegate void WriteMixByteCallback(Stream stream, int bytesPerRecord, List<IMixByteCollection> bytes);
 
-		private delegate bool DelayedIOOperation();
-
-		private const int MaxLoadRetryCount = 5;
+		private readonly DeviceFileMonitor monitor;
 
 		private bool changesPending;
 		private readonly List<IMixByteCollection> readBytes;
 		private readonly List<IMixByteCollection> editBytes;
-		private DelayedIOOperation delayedIOOperation;
-		private int loadRetryCount;
 		private int deviceBytesPerRecord;
 		private OpenStreamCallback openStream;
 		private ReadMixByteCallback readDeviceBytes;
 		private WriteMixByteCallback writeDeviceBytes;
 		private readonly int readOnlyGap;
 		private int bottomButtonsGap;
-		private readonly bool initialized;
+		private bool initialized;
 		private bool showReadOnly;
 		private readonly string recordLabelFormatString;
 		private string recordName;
 		private int indexCharCount;
-		private DateTime lastLoadTime;
-		private bool loading;
 
 		public FileBasedDevice Device { get; private set; }
 		public long DeviceRecordCount { get; private set; }
@@ -47,6 +39,8 @@ namespace MixGui.Components
 		public TextFileDeviceEditor()
 		{
 			InitializeComponent();
+			this.monitor = new DeviceFileMonitor(this, () => ChangesPending || LoadRecords(LoadErrorHandlingMode.RetryOnError));
+			this.components.Add(this.monitor);
 
 			this.mixByteCollectionEditorList.BackColor = GuiSettings.GetColor(GuiSettings.EditorBackground);
 
@@ -55,16 +49,11 @@ namespace MixGui.Components
 			this.showReadOnly = true;
 			this.recordLabelFormatString = this.firstRecordLabel.Text;
 			RecordName = "record";
-			this.lastLoadTime = DateTime.Now;
-			this.ioDelayTimer.Interval = DeviceSettings.DeviceReloadInterval;
 
 			this.readBytes = [];
 			this.editBytes = [];
 
 			SetDeviceRecordCount(1);
-
-			this.initialized = false;
-			this.loading = false;
 		}
 
 		public bool SupportsAppending
@@ -85,14 +74,8 @@ namespace MixGui.Components
 		private void RevertButton_Click(object sender, EventArgs e)
 			=> Revert();
 
-		private void DeviceFileWatcher_Event(object sender, FileSystemEventArgs e)
-			=> HandleFileWatcherEvent();
-
 		private void DeviceEditor_VisibleChanged(object sender, EventArgs e)
 			=> ProcessVisibility();
-
-		private void DeviceFileWatcher_Renamed(object sender, RenamedEventArgs e)
-			=> HandleFileWatcherEvent();
 
 		public void Initialize(int bytesPerRecord, OpenStreamCallback openStream, ReadMixByteCallback readBytes, WriteMixByteCallback writeBytes)
 		{
@@ -112,9 +95,7 @@ namespace MixGui.Components
 			this.mixByteCollectionEditorList.CreateEditor = CreateMixByteCollectionEditor;
 			this.mixByteCollectionEditorList.LoadEditor = LoadMixByteCollectionEditor;
 
-			this.changesPending = false;
-
-			this.loadRetryCount = 0;
+			this.initialized = true;
 
 			ProcessReadOnlySettings();
 			ProcessVisibility();
@@ -242,20 +223,11 @@ namespace MixGui.Components
 
 		private void ProcessVisibility()
 		{
-			if (Visible)
-			{
-				this.deviceFileWatcher.EnableRaisingEvents |= Device != null;
-
+			InitDeviceFileWatcher();
+			if (Visible && !ChangesPending)
 				LoadRecords();
-			}
-			else
-			{
-				if (ChangesPending)
-					WriteRecords();
-
-				this.deviceFileWatcher.EnableRaisingEvents &= Device == null;
-			}
-
+			else if (!Visible && ChangesPending)
+				WriteRecords();
 		}
 
 		private void Editor_ValueChanged(IMixByteCollectionEditor sender, MixGui.Events.MixByteCollectionEditorValueChangedEventArgs args) => ChangesPending = true;
@@ -272,7 +244,8 @@ namespace MixGui.Components
 			if (device == null || Device == device)
 				return true;
 
-			this.deviceFileWatcher.EnableRaisingEvents = false;
+			if (ChangesPending && !WriteRecords())
+				return false;
 
 			FileBasedDevice oldDevice = Device;
 			Device = device;
@@ -292,14 +265,7 @@ namespace MixGui.Components
 		}
 
 		private void InitDeviceFileWatcher()
-		{
-			if (Device != null)
-			{
-				this.deviceFileWatcher.Path = Path.GetDirectoryName(Device.FilePath);
-				this.deviceFileWatcher.Filter = Path.GetFileName(Device.FilePath);
-				this.deviceFileWatcher.EnableRaisingEvents |= Visible;
-			}
-		}
+			=> this.monitor.Watch(Visible ? Device?.FilePath : null);
 
 		private bool ChangesPending
 		{
@@ -321,34 +287,22 @@ namespace MixGui.Components
 			if (Device == null)
 				return false;
 
-			this.loading = true;
-
-			FileStream stream = null;
-			bool watcherRaisesEvents = this.deviceFileWatcher.EnableRaisingEvents;
-
 			try
 			{
-				this.deviceFileWatcher.EnableRaisingEvents &= !watcherRaisesEvents;
+				using var pause = this.monitor.Pause();
 
-				List<IMixByteCollection> readBytes = null;
+				List<IMixByteCollection> readBytes;
 
 				if (File.Exists(Device.FilePath))
 				{
-					stream = this.openStream(Device.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-
+					using var stream = this.openStream(Device.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
 					readBytes = this.readDeviceBytes(stream, this.deviceBytesPerRecord);
-
-					stream.Close();
 				}
 				else
 					readBytes = [];
 
 				if (readBytes.Count == 0)
 					readBytes.Add(new MixByteCollection(this.deviceBytesPerRecord));
-
-				this.deviceFileWatcher.EnableRaisingEvents |= watcherRaisesEvents;
-
-				stream = null;
 
 				this.readBytes.Clear();
 				this.editBytes.Clear();
@@ -363,41 +317,16 @@ namespace MixGui.Components
 
 				ChangesPending = false;
 
-				this.lastLoadTime = DateTime.Now;
-				this.loadRetryCount = 0;
-
 				Update();
 			}
 			catch (Exception ex)
 			{
-				if (errorHandlingMode == LoadErrorHandlingMode.RetryOnError || (this.loadRetryCount > 0 && this.loadRetryCount <= MaxLoadRetryCount))
-				{
-					this.delayedIOOperation = LoadRecords;
-					this.loadRetryCount++;
-					this.ioDelayTimer.Start();
-
+				if (errorHandlingMode == LoadErrorHandlingMode.RetryOnError)
 					return false;
-				}
-
-				if (this.loadRetryCount > MaxLoadRetryCount)
-				{
-					this.delayedIOOperation = null;
-					this.loadRetryCount = 0;
-
-					return false;
-				}
 
 				MessageBox.Show(this, "Unable to load device data: " + ex.Message, "Error loading data", MessageBoxButtons.OK, MessageBoxIcon.Hand);
 
 				return false;
-			}
-			finally
-			{
-				stream?.Close();
-
-				this.deviceFileWatcher.EnableRaisingEvents |= watcherRaisesEvents;
-
-				this.loading = false;
 			}
 
 			return true;
@@ -411,23 +340,12 @@ namespace MixGui.Components
 			if (this.readOnlyCheckBox.Checked)
 				return false;
 
-			FileStream stream = null;
-			bool watcherRaisesEvents = this.deviceFileWatcher.EnableRaisingEvents;
-
 			try
 			{
-				this.deviceFileWatcher.EnableRaisingEvents &= !watcherRaisesEvents;
+				using var pause = this.monitor.Pause();
 
-				stream = this.openStream(Device.FilePath, FileMode.Create, FileAccess.Write, FileShare.Read);
-				stream.SetLength(0);
-
-				this.writeDeviceBytes(stream, this.deviceBytesPerRecord, this.editBytes);
-
-				stream.Close();
-
-				this.deviceFileWatcher.EnableRaisingEvents |= watcherRaisesEvents;
-
-				stream = null;
+				using (var stream = this.openStream(Device.FilePath, FileMode.Create, FileAccess.Write, FileShare.Read))
+					this.writeDeviceBytes(stream, this.deviceBytesPerRecord, this.editBytes);
 
 				this.readBytes.Clear();
 
@@ -442,12 +360,6 @@ namespace MixGui.Components
 
 				return false;
 			}
-			finally
-			{
-				stream?.Close();
-
-				this.deviceFileWatcher.EnableRaisingEvents |= watcherRaisesEvents;
-			}
 
 			return true;
 		}
@@ -456,10 +368,8 @@ namespace MixGui.Components
 		{
 			InitDeviceFileWatcher();
 
-			if (Visible)
+			if (Visible && !ChangesPending)
 				LoadRecords();
-
-			this.ioDelayTimer.Interval = DeviceSettings.DeviceReloadInterval;
 		}
 
 		public void UpdateLayout()
@@ -512,32 +422,6 @@ namespace MixGui.Components
 		{
 			get => this.mixByteCollectionEditorList.ResizeInProgress;
 			set => this.mixByteCollectionEditorList.ResizeInProgress = value;
-		}
-
-		private void HandleFileWatcherEvent()
-		{
-			if (this.loading || this.ioDelayTimer.Enabled)
-				return;
-
-			if ((DateTime.Now - this.lastLoadTime).TotalMilliseconds > this.ioDelayTimer.Interval)
-				LoadRecords(LoadErrorHandlingMode.RetryOnError);
-
-			else
-			{
-				this.delayedIOOperation = LoadRecords;
-				this.ioDelayTimer.Start();
-			}
-		}
-
-		private void IODelayTimer_Tick(object sender, ElapsedEventArgs e)
-		{
-			this.ioDelayTimer.Stop();
-
-			if (InvokeRequired)
-				Invoke(this.delayedIOOperation);
-
-			else
-				this.delayedIOOperation();
 		}
 
 		private enum LoadErrorHandlingMode

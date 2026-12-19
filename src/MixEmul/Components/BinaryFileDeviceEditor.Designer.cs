@@ -36,16 +36,13 @@
 			this.readOnlyLabel = new System.Windows.Forms.Label();
 			this.revertButton = new System.Windows.Forms.Button();
 			this.saveButton = new System.Windows.Forms.Button();
-			this.deviceFileWatcher = new System.IO.FileSystemWatcher();
 			this.wordEditorList = new MixGui.Components.WordEditorList();
 			this.mixCharButtons = new MixGui.Components.MixCharClipboardButtonControl();
 			this.firstWordTextBox = new MixGui.Components.LongValueTextBox();
-			this.ioDelayTimer = new System.Timers.Timer();
 			this.appendButton = new System.Windows.Forms.Button();
 			this.truncateButton = new System.Windows.Forms.Button();
 			((System.ComponentModel.ISupportInitialize)(this.recordTrackBar)).BeginInit();
 			((System.ComponentModel.ISupportInitialize)(this.recordUpDown)).BeginInit();
-			((System.ComponentModel.ISupportInitialize)(this.deviceFileWatcher)).BeginInit();
 			this.SuspendLayout();
 			// 
 			// mRecordLabel
@@ -154,15 +151,7 @@
 			this.saveButton.UseVisualStyleBackColor = true;
 			this.saveButton.Click += new System.EventHandler(this.SaveButton_Click);
 			// 
-			// mDeviceFileWatcher
 			// 
-			this.deviceFileWatcher.EnableRaisingEvents = true;
-			this.deviceFileWatcher.NotifyFilter = ((System.IO.NotifyFilters)((System.IO.NotifyFilters.FileName | System.IO.NotifyFilters.LastWrite)));
-			this.deviceFileWatcher.SynchronizingObject = this;
-			this.deviceFileWatcher.Changed += new System.IO.FileSystemEventHandler(this.DeviceFileWatcher_Event);
-			this.deviceFileWatcher.Created += new System.IO.FileSystemEventHandler(this.DeviceFileWatcher_Event);
-			this.deviceFileWatcher.Deleted += new System.IO.FileSystemEventHandler(this.DeviceFileWatcher_Event);
-			this.deviceFileWatcher.Renamed += new System.IO.RenamedEventHandler(this.DeviceFileWatcher_Renamed);
 			// 
 			// mWordEditorList
 			// 
@@ -213,10 +202,7 @@
 			this.firstWordTextBox.Text = "0";
 			this.firstWordTextBox.ValueChanged += new MixGui.Components.LongValueTextBox.ValueChangedEventHandler(this.FirstWordTextBox_ValueChanged);
 			// 
-			// mIODelayTimer
 			// 
-			this.ioDelayTimer.Interval = 500;
-			this.ioDelayTimer.Elapsed += this.IODelayTimer_Tick;
 			// 
 			// mAppendButton
 			// 
@@ -269,7 +255,6 @@
 			this.VisibleChanged += new System.EventHandler(this.DeviceEditor_VisibleChanged);
 			((System.ComponentModel.ISupportInitialize)(this.recordTrackBar)).EndInit();
 			((System.ComponentModel.ISupportInitialize)(this.recordUpDown)).EndInit();
-			((System.ComponentModel.ISupportInitialize)(this.deviceFileWatcher)).EndInit();
 			this.ResumeLayout(false);
 			this.PerformLayout();
 
@@ -289,8 +274,6 @@
     private System.Windows.Forms.Label readOnlyLabel;
     private System.Windows.Forms.Button revertButton;
     private System.Windows.Forms.Button saveButton;
-    private System.IO.FileSystemWatcher deviceFileWatcher;
-    private System.Timers.Timer ioDelayTimer;
     private System.Windows.Forms.Button truncateButton;
     private System.Windows.Forms.Button appendButton;
   }

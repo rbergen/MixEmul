@@ -294,38 +294,16 @@ namespace MixGui.Components
 		}
 
 		private bool SaveCurrentTabRecord()
-		{
-			bool success = true;
-
-			switch (this.lastSelectedDeviceTab)
+			=> this.lastSelectedDeviceTab switch
 			{
-				case TapesTabIndex:
-					success = this.tapeEditor.SaveCurrentSector();
-					break;
-
-				case DisksTabIndex:
-					success = this.diskEditor.SaveCurrentSector();
-					break;
-
-				case CardReaderTabIndex:
-					success = this.cardReaderEditor.Save();
-					break;
-
-				case CardWriterTabIndex:
-					success = this.cardReaderEditor.Save();
-					break;
-
-				case PrinterTabIndex:
-					success = this.cardReaderEditor.Save();
-					break;
-
-				case PaperTapeTabIndex:
-					success = this.cardReaderEditor.Save();
-					break;
-			}
-
-			return success;
-		}
+				TapesTabIndex => this.tapeEditor.SaveCurrentSector(),
+				DisksTabIndex => this.diskEditor.SaveCurrentSector(),
+				CardReaderTabIndex => this.cardReaderEditor.Save(),
+				CardWriterTabIndex => this.cardWriterEditor.Save(),
+				PrinterTabIndex => this.printerEditor.Save(),
+				PaperTapeTabIndex => this.paperTapeEditor.Save(),
+				_ => true
+			};
 
 		private void DeleteBinaryDeviceFile(string deviceName, BinaryFileDeviceEditor editor)
 		{
