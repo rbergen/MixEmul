@@ -2,18 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
-using System.Linq;
 using System.Windows.Forms;
 using MixGui.Components;
 using MixGui.Settings;
-using MixGui.Utils;
 using MixLib;
-using MixLib.Device;
-using MixLib.Device.Settings;
 using MixLib.Instruction;
 using MixLib.Modules;
 using MixLib.Modules.Settings;
-using MixLib.Settings;
 using MixLib.Type;
 
 namespace MixGui
@@ -43,20 +38,13 @@ namespace MixGui
 		public MixForm()
 		{
 			this.configuration = Configuration.Load(this.defaultDirectory);
-			ExecutionSettings.ProfilingEnabled = this.configuration.ProfilingEnabled;
-			GuiSettings.Colors = this.configuration.Colors;
-			GuiSettings.ShowProfilingInfo = this.configuration.ShowProfilingInfo;
-			GuiSettings.ColorProfilingCounts = this.configuration.ColorProfilingCounts;
-			GuiSettings.ShowSourceInline = this.configuration.ShowSourceInline;
-			DeviceSettings.DefaultDeviceFilesDirectory = this.defaultDirectory;
-
-			if (this.configuration.FloatingPointMemoryWordCount != null)
-				ModuleSettings.FloatingPointMemoryWordCount = this.configuration.FloatingPointMemoryWordCount.Value;
+			RuntimeSettings.Initialize(this.configuration, this.defaultDirectory);
 
 			InitializeComponent();
 
 			this.programLoader = new ProgramLoader(this.logListView.AddLogLine);
 			this.mix = new Mix();
+			RuntimeSettings.ApplyDevicePaths(this.configuration, this.mix.Devices);
 			this.execution = new ExecutionController(this.mix);
 			this.mix.StepPerformed += Mix_StepPerformed;
 			this.mix.LogLineAdded += Mix_LogLineAdded;
@@ -83,12 +71,12 @@ namespace MixGui
 			this.mainMemoryEditor.MarkedAddress = this.mix.ProgramCounter;
 			this.mainMemoryEditor.IndexedAddressCalculatorCallback = CalculateIndexedAddress;
 
-			this.profilingEnabledMenuItem.Checked = ExecutionSettings.ProfilingEnabled;
-			this.profilingShowTickCountsMenuItem.Enabled = ExecutionSettings.ProfilingEnabled;
-			this.profilingShowTickCountsMenuItem.Checked = GuiSettings.ShowProfilingInfo == GuiSettings.ProfilingInfoType.Tick;
-			this.profilingResetCountsMenuItem.Enabled = ExecutionSettings.ProfilingEnabled;
+			this.profilingEnabledMenuItem.Checked = this.configuration.ProfilingEnabled;
+			this.profilingShowTickCountsMenuItem.Enabled = this.configuration.ProfilingEnabled;
+			this.profilingShowTickCountsMenuItem.Checked = this.configuration.ShowProfilingInfo == GuiSettings.ProfilingInfoType.Tick;
+			this.profilingResetCountsMenuItem.Enabled = this.configuration.ProfilingEnabled;
 
-			this.showSourceInlineMenuItem.Checked = GuiSettings.ShowSourceInline;
+			this.showSourceInlineMenuItem.Checked = this.configuration.ShowSourceInline;
 
 			this.symbolListView.MemoryMinIndex = this.mix.FullMemory.MinWordIndex;
 			this.symbolListView.MemoryMaxIndex = this.mix.FullMemory.MaxWordIndex;
@@ -122,9 +110,6 @@ namespace MixGui
 
 			if (this.configuration.TeletypeVisible)
 				this.teletype.Show();
-
-			CardDeckExporter.LoaderCards = this.configuration.LoaderCards;
-			UpdateDeviceConfig();
 
 			this.deviceEditor = new DeviceEditorForm(this.mix.Devices);
 			this.deviceEditor.VisibleChanged += DeviceEditor_VisibleChanged;
@@ -309,22 +294,8 @@ namespace MixGui
 			base.Update();
 		}
 
-		private void UpdateDeviceConfig()
-		{
-			DeviceSettings.DeviceFilesDirectory = this.configuration.DeviceFilesDirectory;
-			DeviceSettings.TickCounts = this.configuration.TickCounts;
-			DeviceSettings.DeviceReloadInterval = this.configuration.DeviceReloadInterval;
-			this.mix.Devices.UpdateSettings();
-
-			foreach (var device in this.mix.Devices.OfType<FileBasedDevice>())
-			{
-				device.FilePath = this.configuration.DeviceFilePaths.TryGetValue(device.Id, out var path) ? path : null;
-			}
-		}
-
 		public void UpdateLayout()
 		{
-			GuiSettings.Colors = this.configuration.Colors;
 			this.pcBox.UpdateLayout();
 			this.teletype.UpdateLayout();
 			this.registersEditor.UpdateLayout();

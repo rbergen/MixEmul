@@ -4,10 +4,8 @@ using System.Windows.Forms;
 using MixGui.Components;
 using MixGui.Events;
 using MixGui.Settings;
-using MixGui.Utils;
 using MixLib.Device;
 using MixLib.Misc;
-using MixLib.Settings;
 
 namespace MixGui
 {
@@ -180,11 +178,9 @@ namespace MixGui
 					return;
 
 				this.configuration = pending;
-				GuiSettings.ColorProfilingCounts = pending.ColorProfilingCounts;
-				UpdateLayout();
-				UpdateDeviceConfig();
+				RuntimeSettings.UpdatePreferences(pending, this.mix.Devices);
 				this.deviceEditor.UpdateSettings();
-				CardDeckExporter.LoaderCards = pending.LoaderCards;
+				UpdateLayout();
 			}
 			finally
 			{
@@ -390,21 +386,29 @@ namespace MixGui
 
 		private void ProfilingEnabledMenuItem_CheckedChanged(object sender, EventArgs e)
 		{
-			ExecutionSettings.ProfilingEnabled = this.profilingEnabledMenuItem.Checked;
-			this.configuration.ProfilingEnabled = ExecutionSettings.ProfilingEnabled;
-
-			this.profilingShowTickCountsMenuItem.Enabled = ExecutionSettings.ProfilingEnabled;
-			this.profilingResetCountsMenuItem.Enabled = ExecutionSettings.ProfilingEnabled;
-
-			foreach (MemoryEditor editor in MemoryEditors)
-				editor.UpdateLayout();
+			this.configuration.ProfilingEnabled = this.profilingEnabledMenuItem.Checked;
+			this.profilingShowTickCountsMenuItem.Enabled = this.configuration.ProfilingEnabled;
+			this.profilingResetCountsMenuItem.Enabled = this.configuration.ProfilingEnabled;
+			UpdateMemoryDisplay();
 		}
 
 		private void ProfilingShowTickCountsMenuItem_CheckedChanged(object sender, EventArgs e)
 		{
-			GuiSettings.ShowProfilingInfo = this.profilingShowTickCountsMenuItem.Checked ? GuiSettings.ProfilingInfoType.Tick : GuiSettings.ProfilingInfoType.Execution;
-			this.configuration.ShowProfilingInfo = GuiSettings.ShowProfilingInfo;
+			this.configuration.ShowProfilingInfo = this.profilingShowTickCountsMenuItem.Checked
+				? GuiSettings.ProfilingInfoType.Tick
+				: GuiSettings.ProfilingInfoType.Execution;
+			UpdateMemoryDisplay();
+		}
 
+		private void ShowSourceInlineMenuItem_CheckedChanged(object sender, EventArgs e)
+		{
+			this.configuration.ShowSourceInline = this.showSourceInlineMenuItem.Checked;
+			UpdateMemoryDisplay();
+		}
+
+		private void UpdateMemoryDisplay()
+		{
+			RuntimeSettings.ApplyDisplayOptions(this.configuration);
 			foreach (MemoryEditor editor in MemoryEditors)
 				editor.UpdateLayout();
 		}
@@ -415,15 +419,5 @@ namespace MixGui
 			foreach (MemoryEditor editor in MemoryEditors)
 				editor.Update();
 		}
-		private void ShowSourceInlineMenuItem_CheckedChanged(object sender, EventArgs e)
-		{
-			GuiSettings.ShowSourceInline = this.showSourceInlineMenuItem.Checked;
-			this.configuration.ShowSourceInline = GuiSettings.ShowSourceInline;
-
-			foreach (MemoryEditor editor in MemoryEditors)
-				editor.UpdateLayout();
-		}
-
-
 	}
 }
