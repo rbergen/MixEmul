@@ -14,16 +14,23 @@ namespace MixAssembler
 	{
 		public static InstructionInstanceBase[] Assemble(string[] sourceLines, out PreInstruction[] preInstructions, out SymbolCollection symbols, out AssemblyFindingCollection findings)
 		{
+			var result = Assemble(sourceLines);
+			preInstructions = result.PreInstructions;
+			symbols = result.Symbols;
+			findings = result.Findings;
+			return result.Instances;
+		}
+
+		public static AssemblyResult Assemble(string[] sourceLines)
+		{
 			var list = new List<InstructionInstanceBase>();
 			var status = new ParsingStatus();
 
-			preInstructions = Parser.ParseSource(sourceLines, status);
-			findings = status.Findings;
-			symbols = null;
+			var preInstructions = Parser.ParseSource(sourceLines, status);
 
 			// if errors were found during parsing, abort assembly
 			if (status.Findings.ContainsErrors)
-				return null;
+				return new AssemblyResult(preInstructions, null, null, status.Findings);
 
 			status.LocationCounter = 0;
 			status.LineNumber = 0;
@@ -69,12 +76,12 @@ namespace MixAssembler
 
 			// if errors were found during assembly, don't return the instruction instances: they would be useless anyway
 			if (status.Findings.ContainsErrors)
-				return null;
+				return new AssemblyResult(preInstructions, null, null, status.Findings);
 
-			symbols = [.. status.Symbols.Where(symbol => symbol is ValueSymbol)];
+			SymbolCollection symbols = [.. status.Symbols.Where(symbol => symbol is ValueSymbol)];
 
 			status.Findings.Add(new AssemblyInfo("assembly completed successfully", int.MinValue, LineSection.EntireLine, 0, 0));
-			return [.. list];
+			return new AssemblyResult(preInstructions, [.. list], symbols, status.Findings);
 		}
 
 		public static InstructionInstanceBase Assemble(string instructionLine, int locationCounter, out ParsedSourceLine parsedLine, SymbolCollection symbols, out AssemblyFindingCollection findings)

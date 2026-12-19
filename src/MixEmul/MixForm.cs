@@ -288,27 +288,22 @@ namespace MixGui
 			this.mix.FullMemory.ClearSourceLines();
 		}
 
-		private SymbolCollection LoadModuleProgram(ModuleBase module, string fileName, string programName)
+		private void LoadModuleProgram(ModuleBase module, string fileName, string programName)
 		{
 			try
 			{
-				var instances = Assembler.Assemble(File.ReadAllLines(fileName), out PreInstruction[] instructions, out SymbolCollection symbols, out AssemblyFindingCollection findings);
-				if (instances != null)
+				var result = Assembler.Assemble(File.ReadAllLines(fileName));
+				if (result.Instances != null)
 				{
-					if (!module.LoadInstructionInstances(instances, symbols))
+					if (!module.LoadInstructionInstances(result.Instances, result.Symbols))
 						this.logListView.AddLogLine(new LogLine("Assembler", Severity.Error, "Load failed", $"Failed to load {programName} program"));
 				}
 				else
 				{
-					if (findings != null)
-					{
-						this.logListView.AddLogLine(new LogLine("Assembler", Severity.Error, "Parse failed", $"Error(s) occured while assembling {programName} program"));
-						foreach (AssemblyFinding finding in findings)
-							this.logListView.AddLogLine(new LogLine("Assembler", finding.Severity, "Parse error", finding.LineNumber == int.MinValue ? finding.Message : $"Line {finding.LineNumber}: {finding.Message}"));
-					}
+					this.logListView.AddLogLine(new LogLine("Assembler", Severity.Error, "Parse failed", $"Error(s) occurred while assembling {programName} program"));
+					foreach (AssemblyFinding finding in result.Findings)
+						this.logListView.AddLogLine(new LogLine("Assembler", finding.Severity, "Parse error", finding.LineNumber == int.MinValue ? finding.Message : $"Line {finding.LineNumber}: {finding.Message}"));
 					this.logListView.AddLogLine(new LogLine("Assembler", Severity.Error, "Load failed", $"Failed to assemble {programName} program"));
-
-					return symbols;
 
 				}
 			}
@@ -316,8 +311,6 @@ namespace MixGui
 			{
 				this.logListView.AddLogLine(new LogLine("Assembler", Severity.Error, "Load failed", $"Failed to read {programName} program: {ex.Message}"));
 			}
-
-			return null;
 		}
 
 		private bool DisableTeletypeOnTop()
@@ -1279,27 +1272,25 @@ namespace MixGui
 			if (filePath == null)
 				return;
 
-			var instances = Assembler.Assemble(File.ReadAllLines(filePath), out PreInstruction[] instructions, out SymbolCollection symbols, out AssemblyFindingCollection findings);
-			if (instructions != null && findings != null)
+			var result = Assembler.Assemble(File.ReadAllLines(filePath));
+			this.sourceAndFindingsForm ??= new SourceAndFindingsForm
 			{
-				this.sourceAndFindingsForm ??= new SourceAndFindingsForm
-				{
-					SeverityImageList = this.severityImageList
-				};
+				SeverityImageList = this.severityImageList
+			};
 
-				this.sourceAndFindingsForm.SetInstructionsAndFindings(instructions, instances, findings);
+			this.sourceAndFindingsForm.SetInstructionsAndFindings(result.PreInstructions, result.Instances, result.Findings);
+			if (this.sourceAndFindingsForm.ShowDialog(this) != DialogResult.OK || result.Instances == null)
+				return;
 
-				if (this.sourceAndFindingsForm.ShowDialog(this) != DialogResult.OK)
-					return;
-			}
-
-			if (instances != null)
+			if (this.mix.LoadInstructionInstances(result.Instances, result.Symbols))
 			{
-				this.symbolListView.Symbols = symbols;
-				this.mainMemoryEditor.Symbols = symbols;
-				this.mix.LoadInstructionInstances(instances, symbols);
-				Update();
+				this.symbolListView.Symbols = result.Symbols;
+				this.mainMemoryEditor.Symbols = result.Symbols;
 			}
+			else
+				this.logListView.AddLogLine(new LogLine("Assembler", Severity.Error, "Load failed", $"Failed to load {filePath}"));
+
+			Update();
 		}
 
 		[STAThread]
