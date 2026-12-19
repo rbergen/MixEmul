@@ -326,28 +326,16 @@ namespace MixLib
 			}
 
 			IMemoryFullWord instructionWord = Memory[ProgramCounter];
-			var instruction = InstructionSet.Instance.GetInstruction(instructionWord);
-
-			if (instruction == null)
+			var instance = DecodeInstruction(instructionWord);
+			if (instance == null)
 			{
-				ReportInvalidInstruction("Opcode (and field) do not encode an instruction");
 				if (Mode == RunMode.Module)
 					ResetMode();
 
 				return;
 			}
 
-			var instance = instruction.CreateInstance(instructionWord);
-			var errors = instance.Validate();
-			if (errors != null)
-			{
-				ReportInvalidInstruction(errors);
-				if (Mode == RunMode.Module)
-					ResetMode();
-
-				return;
-			}
-
+			var instruction = instance.MixInstruction;
 			if (this.currentInstructionAddress != ProgramCounter || this.currentInstructionMnemonic != instruction.Mnemonic || (this.currentInstructionTicksLeft <= 0 && Mode != RunMode.Module))
 			{
 				this.currentInstructionAddress = ProgramCounter;
@@ -366,36 +354,15 @@ namespace MixLib
 					instructionWord.IncreaseProfilingTickCount(1);
 			}
 
-			int programCounter;
-
+			bool advance = false;
 			if (Mode == RunMode.Module || this.currentInstructionTicksLeft == 0)
 			{
-				var increasePC = instance.Execute(this);
-
-				programCounter = ProgramCounter;
-
-				if (increasePC)
-					programCounter++;
-
-				if (ExecutionSettings.ProfilingEnabled && (Mode != RunMode.Module || increasePC))
+				advance = instance.ExecuteValidated(this);
+				if (ExecutionSettings.ProfilingEnabled && (Mode != RunMode.Module || advance))
 					instructionWord.IncreaseProfilingExecutionCount();
 			}
-			else
-			{
-				programCounter = ProgramCounter;
-			}
 
-			if (programCounter > this.memory.MaxWordIndex)
-			{
-				ProgramCounter = this.memory.MaxWordIndex;
-				ReportRuntimeError("Program counter overflow");
-			}
-			else
-			{
-				ProgramCounter = programCounter;
-				if (Status == RunStatus.Running && IsBreakpointSet(programCounter))
-					ReportBreakpointReached();
-			}
+			UpdateProgramCounter(advance);
 		}
 
 		private void ResetMode()

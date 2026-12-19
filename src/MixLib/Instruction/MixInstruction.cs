@@ -121,8 +121,11 @@ namespace MixLib.Instruction
 				if (Validate() != null)
 					throw new ArgumentException("instance not valid for instruction");
 
-				return MixInstruction.mExecutor(module, this);
+				return ExecuteValidated(module);
 			}
+
+			internal bool ExecuteValidated(ModuleBase module)
+				=> MixInstruction.mExecutor(module, this);
 		}
 
 		public delegate bool Executor(ModuleBase module, MixInstruction.Instance instance);

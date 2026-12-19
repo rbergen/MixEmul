@@ -147,6 +147,41 @@ namespace MixLib.Modules
 			return true;
 		}
 
+		protected MixInstruction.Instance DecodeInstruction(IMemoryFullWord word)
+		{
+			var instruction = InstructionSet.Instance.GetInstruction(word);
+			if (instruction == null)
+			{
+				ReportInvalidInstruction("Opcode (and field) do not encode an instruction");
+				return null;
+			}
+
+			var instance = instruction.CreateInstance(word);
+			var errors = instance.Validate();
+			if (errors == null)
+				return instance;
+
+			ReportInvalidInstruction(errors);
+			return null;
+		}
+
+		protected void UpdateProgramCounter(bool advance)
+		{
+			if (advance)
+			{
+				if (ProgramCounter == Memory.MaxWordIndex)
+				{
+					ReportRuntimeError("Program counter overflow");
+					return;
+				}
+
+				ProgramCounter++;
+			}
+
+			if (Status == RunStatus.Running && IsBreakpointSet(ProgramCounter))
+				ReportBreakpointReached();
+		}
+
 		protected void ReportInvalidInstruction(InstanceValidationError[] errors)
 		{
 			foreach (InstanceValidationError error in errors)

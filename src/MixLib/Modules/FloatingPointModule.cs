@@ -230,6 +230,12 @@ namespace MixLib.Modules
 		{
 			bool overflowDetected = false;
 
+			if (this.exitAddress == null)
+			{
+				ReportRuntimeError($"Missing {ExitSymbol} symbol");
+				return false;
+			}
+
 			if (ProgramCounter == this.exitAddress.Value)
 			{
 				Status = RunStatus.Idle;
@@ -266,47 +272,18 @@ namespace MixLib.Modules
 			Status = RunStatus.Running;
 
 			IMemoryFullWord instructionWord = Memory[ProgramCounter];
-			var instruction = InstructionSet.Instance.GetInstruction(instructionWord);
-
-			if (instruction == null)
-			{
-				ReportInvalidInstruction("Opcode (and field) do not encode an instruction");
+			var instance = DecodeInstruction(instructionWord);
+			if (instance == null)
 				return false;
-			}
 
-			var instance = instruction.CreateInstance(instructionWord);
-			var errors = instance.Validate();
-			if (errors != null)
-			{
-				ReportInvalidInstruction(errors);
-				return false;
-			}
-
-			var increasePC = instance.Execute(this);
-
+			bool advance = instance.ExecuteValidated(this);
 			if (ExecutionSettings.ProfilingEnabled)
 			{
-				instructionWord.IncreaseProfilingTickCount(instruction.TickCount);
+				instructionWord.IncreaseProfilingTickCount(instance.MixInstruction.TickCount);
 				instructionWord.IncreaseProfilingExecutionCount();
 			}
 
-			int programCounter = ProgramCounter;
-
-			if (increasePC)
-				programCounter++;
-
-			if (programCounter > this.memory.MaxWordIndex)
-			{
-				ProgramCounter = this.memory.MaxWordIndex;
-				ReportRuntimeError("Program counter overflow");
-			}
-			else
-			{
-				ProgramCounter = programCounter;
-				if (Status == RunStatus.Running && IsBreakpointSet(programCounter))
-					ReportBreakpointReached();
-			}
-
+			UpdateProgramCounter(advance);
 			return overflowDetected;
 		}
 	}
