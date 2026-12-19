@@ -2,6 +2,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows.Forms;
+using MixGui.Utils;
 using MixLib.Device;
 using MixLib.Type;
 
@@ -22,6 +23,7 @@ namespace MixGui.Components
 		private IFullWord[] recordReadWords;
 		private IFullWord[] recordEditWords;
 		private long lastReadRecord;
+		private long lastReadLength;
 		private long deviceRecordCount;
 		private long deviceWordsPerRecord;
 		private OpenStreamCallback openStream;
@@ -72,7 +74,7 @@ namespace MixGui.Components
 			=> WriteRecord(true);
 
 		private bool ProcessRecordSelectionChange()
-			=> WriteRecord() && LoadRecord();
+			=> WriteRecord() && LoadRecord(LoadErrorHandlingMode.SilentIfSameRecord, refreshCount: false);
 
 		private void SaveButton_Click(object sender, EventArgs e)
 			=> WriteRecord(true);
@@ -264,7 +266,7 @@ namespace MixGui.Components
 			this.device = device;
 			InitDeviceFileWatcher();
 
-			bool success = ApplyRecordCount() && LoadRecord(LoadErrorHandlingMode.ReportAlways);
+			bool success = LoadRecord(LoadErrorHandlingMode.ReportAlways);
 
 			if (!success)
 			{
@@ -287,35 +289,6 @@ namespace MixGui.Components
 				LoadRecord();
 		}
 
-		private bool ApplyRecordCount()
-		{
-			if (!SupportsAppending)
-				return true;
-
-			try
-			{
-				using var pause = this.monitor.Pause();
-
-				long recordCount = 0;
-
-				if (File.Exists(this.device.FilePath))
-				{
-					using var stream = this.openStream(this.device.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-					recordCount = this.calculateRecordCount(stream);
-				}
-
-				SetDeviceRecordCount(recordCount);
-			}
-			catch (Exception ex)
-			{
-				MessageBox.Show(this, "Unable to determine file length: " + ex.Message, "Error determining file length", MessageBoxButtons.OK, MessageBoxIcon.Hand);
-
-				return false;
-			}
-
-			return true;
-		}
-
 		private void InitDeviceFileWatcher()
 			=> this.monitor.Watch(Visible ? this.device?.FilePath : null);
 
@@ -331,7 +304,7 @@ namespace MixGui.Components
 			}
 		}
 
-		private bool LoadRecord(LoadErrorHandlingMode errorHandlingMode)
+		private bool LoadRecord(LoadErrorHandlingMode errorHandlingMode, bool refreshCount = true)
 		{
 			if (!Visible)
 				return true;
@@ -345,6 +318,13 @@ namespace MixGui.Components
 				var record = (long)this.recordUpDown.Value;
 
 				using var stream = this.openStream(this.device.FilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
+				long count = this.deviceRecordCount;
+				if (refreshCount && this.calculateRecordCount != null)
+				{
+					count = Math.Max(1, this.calculateRecordCount(stream));
+					record = Math.Min(record, count - 1);
+				}
+
 				stream.Position = this.calculateBytePosition(record);
 
 				var readWords = this.readWords(stream, this.device.RecordWordCount);
@@ -358,6 +338,9 @@ namespace MixGui.Components
 				ChangesPending = false;
 
 				this.lastReadRecord = record;
+				this.lastReadLength = stream.Length;
+				if (count != this.deviceRecordCount)
+					SetDeviceRecordCount(count);
 
 				Update();
 			}
@@ -387,11 +370,14 @@ namespace MixGui.Components
 			{
 				using var pause = this.monitor.Pause();
 
-				using (var stream = this.openStream(this.device.FilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite))
-				{
-					stream.Position = this.calculateBytePosition(this.lastReadRecord);
-					this.writeWords(stream, this.device.RecordWordCount, this.recordEditWords);
-				}
+				long offset = this.calculateBytePosition(this.lastReadRecord);
+				long end = this.calculateBytePosition(this.lastReadRecord + 1);
+				BinaryDeviceFile.WriteRecord(this.device.FilePath, offset, end - offset,
+					stream => this.writeWords(stream, this.device.RecordWordCount, this.recordEditWords), this.lastReadLength);
+
+				this.lastReadLength = Math.Max(this.lastReadLength, end);
+				for (int i = 0; i < this.recordReadWords.Length; i++)
+					this.recordReadWords[i].CopyValueFrom(this.recordEditWords[i]);
 
 				ChangesPending = false;
 			}
@@ -424,18 +410,9 @@ namespace MixGui.Components
 
 		private void RecordTrackBar_ValueChanged(object sender, EventArgs e)
 		{
-			if (this.lastReadRecord == this.recordTrackBar.Value)
-				return;
-
-			if (ProcessRecordSelectionChange())
-			{
-				this.recordUpDown.Value = this.recordTrackBar.Value;
-				SetTruncateEnabledState();
-			}
-			else
-			{
-				this.recordTrackBar.Value = (int)this.lastReadRecord;
-			}
+			// The numeric selector owns saving, loading and rollback for both controls.
+			this.recordUpDown.Value = this.recordTrackBar.Value;
+			this.recordTrackBar.Value = (int)this.recordUpDown.Value;
 		}
 
 		private void RecordUpDown_ValueChanged(object sender, EventArgs e)
@@ -503,31 +480,32 @@ namespace MixGui.Components
 
 		private void TruncateButton_Click(object sender, EventArgs e)
 		{
-			this.recordUpDown.Value = this.deviceRecordCount - 2;
+			if (!SupportsAppending || this.deviceRecordCount < 2)
+				return;
 
-			if (this.recordUpDown.Value == this.deviceRecordCount - 2)
+			long remaining = this.deviceRecordCount - 1;
+			long newLength = this.calculateBytePosition(remaining);
+			// An appended blank record is virtual until the first edit is saved.
+			bool virtualTail = !ChangesPending && this.lastReadLength <= newLength;
+			this.recordUpDown.Value = remaining - 1;
+			if (this.recordUpDown.Value != remaining - 1)
+				return;
+
+			try
 			{
-				bool success = false;
-
-				try
+				if (!virtualTail)
 				{
 					using var pause = this.monitor.Pause();
-					long recordCount = this.deviceRecordCount - 1;
-
-					using var stream = this.openStream(this.device.FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
-					stream.SetLength(this.calculateBytePosition(recordCount));
-
-					success = true;
-				}
-				catch (Exception ex)
-				{
-					MessageBox.Show(this, "Unable to truncate device file: " + ex.Message, "Error truncating file", MessageBoxButtons.OK, MessageBoxIcon.Hand);
+					BinaryDeviceFile.Truncate(this.device.FilePath, this.calculateBytePosition(this.deviceRecordCount), newLength);
+					this.lastReadLength = newLength;
 				}
 
-				if (success)
-					SetDeviceRecordCount(this.deviceRecordCount - 1);
+				SetDeviceRecordCount(remaining);
 			}
-
+			catch (Exception ex)
+			{
+				MessageBox.Show(this, "Unable to truncate device file: " + ex.Message, "Error truncating file", MessageBoxButtons.OK, MessageBoxIcon.Hand);
+			}
 		}
 
 		public void DeleteDeviceFile()
@@ -549,9 +527,10 @@ namespace MixGui.Components
 				return;
 			}
 
+			ChangesPending = false;
+			this.lastReadRecord = 0;
 			this.recordUpDown.Value = 0;
-
-			ApplyRecordCount();
+			this.recordTrackBar.Value = 0;
 			LoadRecord();
 		}
 	}
