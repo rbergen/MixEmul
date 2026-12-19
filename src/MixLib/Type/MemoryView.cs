@@ -36,6 +36,9 @@ namespace MixLib.Type
 		public long MaxProfilingExecutionCount
 			=> SourceMemory.MaxProfilingExecutionCount;
 
+		public MemoryFullWord GetStoredWord(int index)
+			=> SourceMemory.GetStoredWord(index + this.indexOffset);
+
 		public MemoryFullWord GetRealWord(int index)
 			=> SourceMemory.GetRealWord(index + this.indexOffset);
 

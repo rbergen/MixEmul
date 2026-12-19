@@ -12,6 +12,7 @@ namespace MixLib
 		public static readonly FieldSpec DefaultFieldSpec = new(0, 5);
 
 		private readonly SortedDictionary<int, MemoryFullWord> words = [];
+		private readonly Dictionary<int, VirtualMemoryFullWord> references = [];
 		private readonly Lock syncLock = new();
 
 		public int MinWordIndex { get; set; } = minIndex;
@@ -69,9 +70,7 @@ namespace MixLib
 			bool checkedEmptyWord = false;
 			for (int index = first; ; index++)
 			{
-				MemoryFullWord word;
-				lock (syncLock)
-					this.words.TryGetValue(index, out word);
+				var word = GetStoredWord(index);
 
 				var result = word?.FindMatch(options);
 				if (word == null && !checkedEmptyWord)
@@ -125,14 +124,13 @@ namespace MixLib
 				if (index < MinWordIndex || index > MaxWordIndex)
 					throw new ArgumentOutOfRangeException(nameof(index), $"value must be between MinWordIndex ({MinWordIndex}) and MaxWordIndex ({MaxWordIndex}), inclusive");
 
-				MemoryFullWord word;
-
 				lock (syncLock)
 				{
-					this.words.TryGetValue(index, out word);
-				}
+					if (!this.references.TryGetValue(index, out var reference))
+						this.references[index] = reference = new VirtualMemoryFullWord(this, index);
 
-				return (IMemoryFullWord)word ?? new VirtualMemoryFullWord(this, index);
+					return reference;
+				}
 			}
 			set
 			{
@@ -146,6 +144,12 @@ namespace MixLib
 
 				word.Sign = value.Sign;
 			}
+		}
+
+		public MemoryFullWord GetStoredWord(int index)
+		{
+			lock (syncLock)
+				return this.words.GetValueOrDefault(index);
 		}
 
 		public MemoryFullWord GetRealWord(int index)
