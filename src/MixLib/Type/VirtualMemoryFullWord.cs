@@ -100,7 +100,7 @@ namespace MixLib.Type
 		public MixByte this[int index]
 		{
 			get => ActiveWord[index];
-			set => WritableWord(defaultWord[index].ByteValue != value.ByteValue)?[index] = value;
+			set => WritableWord(defaultWord[index].ByteValue != (value?.ByteValue ?? 0))?[index] = value;
 		}
 
 		public long LongValue

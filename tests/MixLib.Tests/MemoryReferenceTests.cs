@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using MixLib.Type;
 
@@ -62,6 +63,45 @@ public class MemoryReferenceTests
 		reference.LongValue.Should().Be(0);
 		memory.GetRealWord(3).LongValue = 42;
 		reference.LongValue.Should().Be(42);
+	}
+
+	[Theory]
+	[InlineData(-2)]
+	[InlineData(2)]
+	public void DirectStorageAccessRespectsMemoryBounds(int address)
+	{
+		var memory = new Memory(-1, 1);
+		Assert.Throws<ArgumentOutOfRangeException>(() => memory.GetRealWord(address));
+		Assert.Throws<ArgumentOutOfRangeException>(() => memory.GetStoredWord(address));
+		Assert.Throws<ArgumentOutOfRangeException>(() => memory.ResetRealWord(address));
+		Assert.Throws<ArgumentOutOfRangeException>(() => memory.ClearRealWordSourceLine(address));
+		memory.Cast<MemoryFullWord>().Should().BeEmpty();
+	}
+
+	[Fact]
+	public void EnumerationKeepsItsAddressSetAcrossStorageChanges()
+	{
+		var memory = new Memory(0, 9);
+		memory[1].LongValue = 42;
+		var words = memory.GetEnumerator();
+		memory.Reset();
+		memory[2].LongValue = 7;
+
+		words.MoveNext().Should().BeTrue();
+		((MemoryFullWord)words.Current).Index.Should().Be(1);
+		words.MoveNext().Should().BeFalse();
+	}
+
+	[Fact]
+	public void ClearingAByteWithNullMatchesStoredWordBehavior()
+	{
+		var memory = new Memory(0, 9);
+		var word = memory[3];
+		word[4] = null;
+		memory.GetStoredWord(3).Should().BeNull();
+		word[4] = 42;
+		word[4] = null;
+		word.LongValue.Should().Be(0);
 	}
 
 	[Fact]

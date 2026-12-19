@@ -105,7 +105,7 @@ namespace MixLib
 		{
 			lock (syncLock)
 			{
-				return this.words.Values.GetEnumerator();
+				return this.words.Values.ToArray().GetEnumerator();
 			}
 		}
 
@@ -132,8 +132,7 @@ namespace MixLib
 		{
 			get
 			{
-				if (index < MinWordIndex || index > MaxWordIndex)
-					throw new ArgumentOutOfRangeException(nameof(index), $"value must be between MinWordIndex ({MinWordIndex}) and MaxWordIndex ({MaxWordIndex}), inclusive");
+				ValidateIndex(index);
 
 				lock (syncLock)
 				{
@@ -157,14 +156,22 @@ namespace MixLib
 			}
 		}
 
+		private void ValidateIndex(int index)
+		{
+			if (index < MinWordIndex || index > MaxWordIndex)
+				throw new ArgumentOutOfRangeException(nameof(index), index, $"Address must be between MinWordIndex ({MinWordIndex}) and MaxWordIndex ({MaxWordIndex}), inclusive");
+		}
+
 		public MemoryFullWord GetStoredWord(int index)
 		{
+			ValidateIndex(index);
 			lock (syncLock)
 				return this.words.GetValueOrDefault(index);
 		}
 
 		public MemoryFullWord GetRealWord(int index)
 		{
+			ValidateIndex(index);
 			MemoryFullWord word;
 
 			lock (syncLock)
@@ -217,6 +224,7 @@ namespace MixLib
 
 		public void ResetRealWord(int index)
 		{
+			ValidateIndex(index);
 			lock (syncLock)
 			{
 				this.words.Remove(index);
@@ -227,6 +235,7 @@ namespace MixLib
 
 		public void ClearRealWordSourceLine(int index)
 		{
+			ValidateIndex(index);
 			lock (syncLock)
 			{
 				if (this.words.TryGetValue(index, out var value))

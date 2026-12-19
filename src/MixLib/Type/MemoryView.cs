@@ -14,7 +14,8 @@ namespace MixLib.Type
 			: this(sourceMemory, sourceMemory.MinWordIndex, sourceMemory.MaxWordIndex, 0) { }
 
 		public MemoryView(IMemory sourceMemory, int indexOffset)
-			: this(sourceMemory, sourceMemory.MinWordIndex, sourceMemory.MaxWordIndex, indexOffset) { }
+			: this(sourceMemory, checked(sourceMemory.MinWordIndex - indexOffset),
+				checked(sourceMemory.MaxWordIndex - indexOffset), indexOffset) { }
 
 		public MemoryView(IMemory sourceMemory, int minIndex, int maxIndex, int indexOffset)
 		{
@@ -70,14 +71,14 @@ namespace MixLib.Type
 
 		public void ClearSourceLines()
 		{
-			for (int index = this.minIndex; index <= this.maxIndex; index++)
-				ClearRealWordSourceLine(index);
+			for (long index = this.minIndex; index <= this.maxIndex; index++)
+				ClearRealWordSourceLine((int)index);
 		}
 
 		public void Reset()
 		{
-			for (int index = this.minIndex; index <= this.maxIndex; index++)
-				ResetRealWord(index);
+			for (long index = this.minIndex; index <= this.maxIndex; index++)
+				ResetRealWord((int)index);
 		}
 
 		public SearchResult FindMatch(SearchParameters options)

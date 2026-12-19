@@ -28,6 +28,34 @@ public class MemoryViewTests
 		adjacent.SourceLine.Should().Be("original");
 	}
 
+	[Theory]
+	[InlineData(3)]
+	[InlineData(-3)]
+	public void OffsetOnlyViewMapsTheEntireSource(int offset)
+	{
+		var memory = new Memory(-2, 4);
+		var view = new MemoryView(memory, offset);
+		view.WordCount.Should().Be(memory.WordCount);
+		view[-2 - offset].LongValue = -17;
+		view[4 - offset].LongValue = 42;
+		memory[-2].LongValue.Should().Be(-17);
+		memory[4].LongValue.Should().Be(42);
+	}
+
+	[Fact]
+	public void BulkOperationsStopAtTheLargestLogicalIndex()
+	{
+		var memory = new Memory(0, 1);
+		var view = new MemoryView(memory, int.MaxValue - 1, int.MaxValue, 1 - int.MaxValue);
+		memory[1].SourceLine = "last";
+		memory[0].LongValue = 42;
+		view.ClearSourceLines();
+		memory[1].SourceLine.Should().BeNull();
+		memory[0].LongValue.Should().Be(42);
+		view.Reset();
+		memory[0].LongValue.Should().Be(0);
+	}
+
 	[Fact]
 	public void FailedChangesLeaveBothEndpointsUsable()
 	{
