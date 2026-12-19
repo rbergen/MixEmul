@@ -171,20 +171,25 @@ namespace MixGui
 
 		private void PreferencesMenuItem_Click(object sender, EventArgs e)
 		{
-			this.preferencesForm ??= new PreferencesForm(this.configuration, this.mix.Devices, this.defaultDirectory);
-
+			var pending = this.configuration.CopyForEditing();
+			using var dialog = new PreferencesForm(pending, this.mix.Devices, this.defaultDirectory);
 			var teletypeWasOnTop = DisableTeletypeOnTop();
-
-			if (this.preferencesForm.ShowDialog(this) == DialogResult.OK)
+			try
 			{
-				GuiSettings.ColorProfilingCounts = this.configuration.ColorProfilingCounts;
+				if (dialog.ShowDialog(this) != DialogResult.OK)
+					return;
+
+				this.configuration = pending;
+				GuiSettings.ColorProfilingCounts = pending.ColorProfilingCounts;
 				UpdateLayout();
 				UpdateDeviceConfig();
 				this.deviceEditor.UpdateSettings();
-				CardDeckExporter.LoaderCards = this.configuration.LoaderCards;
+				CardDeckExporter.LoaderCards = pending.LoaderCards;
 			}
-
-			this.teletype.TopMost |= teletypeWasOnTop;
+			finally
+			{
+				this.teletype.TopMost |= teletypeWasOnTop;
+			}
 		}
 
 		private void ResetItem_Click(object sender, EventArgs e)

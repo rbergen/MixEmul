@@ -134,6 +134,24 @@ namespace MixGui.Components
 			this.deviceReloadIntervalComboBox.Items.Add(new DeviceReloadIntervalComboBoxItem(2000));
 		}
 
+		private static string GetDisplayName(string name)
+		{
+			var builder = new StringBuilder(name[0].ToString());
+
+			for (int i = 1; i < name.Length; i++)
+			{
+				if (char.IsUpper(name, i))
+				{
+					builder.Append(' ');
+					builder.Append(char.ToLower(name[i]));
+				}
+				else
+					builder.Append(name[i]);
+			}
+
+			return builder.ToString();
+		}
+
 		private void FillColorSelectionBox()
 		{
 			this.colorSelectionBox.Items.Clear();
@@ -371,46 +389,36 @@ namespace MixGui.Components
 
 		private void OkButton_Click(object sender, EventArgs e)
 		{
-			this.configuration.Colors.Clear();
-			foreach (ColorComboBoxItem colorItem in this.colorSelectionBox.Items)
-			{
-				if (!colorItem.IsDefault)
-					this.configuration.Colors.Add(colorItem.Name, colorItem.Color);
-			}
-
-			this.configuration.ColorProfilingCounts = this.colorProfilingCountsCheckBox.Checked;
-
-			this.configuration.DeviceFilePaths.Clear();
-			foreach (DeviceFileComboBoxItem deviceFileItem in this.deviceFileSelectionBox.Items)
-			{
-				if (!deviceFileItem.IsDefault)
-					this.configuration.DeviceFilePaths.Add(deviceFileItem.Id, deviceFileItem.FilePath);
-			}
-
-			this.configuration.TickCounts.Clear();
-			foreach (TickCountComboBoxItem tickCountItem in this.tickCountSelectionBox.Items)
-			{
-				if (!tickCountItem.IsDefault)
-					this.configuration.TickCounts.Add(tickCountItem.Name, tickCountItem.TickCount);
-			}
-
-			this.configuration.DeviceFilesDirectory = this.deviceFilesDirectory;
-			this.configuration.DeviceReloadInterval = this.deviceReloadInterval;
-
-			this.configuration.FloatingPointMemoryWordCount = this.floatingPointMemoryWordCount;
-
-			this.configuration.LoaderCards = this.loaderCardsDefaultButton.Enabled ? [.. this.loaderCardTextBoxes.Select(box => box.MixByteCollectionValue.ToString(true))] : null;
-
 			try
 			{
-				this.configuration.Save(this.defaultDirectory);
+				SavePreferences();
 			}
 			catch (Exception exception)
 			{
 				MessageBox.Show(this, "Unable to save preferences: " + exception.Message, "Error saving preferences", MessageBoxButtons.OK, MessageBoxIcon.Hand);
+				return;
 			}
 
 			DialogResult = DialogResult.OK;
+		}
+
+		internal void SavePreferences()
+		{
+			this.configuration.Colors = this.colorSelectionBox.Items.Cast<ColorComboBoxItem>()
+				.Where(item => !item.IsDefault).ToDictionary(item => item.Name, item => item.Color);
+			this.configuration.DeviceFilePaths = this.deviceFileSelectionBox.Items.Cast<DeviceFileComboBoxItem>()
+				.Where(item => !item.IsDefault).ToDictionary(item => item.Id, item => item.FilePath);
+			this.configuration.TickCounts = this.tickCountSelectionBox.Items.Cast<TickCountComboBoxItem>()
+				.Where(item => !item.IsDefault).ToDictionary(item => item.Name, item => item.TickCount);
+			this.configuration.ColorProfilingCounts = this.colorProfilingCountsCheckBox.Checked;
+			this.configuration.DeviceFilesDirectory = this.deviceFilesDirectory;
+			this.configuration.DeviceReloadInterval = this.deviceReloadInterval;
+			this.configuration.FloatingPointMemoryWordCount = this.floatingPointMemoryWordCount;
+			this.configuration.LoaderCards = this.loaderCardsDefaultButton.Enabled
+				? [.. this.loaderCardTextBoxes.Select(box => box.MixByteCollectionValue.ToString(true))]
+				: null;
+
+			this.configuration.Save(this.defaultDirectory);
 		}
 
 		private void TickCountBox_ValueChanged(LongValueTextBox source, LongValueTextBox.ValueChangedEventArgs args)
@@ -442,9 +450,12 @@ namespace MixGui.Components
 
 		private void This_VisibleChanged(object sender, EventArgs e)
 		{
-			if (!Visible)
-				return;
+			if (Visible)
+				LoadPreferences();
+		}
 
+		internal void LoadPreferences()
+		{
 			FillColorSelectionBox();
 			this.colorProfilingCountsCheckBox.Checked = this.configuration.ColorProfilingCounts;
 			this.deviceFilesDirectory = this.configuration.DeviceFilesDirectory;
@@ -579,7 +590,7 @@ namespace MixGui.Components
 			UpdateDeviceReloadIntervalControls();
 		}
 
-		private void DeviceReloadIntervalComboBox_SelectedIndexChanged(object sender, EventArgs e)
+		private void DeviceReloadIntervalComboBox_SelectionChangeCommitted(object sender, EventArgs e)
 		{
 			this.deviceReloadInterval = ((DeviceReloadIntervalComboBoxItem)this.deviceReloadIntervalComboBox.SelectedItem).MilliSeconds;
 			this.deviceReloadIntervalDefaultButton.Enabled = true;
@@ -624,24 +635,6 @@ namespace MixGui.Components
 			public bool IsBackground => !Name.EndsWith("Text", StringComparison.Ordinal);
 
 			public override string ToString() => mDisplayName;
-
-			private static string GetDisplayName(string name)
-			{
-				var builder = new StringBuilder(name[0].ToString());
-
-				for (int i = 1; i < name.Length; i++)
-				{
-					if (char.IsUpper(name, i))
-					{
-						builder.Append(' ');
-						builder.Append(char.ToLower(name[i]));
-					}
-					else
-						builder.Append(name[i]);
-				}
-
-				return builder.ToString();
-			}
 
 			public void ResetDefault() => IsDefault = true;
 
@@ -694,24 +687,6 @@ namespace MixGui.Components
 			public string Name => mName;
 
 			public override string ToString() => mDisplayName;
-
-			private static string GetDisplayName(string name)
-			{
-				var builder = new StringBuilder(name[0].ToString());
-
-				for (int i = 1; i < name.Length; i++)
-				{
-					if (char.IsUpper(name, i))
-					{
-						builder.Append(' ');
-						builder.Append(char.ToLower(name[i]));
-					}
-					else
-						builder.Append(name[i]);
-				}
-
-				return builder.ToString();
-			}
 
 			public void ResetDefault() => mIsDefault = true;
 

@@ -283,7 +283,6 @@ namespace MixGui.Components
 			// mOkButton
 			//
 			this.okButton.Anchor = (AnchorStyles.Bottom | AnchorStyles.Right);
-			this.okButton.DialogResult = DialogResult.OK;
 			this.okButton.Location = new Point(224, 382);
 			this.okButton.Name = "mOkButton";
 			this.okButton.Size = new Size(75, 23);
@@ -387,7 +386,7 @@ namespace MixGui.Components
 			this.deviceReloadIntervalComboBox.Size = new Size(73, 21);
 			this.deviceReloadIntervalComboBox.TabIndex = 5;
 			this.deviceReloadIntervalComboBox.FlatStyle = FlatStyle.Flat;
-			this.deviceReloadIntervalComboBox.SelectedIndexChanged += DeviceReloadIntervalComboBox_SelectedIndexChanged;
+			this.deviceReloadIntervalComboBox.SelectionChangeCommitted += DeviceReloadIntervalComboBox_SelectionChangeCommitted;
 			//
 			// mDeviceReloadIntervalLabel
 			//

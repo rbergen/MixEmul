@@ -24,12 +24,11 @@ namespace MixGui
 		private const int FloatingPointMemoryEditorIndex = 1;
 
 		private AboutForm aboutForm;
-		private readonly Configuration configuration;
+		private Configuration configuration;
 		private readonly string defaultDirectory = Environment.CurrentDirectory;
 		private readonly Mix mix;
 		private readonly ProgramLoader programLoader;
 		private OpenFileDialog openProgramFileDialog;
-		private PreferencesForm preferencesForm;
 		private bool readOnly;
 		private readonly ExecutionController execution;
 		private readonly ProgramCounterView programCounterView;
@@ -335,7 +334,6 @@ namespace MixGui
 
 			this.devicesControl.UpdateLayout();
 			this.sourceAndFindingsForm?.UpdateLayout();
-			this.preferencesForm?.UpdateLayout();
 			this.deviceEditor.UpdateLayout();
 		}
 

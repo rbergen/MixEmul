@@ -13,8 +13,6 @@ namespace MixGui.Settings
 	{
 		private const string FileName = "config.json";
 
-		private static JsonSerializerOptions jsonSerializerOptions;
-
 		private string deviceFilesDirectory;
 
 		public Dictionary<string, Color> Colors { get; set; }
@@ -62,20 +60,20 @@ namespace MixGui.Settings
 			DeviceFilePaths ??= [];
 		}
 
-		public static JsonSerializerOptions JsonSerializerOptions
+		public static JsonSerializerOptions JsonSerializerOptions { get; } = new()
 		{
-			get
-			{
-				if (jsonSerializerOptions == null)
-				{
-					jsonSerializerOptions = new JsonSerializerOptions();
-					jsonSerializerOptions.Converters.Add(new ColorJsonConverter());
-				}
+			Converters = { new ColorJsonConverter() }
+		};
 
-				return jsonSerializerOptions;
-			}
+		internal Configuration CopyForEditing()
+		{
+			var copy = (Configuration)MemberwiseClone();
+			copy.Colors = new(Colors);
+			copy.TickCounts = new(TickCounts);
+			copy.DeviceFilePaths = new(DeviceFilePaths);
+			copy.LoaderCards = LoaderCards is null ? null : [.. LoaderCards];
+			return copy;
 		}
-
 
 		public static Configuration Load(string directory)
 		{
@@ -100,9 +98,21 @@ namespace MixGui.Settings
 
 		public void Save(string directory)
 		{
-			using var serializationStream = new FileStream(Path.Combine(directory, FileName), FileMode.Create);
-			JsonSerializer.Serialize(new Utf8JsonWriter(serializationStream), this, JsonSerializerOptions);
-			serializationStream.Close();
+			var path = Path.Combine(directory, FileName);
+			var temporary = Path.Combine(directory, Path.GetRandomFileName());
+			var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+			try
+			{
+				using (stream)
+					JsonSerializer.Serialize(stream, this, JsonSerializerOptions);
+
+				File.Move(temporary, path, overwrite: true);
+			}
+			catch
+			{
+				File.Delete(temporary);
+				throw;
+			}
 		}
 
 		public string DeviceFilesDirectory
