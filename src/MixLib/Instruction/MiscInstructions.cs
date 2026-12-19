@@ -92,97 +92,60 @@ namespace MixLib.Instruction
 		/// </summary>
 		public static bool Move(ModuleBase module, MixInstruction.Instance instance)
 		{
-			var status = module.PendingMove;
-
-			// if we have a move status, check if it applies to this instruction
-			if (status != null && status.ProgramCounter != module.ProgramCounter)
+			var move = module.PendingMove;
+			if (move == null || move.ProgramCounter != module.ProgramCounter)
 			{
-				status = null;
 				module.PendingMove = null;
-			}
+				int count = instance.FieldSpec.MixByteValue.ByteValue;
+				if (count == 0)
+					return true;
 
-			if (status == null)
-			{
-				var fromAddress = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
-				if (fromAddress == int.MinValue)
+				int source = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
+				if (source == InstructionHelpers.InvalidAddress)
 					return false;
 
-				var toAddress = InstructionHelpers.GetValidIndexedAddress(module, 0, 1);
-				if (toAddress == int.MinValue)
+				int destination = InstructionHelpers.GetValidIndexedAddress(module, 0, 1);
+				if (destination == InstructionHelpers.InvalidAddress)
 					return false;
 
-				status = new MoveStatus(module.ProgramCounter, fromAddress, toAddress, instance.FieldSpec.MixByteValue.ByteValue);
-				module.PendingMove = status;
-
+				module.PendingMove = new MoveStatus(module.ProgramCounter, source, destination, count);
 				return false;
 			}
 
-			// the MOVE instruction takes two ticks per moved word...
-			switch (status.CurrentWordState)
+			// Each word takes one tick to copy and another to advance rI1.
+			if (move.WordCopied)
 			{
-				// ... during one of those, the actual move is performed...
-				case MoveStatus.WordStates.BeforeMove:
-				case MoveStatus.WordStates.RegisterIncreased:
-					IMemory memory = module.Memory;
-					int currentFromAddress = status.FromAddress + status.CurrentWord;
-					int currentToAddress = status.ToAddress + status.CurrentWord;
+				module.Registers.RI1.LongValue++;
+				move.WordCopied = false;
+				if (--move.Remaining > 0)
+					return false;
 
-					if (currentFromAddress > memory.MaxWordIndex || currentToAddress > memory.MaxWordIndex)
-					{
-						module.ReportRuntimeError("Source or target address overflow");
-						module.PendingMove = null;
-
-						return false;
-					}
-
-					memory[currentToAddress] = memory[currentFromAddress];
-					status.CurrentWordState = MoveStatus.WordStates.Moved;
-
-					break;
-
-				// ... during the other, the value of rI1 is increased
-				case MoveStatus.WordStates.Moved:
-					Register rI1 = module.Registers.RI1;
-					rI1.LongValue++;
-					status.NextWord();
-
-					if (status.CurrentWord >= status.WordCount)
-					{
-						module.PendingMove = null;
-						return true;
-					}
-
-					status.CurrentWordState = MoveStatus.WordStates.RegisterIncreased;
-
-					break;
+				module.PendingMove = null;
+				return true;
 			}
 
-			// return false to prevent the PC from increasing
+			var memory = module.Memory;
+			if (move.Source > memory.MaxWordIndex || move.Destination > memory.MaxWordIndex)
+			{
+				module.PendingMove = null;
+				module.ReportRuntimeError("Source or target address overflow");
+				return false;
+			}
+
+			memory[move.Destination] = memory[move.Source];
+			move.Source++;
+			move.Destination++;
+			move.WordCopied = true;
 			return false;
 		}
 
-		/// <summary>
-		/// This helper class tracks the status of a running MOVE instruction. It is necessary because a MIX MOVE instruction takes
-		/// several ticks, the exact number of ticks depending on the number of words moved.
-		/// </summary>
-		internal sealed class MoveStatus(int programCounter, int fromAddress, int toAddress, byte wordCount)
+		internal sealed class MoveStatus(int programCounter, int source, int destination, int count)
 		{
-			public int CurrentWord { get; private set; } = 0;
-			public WordStates CurrentWordState { get; set; } = WordStates.BeforeMove;
-			public int FromAddress => fromAddress;
-			public int ProgramCounter => programCounter;
-			public int ToAddress => toAddress;
-			public byte WordCount => wordCount;
-
-			public void NextWord()
-					=> CurrentWord++;
-
-			public enum WordStates
-			{
-				BeforeMove,
-				Moved,
-				RegisterIncreased
-			}
+			public int ProgramCounter { get; } = programCounter;
+			public int Source { get; set; } = source;
+			public int Destination { get; set; } = destination;
+			public int Remaining { get; set; } = count;
+			public bool WordCopied { get; set; }
 		}
 	}
 }
