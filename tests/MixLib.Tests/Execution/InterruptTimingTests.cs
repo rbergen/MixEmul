@@ -125,4 +125,62 @@ public class InterruptTimingTests
 		machine.Mode.Should().Be(ModuleBase.RunMode.Control);
 		machine.ProgramCounter.Should().Be(-10);
 	}
+
+	[Fact]
+	public void ResettingDisplayedTicksDoesNotPostponeTimerInterrupt()
+	{
+		using var machine = Mix.CreateSynchronous();
+		machine.FullMemory[-10].LongValue = 1;
+		for (int tick = 0; tick < 999; tick++)
+			machine.Tick();
+
+		machine.ResetTickCounter();
+		machine.Tick();
+		machine.TickCounter.Should().Be(1);
+		machine.FullMemory[-10].LongValue.Should().Be(0);
+		machine.Tick();
+		machine.Mode.Should().Be(ModuleBase.RunMode.Control);
+	}
+
+	[Fact]
+	public void MachineResetRestartsTheTimerInterval()
+	{
+		using var machine = Mix.CreateSynchronous();
+		machine.Tick();
+		machine.Reset();
+		machine.FullMemory[-10].LongValue = 1;
+		for (int tick = 0; tick < 999; tick++)
+			machine.Tick();
+		machine.FullMemory[-10].LongValue.Should().Be(1);
+		machine.Tick();
+		machine.FullMemory[-10].LongValue.Should().Be(0);
+	}
+
+	[Fact]
+	public void RedirectingProgramCounterAbandonsPartialInstructionBeforeInterruptDispatch()
+	{
+		using var machine = Mix.CreateSynchronous();
+		machine.LoadInstruction("MUL 10");
+		machine.Tick();
+		machine.ProgramCounter = 50;
+		machine.QueueInterrupt(new Interrupt(Interrupt.Types.Timer));
+		machine.Tick();
+
+		machine.Mode.Should().Be(ModuleBase.RunMode.Control);
+		machine.ProgramCounter.Should().Be(-10);
+	}
+
+	[Fact]
+	public void TimerInterruptWaitsForTheLastTickOfMultiply()
+	{
+		using var machine = Mix.CreateSynchronous();
+		machine.LoadInstruction("MUL 10");
+		machine.Tick();
+		machine.QueueInterrupt(new Interrupt(Interrupt.Types.Timer));
+		machine.StepInstruction();
+		machine.TickCounter.Should().Be(10);
+		machine.ProgramCounter.Should().Be(1);
+		machine.Tick();
+		machine.Mode.Should().Be(ModuleBase.RunMode.Control);
+	}
 }

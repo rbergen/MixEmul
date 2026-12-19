@@ -1,3 +1,4 @@
+using MixAssembler;
 using System;
 using System.Collections;
 using System.Threading.Tasks;
@@ -85,6 +86,53 @@ public class InstructionBoundaryTests
 		machine.Status.Should().Be(ModuleBase.RunStatus.BreakpointReached);
 		machine.ProgramCounter.Should().Be(vector + 1);
 		machine.TickCounter.Should().Be(2);
+	}
+
+	[Theory]
+	[InlineData(ModuleBase.RunMode.Normal, 0)]
+	[InlineData(ModuleBase.RunMode.Control, -20)]
+	public void FloatingPointTicksAndInterruptsStayWithTheCaller(ModuleBase.RunMode mode, int address)
+	{
+		bool original = ExecutionSettings.ProfilingEnabled;
+		try
+		{
+			ExecutionSettings.ProfilingEnabled = true;
+			using var machine = Mix.CreateSynchronous();
+			var routine = Assembler.Assemble(["ACC CON 0", "PRENORM NOP", "FLOT MUL 0", "EXIT NOP", " END 0"]);
+			var module = machine.FloatingPointModule;
+			module.LoadInstructionInstances(routine.Instances, routine.Symbols).Should().BeTrue();
+			machine.LoadInstruction("FLOT");
+			machine.Mode = mode;
+			var caller = machine.Memory[address];
+			caller.LongValue = machine.Memory[0].LongValue;
+			machine.ProgramCounter = address;
+
+			machine.Tick();
+			machine.Tick();
+			machine.Tick();
+			machine.Mode.Should().Be(ModuleBase.RunMode.Module);
+			caller.ProfilingExecutionCount.Should().Be(0);
+			machine.QueueInterrupt(new Interrupt(Interrupt.Types.Timer));
+			machine.Tick();
+
+			machine.Mode.Should().Be(mode);
+			machine.ProgramCounter.Should().Be(address + 1);
+			machine.TickCounter.Should().Be(3);
+			caller.ProfilingTickCount.Should().Be(3);
+			caller.ProfilingExecutionCount.Should().Be(1);
+			module.Memory[2].ProfilingTickCount.Should().Be(10);
+			module.Memory[2].ProfilingExecutionCount.Should().Be(1);
+
+			machine.Tick();
+			machine.ProgramCounter.Should().Be(mode == ModuleBase.RunMode.Normal ? -10 : address + 2);
+			machine.ResetProfilingCounts();
+			caller.ProfilingExecutionCount.Should().Be(0);
+			module.Memory[2].ProfilingTickCount.Should().Be(0);
+		}
+		finally
+		{
+			ExecutionSettings.ProfilingEnabled = original;
+		}
 	}
 
 	private sealed class Breakpoints(params int[] addresses) : IBreakpointManager

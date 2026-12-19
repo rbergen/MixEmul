@@ -56,10 +56,13 @@ namespace MixLib.Modules
 				if (mProgramCounter == value)
 					return;
 
-				PendingMove = null;
 				mProgramCounter = value;
+				OnProgramCounterChanged();
 			}
 		}
+
+		internal virtual void OnProgramCounterChanged()
+			=> PendingMove = null;
 
 		protected virtual void PrepareProgramMemory()
 			=> FullMemory.ClearSourceLines();

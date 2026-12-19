@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Concurrent;
-using System.Collections.Generic;
 using System.Threading;
 using MixLib.Events;
 using MixLib.Instruction;
@@ -25,8 +24,9 @@ namespace MixLib
 		private readonly Memory fullMemory = new(MemoryMinIndex, MemoryMaxIndex);
 		private readonly Registers registers = new();
 		private readonly MemoryView memory;
-		private readonly Queue<Interrupt> interruptQueue = new();
+		private readonly ConcurrentQueue<Interrupt> interruptQueue = new();
 
+		private int ticksUntilTimerUpdate = TimerIntervalTicks;
 		private int currentInstructionAddress;
 		private int currentInstructionTicksLeft;
 		private string currentInstructionMnemonic;
@@ -161,6 +161,12 @@ namespace MixLib
 			Status = RunStatus.Idle;
 		}
 
+		internal override void OnProgramCounterChanged()
+		{
+			base.OnProgramCounterChanged();
+			this.currentInstructionTicksLeft = 0;
+		}
+
 		internal override void ClearInstructionState()
 		{
 			base.ClearInstructionState();
@@ -178,6 +184,7 @@ namespace MixLib
 
 			ProgramCounter = 0;
 			TickCounter = 0L;
+			this.ticksUntilTimerUpdate = TimerIntervalTicks;
 			ClearInstructionState();
 			this.deferInterrupt = false;
 
@@ -189,6 +196,7 @@ namespace MixLib
 			Status = RunStatus.Idle;
 		}
 
+		/// <summary>Reset the displayed elapsed ticks without changing the interrupt timer.</summary>
 		public void ResetTickCounter()
 			=> TickCounter = 0L;
 
@@ -253,8 +261,9 @@ namespace MixLib
 		private void IncreaseTickCounter()
 		{
 			TickCounter++;
-			if (TickCounter % TimerIntervalTicks == 0)
+			if (--this.ticksUntilTimerUpdate == 0)
 			{
+				this.ticksUntilTimerUpdate = TimerIntervalTicks;
 				var timer = this.fullMemory[TimerMemoryAddress];
 				long nextValue = timer.LongValue - 1;
 				timer.LongValue = nextValue;
