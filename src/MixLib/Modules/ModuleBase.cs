@@ -52,15 +52,11 @@ namespace MixLib.Modules
 			get => mProgramCounter;
 			set
 			{
+				value = System.Math.Clamp(value, Memory.MinWordIndex, Memory.MaxWordIndex);
 				if (mProgramCounter == value)
 					return;
 
-				if (value < Memory.MinWordIndex)
-					value = Memory.MinWordIndex;
-
-				else if (value > Memory.MaxWordIndex)
-					value = Memory.MaxWordIndex;
-
+				PendingMove = null;
 				mProgramCounter = value;
 			}
 		}
@@ -149,6 +145,10 @@ namespace MixLib.Modules
 
 		protected MixInstruction.Instance DecodeInstruction(IMemoryFullWord word)
 		{
+			// A running MOVE can overwrite its own opcode before the final tick.
+			if (PendingMove != null)
+				return PendingMove.Instruction;
+
 			var instruction = InstructionSet.Instance.GetInstruction(word);
 			if (instruction == null)
 			{

@@ -95,9 +95,8 @@ namespace MixLib.Instruction
 		public static bool Move(ModuleBase module, MixInstruction.Instance instance)
 		{
 			var move = module.PendingMove;
-			if (move == null || move.ProgramCounter != module.ProgramCounter)
+			if (move == null)
 			{
-				module.PendingMove = null;
 				int count = instance.FieldSpec.MixByteValue.ByteValue;
 				if (count == 0)
 					return true;
@@ -110,7 +109,7 @@ namespace MixLib.Instruction
 				if (destination == InstructionHelpers.InvalidAddress)
 					return false;
 
-				module.PendingMove = new MoveStatus(module.ProgramCounter, source, destination, count);
+				module.PendingMove = new MoveStatus(instance, source, destination, count);
 				return false;
 			}
 
@@ -127,7 +126,8 @@ namespace MixLib.Instruction
 			}
 
 			var memory = module.Memory;
-			if (move.Source > memory.MaxWordIndex || move.Destination > memory.MaxWordIndex)
+			if (move.Source < memory.MinWordIndex || move.Source > memory.MaxWordIndex ||
+				move.Destination < memory.MinWordIndex || move.Destination > memory.MaxWordIndex)
 			{
 				module.PendingMove = null;
 				module.ReportRuntimeError("Source or target address overflow");
@@ -141,9 +141,9 @@ namespace MixLib.Instruction
 			return false;
 		}
 
-		internal sealed class MoveStatus(int programCounter, int source, int destination, int count)
+		internal sealed class MoveStatus(MixInstruction.Instance instruction, int source, int destination, int count)
 		{
-			public int ProgramCounter { get; } = programCounter;
+			public MixInstruction.Instance Instruction { get; } = instruction;
 			public int Source { get; set; } = source;
 			public int Destination { get; set; } = destination;
 			public int Remaining { get; set; } = count;

@@ -304,7 +304,7 @@ namespace MixLib
 
 		private void DispatchPendingInterrupt()
 		{
-			if (Mode != RunMode.Normal || this.currentInstructionTicksLeft != 0 || PendingMove?.ProgramCounter == ProgramCounter ||
+			if (Mode != RunMode.Normal || this.currentInstructionTicksLeft != 0 || PendingMove != null ||
 				Status is not (RunStatus.Running or RunStatus.Stepping or RunStatus.Idle))
 				return;
 
