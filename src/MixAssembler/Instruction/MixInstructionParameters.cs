@@ -119,13 +119,26 @@ namespace MixAssembler.Instruction
 		/// <returns></returns>
 		public static IInstructionParameters ParseAddressField(string addressField, ParsingStatus status)
 		{
-			var indexCharIndex = addressField.IndexOf(',');
-			var sectionCharIndex = addressField.IndexOf('(', Math.Max(indexCharIndex, 0));
+			// A literal contains a W-value with its own commas and field specifications.
+			int suffixStart = 0;
+			if (addressField.StartsWith('='))
+			{
+				int closing = addressField.IndexOf('=', 1);
+				if (closing < 0)
+				{
+					status.ReportParsingError(0, addressField.Length, "unterminated literal constant");
+					return null;
+				}
 
-			if (sectionCharIndex == -1)
+				suffixStart = closing + 1;
+			}
+
+			int sectionCharIndex = addressField.IndexOf(FPartValue.TagCharacter, suffixStart);
+			if (sectionCharIndex < 0)
 				sectionCharIndex = addressField.Length;
 
-			if (indexCharIndex == -1)
+			int indexCharIndex = addressField.IndexOf(IPartValue.TagCharacter, suffixStart, sectionCharIndex - suffixStart);
+			if (indexCharIndex < 0)
 				indexCharIndex = sectionCharIndex;
 
 			var address = APartValue.ParseValue(addressField[..indexCharIndex], 0, status);

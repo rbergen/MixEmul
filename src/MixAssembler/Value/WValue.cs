@@ -9,61 +9,47 @@ namespace MixAssembler.Value
 	{
 		public static IValue ParseValue(string text, int sectionCharIndex, ParsingStatus status)
 		{
-			// split the text to parse in its W-value components
-			var textParts = text.Split([',']);
-			int currentIndex = 0;
-
 			var register = new FullWordRegister();
 			var word = new FullWord(0);
 
-			// parse and apply each component to the word that contains the result
-			foreach (string part in textParts)
+			foreach (string part in text.Split(','))
 			{
-				// parse the address part...
-				var braceIndex = part.IndexOf('(');
-				var address = ExpressionValue.ParseValue((braceIndex == -1) ? part : part[..braceIndex], sectionCharIndex + currentIndex, status);
-				if (address == null)
+				int fieldStart = part.IndexOf(FPartValue.TagCharacter);
+				if (fieldStart < 0)
+					fieldStart = part.Length;
+
+				var value = ExpressionValue.ParseValue(part[..fieldStart], sectionCharIndex, status);
+				if (value == null)
 					return null;
 
-				// ... and check if it is valid
-				var addressSign = address.GetSign(status.LocationCounter);
-				var addressMagnitude = address.GetMagnitude(status.LocationCounter);
-				if (addressMagnitude > register.MaxMagnitude)
+				long magnitude = value.GetMagnitude(status.LocationCounter);
+				if (magnitude > register.MaxMagnitude)
 				{
-					status.ReportParsingError(sectionCharIndex + currentIndex, (braceIndex == -1) ? part.Length : braceIndex, "W-value field value invalid");
+					status.ReportParsingError(sectionCharIndex, fieldStart, "W-value field value invalid");
 					return null;
 				}
 
-				register.MagnitudeLongValue = addressMagnitude;
-				register.Sign = addressSign;
-				int fieldValue = FullWord.ByteCount;
-
-				// if a fieldspec part is present...
-				if (braceIndex >= 0)
+				var field = FullWordRegister.DefaultFieldSpec;
+				if (fieldStart < part.Length)
 				{
-					// ... parse its value...
-					var field = FPartValue.ParseValue(part[braceIndex..], (sectionCharIndex + currentIndex) + braceIndex, status);
-
-					if (field == null)
+					int offset = sectionCharIndex + fieldStart;
+					var spec = FPartValue.ParseValue(part[fieldStart..], offset, status);
+					if (spec == null)
 						return null;
 
-					// ... and check if it is valid
-					if (field.GetValue(status.LocationCounter) != FPartValue.Default)
-						fieldValue = (int)field.GetValue(status.LocationCounter);
+					field = new FieldSpec((int)spec.GetValue(status.LocationCounter));
+					if (!field.IsValid)
+					{
+						status.ReportParsingError(offset, part.Length - fieldStart, "field must be a fieldspec");
+						return null;
+					}
 				}
 
-				// use the fieldspec value to create and check an actual fieldspec
-				var fieldSpec = new FieldSpec(fieldValue);
-
-				if (!fieldSpec.IsValid)
-				{
-					status.ReportParsingError((sectionCharIndex + currentIndex) + braceIndex, part.Length - braceIndex, "field must be a fieldspec");
-					return null;
-				}
-
-				// apply the component to the word that will contain the end result
-				WordField.LoadFromRegister(fieldSpec, register).ApplyToFullWord(word);
-				currentIndex += part.Length + 1;
+				// Components overwrite the selected bytes of the accumulated word in source order.
+				register.MagnitudeLongValue = magnitude;
+				register.Sign = value.GetSign(status.LocationCounter);
+				WordField.LoadFromRegister(field, register).ApplyToFullWord(word);
+				sectionCharIndex += part.Length + 1;
 			}
 
 			return new NumberValue(word.Sign, word.MagnitudeLongValue);
