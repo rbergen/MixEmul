@@ -295,8 +295,17 @@ namespace MixGui.Components
 
 		private void CardReaderLoadButton_Click(object sender, EventArgs e)
 		{
-			if (this.cardReaderLoadFileDialog.ShowDialog(this) == DialogResult.OK)
+			if (this.cardReaderLoadFileDialog.ShowDialog(this) != DialogResult.OK)
+				return;
+
+			try
+			{
 				this.cardReaderEditor.LoadDeviceFile(this.cardReaderLoadFileDialog.FileName);
+			}
+			catch (Exception ex)
+			{
+				MessageBox.Show(this, "Unable to load device file: " + ex.Message, "Error loading file", MessageBoxButtons.OK, MessageBoxIcon.Hand);
+			}
 		}
 	}
 }

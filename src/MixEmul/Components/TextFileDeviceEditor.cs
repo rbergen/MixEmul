@@ -496,22 +496,20 @@ namespace MixGui.Components
 			if (Device == null)
 				return;
 
-			Device.CloseStream();
+			if (ReadOnly)
+				throw new InvalidOperationException("The device is read-only.");
+			if (ChangesPending)
+				throw new InvalidOperationException("Save or revert pending edits before importing a file.");
+			if (Device.Busy)
+				throw new InvalidOperationException("Wait for the current device transfer to finish.");
 
-			try
-			{
-				using var pause = this.monitor.Pause();
-				using var source = File.OpenRead(filePath);
-				FileReplacement.Write(Device.FilePath, source.CopyTo);
-
-				Device.Reset();
-			}
-			catch (Exception ex)
-			{
-				MessageBox.Show(this, "Unable to load device file: " + ex.Message, "Error loading file", MessageBoxButtons.OK, MessageBoxIcon.Hand);
-				return;
-			}
-
+			using var pause = this.monitor.Pause();
+			using var source = File.OpenRead(filePath);
+			// Validate the same bytes we will publish, keeping the source locked against writes.
+			this.readDeviceBytes(source, this.deviceBytesPerRecord);
+			source.Position = 0;
+			FileReplacement.Write(Device.FilePath, source.CopyTo);
+			Device.Reset();
 			LoadRecords();
 		}
 	}

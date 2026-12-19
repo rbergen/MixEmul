@@ -69,6 +69,56 @@ public sealed class TextDeviceSaveTests : IDisposable
 	});
 
 	[Fact]
+	public Task UndecodableImportLeavesOriginalDeckInPlace() => UiThread.Run(() =>
+	{
+		string path = Path.Combine(directory.FullName, "cards.mixdev");
+		string source = Path.Combine(directory.FullName, "deck.txt");
+		File.WriteAllText(path, "ORIGINAL");
+		File.WriteAllBytes(source, [65, 10, 0xFF]);
+		using var editor = new TextFileDeviceEditor();
+		editor.Initialize(CardReaderDevice.BytesPerRecord, FileBasedDevice.OpenStream, TextReadStep.ReadBytes, TextWriteStep.WriteBytes);
+		Assert.True(editor.SetDevice(new CardReaderDevice(16) { FilePath = path }));
+
+		Assert.Throws<System.Text.DecoderFallbackException>(() => editor.LoadDeviceFile(source));
+
+		Assert.Equal("ORIGINAL", File.ReadAllText(path));
+		Assert.Equal(1, editor.DeviceRecordCount);
+		Assert.Equal(2, directory.GetFiles().Length);
+	});
+
+	[Theory]
+	[InlineData("pending")]
+	[InlineData("busy")]
+	[InlineData("read-only")]
+	public Task ImportRespectsEditorAndReaderState(string state) => UiThread.Run(() =>
+	{
+		string path = Path.Combine(directory.FullName, "cards.mixdev");
+		string source = Path.Combine(directory.FullName, "deck.txt");
+		File.WriteAllText(path, "ORIGINAL");
+		File.WriteAllText(source, "NEW");
+		using var machine = MixLib.Mix.CreateSynchronous();
+		var reader = new CardReaderDevice(16) { FilePath = path };
+		using var editor = new TextFileDeviceEditor();
+		editor.Initialize(CardReaderDevice.BytesPerRecord, FileBasedDevice.OpenStream, TextReadStep.ReadBytes, TextWriteStep.WriteBytes);
+		Assert.True(editor.SetDevice(reader));
+		if (state == "pending")
+			Assert.IsType<Button>(Assert.Single(editor.Controls.Find("mAppendButton", true))).PerformClick();
+		else if (state == "busy")
+			reader.StartInput(machine.Memory, 100, 0, null);
+		else
+			editor.ReadOnly = true;
+
+		Assert.Throws<InvalidOperationException>(() => editor.LoadDeviceFile(source));
+		Assert.Equal("ORIGINAL", File.ReadAllText(path));
+		Assert.Equal(state == "busy", reader.Busy);
+		if (state == "pending")
+		{
+			Assert.True(editor.TryWriteRecords(out _));
+			Assert.Equal(new[] { "ORIGINAL", "" }, File.ReadAllLines(path));
+		}
+	});
+
+	[Fact]
 	public Task ImportCopiesOriginalBytesAndRefreshesTheEditor() => UiThread.Run(() =>
 	{
 		string path = Path.Combine(directory.FullName, "cards.mixdev");
