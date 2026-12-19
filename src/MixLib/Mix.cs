@@ -265,13 +265,12 @@ namespace MixLib
 
 		public void PrepareLoader()
 		{
-			var instruction = InstructionSet.Instance.GetInstruction(IOInstructions.INOpCode, new FieldSpec(Devices.CardReaderUnitCode));
-
 			var instructionWord = new FullWord
 			{
 				[MixInstruction.OpcodeByte] = IOInstructions.INOpCode,
 				[MixInstruction.FieldSpecByte] = Devices.CardReaderUnitCode
 			};
+			var instruction = InstructionSet.Instance.GetInstruction(instructionWord);
 			var instance = instruction.CreateInstance(instructionWord);
 
 			int ticksLeft = instruction.TickCount;
@@ -327,7 +326,7 @@ namespace MixLib
 			}
 
 			IMemoryFullWord instructionWord = Memory[ProgramCounter];
-			var instruction = InstructionSet.Instance.GetInstruction(instructionWord[MixInstruction.OpcodeByte], new FieldSpec(instructionWord[MixInstruction.FieldSpecByte]));
+			var instruction = InstructionSet.Instance.GetInstruction(instructionWord);
 
 			if (instruction == null)
 			{

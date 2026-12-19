@@ -266,7 +266,7 @@ namespace MixLib.Modules
 			Status = RunStatus.Running;
 
 			IMemoryFullWord instructionWord = Memory[ProgramCounter];
-			var instruction = InstructionSet.Instance.GetInstruction(instructionWord[MixInstruction.OpcodeByte], new FieldSpec(instructionWord[MixInstruction.FieldSpecByte]));
+			var instruction = InstructionSet.Instance.GetInstruction(instructionWord);
 
 			if (instruction == null)
 			{

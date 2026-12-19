@@ -27,7 +27,7 @@ namespace MixLib.Type
 			defaultCharString = defaultWord.ToString(true);
 			defaultNonCharString = defaultWord.ToString(false);
 
-			var instruction = InstructionSet.Instance.GetInstruction(defaultWord[MixInstruction.OpcodeByte], new FieldSpec(defaultWord[MixInstruction.FieldSpecByte]));
+			var instruction = InstructionSet.Instance.GetInstruction(defaultWord);
 			if (instruction != null)
 			{
 				var instance = instruction.CreateInstance(defaultWord);

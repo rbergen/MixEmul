@@ -433,7 +433,7 @@ namespace MixGui.Components
 
 			this.lastRenderedMagnitude = this.instructionWord.MagnitudeLongValue;
 			this.lastRenderedSign = this.instructionWord.Sign;
-			var instruction = InstructionSet.Instance.GetInstruction(this.instructionWord[MixInstruction.OpcodeByte], new FieldSpec(this.instructionWord[MixInstruction.FieldSpecByte]));
+			var instruction = InstructionSet.Instance.GetInstruction(this.instructionWord);
 
 			if (instruction == null)
 			{

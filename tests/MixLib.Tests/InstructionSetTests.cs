@@ -7,16 +7,38 @@ namespace MixLib.Tests;
 
 public class InstructionSetTests
 {
+	[Theory]
+	[InlineData(1, "ADD", "FADD")]
+	[InlineData(2, "FSUB", "SUB")]
+	[InlineData(3, "FMUL", "MUL")]
+	[InlineData(4, "DIV", "FDIV")]
+	[InlineData(56, "CMPA", "FCMP")]
+	public void OpcodeListingIncludesBothVariantsInMnemonicOrder(byte opcode, string first, string second)
+	{
+		InstructionSet.Instance[opcode].Select(i => i.Mnemonic).Should().Equal(first, second);
+	}
+
+	[Fact]
+	public void UnknownOpcodeHasNoInstructions()
+	{
+		InstructionSet.Instance[64].Should().BeEmpty();
+		InstructionSet.Instance.GetInstruction(64, new FieldSpec(0)).Should().BeNull();
+	}
+
 	[Fact]
 	public void EveryEncodingResolvesToTheSameEntryByMnemonic()
 	{
 		var instructions = InstructionSet.Instance;
 		var names = new HashSet<string>();
+		var word = new FullWord();
 		for (byte opcode = 0; opcode < 64; opcode++)
 		{
 			for (int field = 0; field < 64; field++)
 			{
 				var instruction = instructions.GetInstruction(opcode, new FieldSpec(field));
+				word[MixInstruction.OpcodeByte] = opcode;
+				word[MixInstruction.FieldSpecByte] = field;
+				instructions.GetInstruction(word).Should().BeSameAs(instruction);
 				if (instruction == null)
 					continue;
 

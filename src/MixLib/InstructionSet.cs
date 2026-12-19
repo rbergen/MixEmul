@@ -103,65 +103,47 @@ namespace MixLib
 		}
 
 		private void AddInstruction(string mnemonic, byte opcode, MetaFieldSpec metaFieldSpec, int tickCount, MixInstruction.Executor executor, MixInstruction.Validator validator)
-			=> AddInstruction(mnemonic, new MixInstruction(opcode, mnemonic, metaFieldSpec, tickCount, executor, validator));
+			=> AddInstruction(new MixInstruction(opcode, mnemonic, metaFieldSpec, tickCount, executor, validator));
 
 		private void AddInstruction(string mnemonic, byte opcode, FieldSpec fieldSpec, int tickCount, MixInstruction.Executor executor, MixInstruction.Validator validator)
-			=> AddInstruction(mnemonic, new MixInstruction(opcode, fieldSpec, mnemonic, tickCount, executor, validator));
+			=> AddInstruction(new MixInstruction(opcode, fieldSpec, mnemonic, tickCount, executor, validator));
 
-		private void AddInstruction(string mnemonic, MixInstruction instruction)
+		private void AddInstruction(MixInstruction instruction)
 		{
-			this.mnemonicInstructionMap.Add(mnemonic, instruction);
-			var list = this.opcodeInstructionMap.GetOrCreate(instruction.Opcode);
-
-			if (instruction.FieldSpec == null)
-				list.Insert(0, instruction);
-
-			else
-				list.Add(instruction);
+			this.mnemonicInstructionMap.Add(instruction.Mnemonic, instruction);
+			this.opcodeInstructionMap.GetOrCreate(instruction.Opcode).Add(instruction);
 		}
 
+		public MixInstruction GetInstruction(IFullWord word)
+			=> FindInstruction(word[MixInstruction.OpcodeByte], word[MixInstruction.FieldSpecByte].ByteValue);
+
 		public MixInstruction GetInstruction(byte opcode, FieldSpec fieldSpec)
+			=> FindInstruction(opcode, fieldSpec?.MixByteValue.ByteValue);
+
+		private MixInstruction FindInstruction(byte opcode, byte? field)
 		{
-			if (!opcodeInstructionMap.TryGetValue(opcode, out List<MixInstruction> instructions))
+			if (!this.opcodeInstructionMap.TryGetValue(opcode, out var instructions))
 				return null;
 
-			int startIndex = 0;
-			MixInstruction defaultInstruction = null;
-
-			if (instructions[0].FieldSpec == null)
+			// A fixed field takes precedence over the general instruction for the opcode.
+			MixInstruction fallback = null;
+			foreach (var instruction in instructions)
 			{
-				defaultInstruction = instructions[0];
-				startIndex = 1;
+				if (instruction.FieldSpec is null)
+					fallback = instruction;
+				else if (instruction.FieldSpec.MixByteValue.ByteValue == field)
+					return instruction;
 			}
 
-			for (int index = startIndex; index < instructions.Count; index++)
-			{
-				if (instructions[index].FieldSpec == fieldSpec)
-					return instructions[index];
-			}
-
-			return defaultInstruction;
+			return fallback;
 		}
 
 		public MixInstruction this[string mnemonic]
 			=> this.mnemonicInstructionMap.TryGetValue(mnemonic, out var value) ? value : null;
 
 		public MixInstruction[] this[byte opcode]
-		{
-			get
-			{
-				var list = new List<MixInstruction>();
-
-				foreach (MixInstruction instruction in this.mnemonicInstructionMap.Values.Where(instruction => instruction.Opcode == opcode))
-				{
-					list.Add(instruction);
-
-					if (instruction.FieldSpec == null)
-						break;
-				}
-
-				return [.. list];
-			}
-		}
+			=> this.opcodeInstructionMap.TryGetValue(opcode, out var instructions)
+				? [.. instructions.OrderBy(instruction => instruction.Mnemonic)]
+				: [];
 	}
 }
