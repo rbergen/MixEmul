@@ -55,6 +55,10 @@ internal sealed class ExecutionRunner
 			long start = Stopwatch.GetTimestamp();
 			do
 			{
+				// Stop can arrive after scheduling. Still acknowledge the request below.
+				if (!this.machine.IsExecuting)
+					break;
+
 				this.machine.ExecuteStep();
 			}
 			while (!this.machine.ShutdownRequested && this.machine.IsRunning &&

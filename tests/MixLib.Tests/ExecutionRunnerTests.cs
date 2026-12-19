@@ -40,6 +40,32 @@ public class ExecutionRunnerTests
 	}
 
 	[Fact]
+	public async Task StopBeforeQueuedContinuationAcknowledgesWithoutExecutingAnotherInstruction()
+	{
+		using var machine = new Mix { RunDetached = false };
+		var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		int callbacks = 0;
+		machine.StepPerformed += (_, _) =>
+		{
+			if (++callbacks == 1)
+			{
+				// The worker cannot consume this request until the callback returns.
+				machine.ContinueRun();
+				machine.RequestStop(false);
+			}
+			else
+				completed.TrySetResult();
+		};
+
+		machine.StartRun();
+		await completed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+		machine.Status.Should().Be(ModuleBase.RunStatus.Idle);
+		machine.ProgramCounter.Should().Be(1);
+		machine.TickCounter.Should().Be(1);
+	}
+
+	[Fact]
 	public async Task StepCallbackCanScheduleTheNextStep()
 	{
 		using var machine = new Mix();
