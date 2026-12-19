@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -98,7 +97,9 @@ namespace MixGui
 		private void ListViews_addressSelected(object sender, AddressSelectedEventArgs args)
 		{
 			if (sender == this.logListView)
-				this.memoryTabControl.SelectedIndex = this.logListView.SelectedModule == this.mix.FloatingPointModule.ModuleName ? FloatingPointMemoryEditorIndex : MainMemoryEditorIndex;
+				this.memoryTabControl.SelectedIndex = this.mix.FloatingPointModule is { } module && this.logListView.SelectedModule == module.ModuleName
+					? FloatingPointMemoryEditorIndex
+					: MainMemoryEditorIndex;
 
 			ActiveMemoryEditor.MakeAddressVisible(args.SelectedAddress);
 		}
@@ -225,7 +226,7 @@ namespace MixGui
 			this.mainMemoryEditor.Symbols = null;
 			LoadControlProgram();
 
-			this.mix.FloatingPointModule.FullMemory.Reset();
+			this.mix.FloatingPointModule?.FullMemory.Reset();
 			ApplyFloatingPointSettings();
 
 			if (this.floatingPointMemoryEditor != null)
@@ -314,20 +315,20 @@ namespace MixGui
 
 		private void This_ResizeBegin(object sender, EventArgs e)
 		{
-			foreach (MemoryEditor editor in this.memoryEditors.Where(editor => editor != null))
+			foreach (MemoryEditor editor in MemoryEditors)
 				editor.ResizeInProgress = true;
 		}
 
 		private void This_ResizeEnd(object sender, EventArgs e)
 		{
-			foreach (MemoryEditor editor in this.memoryEditors.Where(editor => editor != null))
+			foreach (MemoryEditor editor in MemoryEditors)
 				editor.ResizeInProgress = false;
 		}
 
 		private void ClearBreakpointsItem_Click(object sender, EventArgs e)
 		{
-			foreach (MemoryEditor editor in this.memoryEditors)
-				editor?.ClearBreakpoints();
+			foreach (MemoryEditor editor in MemoryEditors)
+				editor.ClearBreakpoints();
 		}
 
 		private void DeviceEditorItem_Click(object sender, EventArgs e)
@@ -377,7 +378,6 @@ namespace MixGui
 
 			this.floatingPointMemoryTab.ResumeLayout(true);
 
-			this.memoryEditors[FloatingPointMemoryEditorIndex] = this.floatingPointMemoryEditor;
 			this.mix.FloatingPointModule.BreakpointManager = this.floatingPointMemoryEditor;
 		}
 
@@ -420,8 +420,8 @@ namespace MixGui
 			this.profilingShowTickCountsMenuItem.Enabled = ExecutionSettings.ProfilingEnabled;
 			this.profilingResetCountsMenuItem.Enabled = ExecutionSettings.ProfilingEnabled;
 
-			foreach (MemoryEditor editor in this.memoryEditors)
-				editor?.UpdateLayout();
+			foreach (MemoryEditor editor in MemoryEditors)
+				editor.UpdateLayout();
 		}
 
 		private void ProfilingShowTickCountsMenuItem_CheckedChanged(object sender, EventArgs e)
@@ -429,23 +429,23 @@ namespace MixGui
 			GuiSettings.ShowProfilingInfo = this.profilingShowTickCountsMenuItem.Checked ? GuiSettings.ProfilingInfoType.Tick : GuiSettings.ProfilingInfoType.Execution;
 			this.configuration.ShowProfilingInfo = GuiSettings.ShowProfilingInfo;
 
-			foreach (MemoryEditor editor in this.memoryEditors)
-				editor?.UpdateLayout();
+			foreach (MemoryEditor editor in MemoryEditors)
+				editor.UpdateLayout();
 		}
 
 		private void ProfilingResetCountsMenuItem_Click(object sender, EventArgs e)
 		{
 			this.mix.ResetProfilingCounts();
-			foreach (MemoryEditor editor in this.memoryEditors)
-				editor?.Update();
+			foreach (MemoryEditor editor in MemoryEditors)
+				editor.Update();
 		}
 		private void ShowSourceInlineMenuItem_CheckedChanged(object sender, EventArgs e)
 		{
 			GuiSettings.ShowSourceInline = this.showSourceInlineMenuItem.Checked;
 			this.configuration.ShowSourceInline = GuiSettings.ShowSourceInline;
 
-			foreach (MemoryEditor editor in this.memoryEditors)
-				editor?.UpdateLayout();
+			foreach (MemoryEditor editor in MemoryEditors)
+				editor.UpdateLayout();
 		}
 
 

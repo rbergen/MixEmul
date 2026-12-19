@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.IO;
@@ -41,7 +42,6 @@ namespace MixGui
 		private readonly TeletypeForm teletype;
 		private readonly LongValueTextBox pcBox;
 		private MemoryEditor floatingPointMemoryEditor;
-		private readonly MemoryEditor[] memoryEditors;
 		private readonly DeviceEditorForm deviceEditor;
 		private SearchDialog searchDialog;
 		private SearchParameters searchOptions;
@@ -60,10 +60,6 @@ namespace MixGui
 				ModuleSettings.FloatingPointMemoryWordCount = this.configuration.FloatingPointMemoryWordCount.Value;
 
 			InitializeComponent();
-
-			this.memoryEditors = new MemoryEditor[2];
-			this.memoryEditors[0] = this.mainMemoryEditor;
-			this.memoryEditors[1] = null;
 
 			this.mix = new Mix();
 			this.mix.StepPerformed += Mix_StepPerformed;
@@ -193,7 +189,18 @@ namespace MixGui
 			LocationChanged += This_LocationChanged;
 		}
 
-		private MemoryEditor ActiveMemoryEditor => this.memoryEditors[this.memoryTabControl.SelectedIndex];
+		private MemoryEditor ActiveMemoryEditor
+			=> this.memoryTabControl.SelectedTab == this.floatingPointMemoryTab ? this.floatingPointMemoryEditor : this.mainMemoryEditor;
+
+		private IEnumerable<MemoryEditor> MemoryEditors
+		{
+			get
+			{
+				yield return this.mainMemoryEditor;
+				if (this.floatingPointMemoryEditor != null)
+					yield return this.floatingPointMemoryEditor;
+			}
+		}
 
 		private void FindNext() => ActiveMemoryEditor.FindMatch(this.searchOptions);
 
@@ -209,8 +216,18 @@ namespace MixGui
 		{
 			this.mix.SetFloatingPointModuleEnabled(ModuleSettings.FloatingPointEnabled);
 
-			if (ModuleSettings.FloatingPointEnabled)
-				LoadModuleProgram(this.mix.FloatingPointModule, ResolveModulePath(ModuleSettings.FloatingPointProgramFile), "floating point");
+			if (this.mix.FloatingPointModule == null)
+			{
+				this.floatingPointMemoryEditor?.Dispose();
+				this.floatingPointMemoryEditor = null;
+				this.memoryTabControl.TabPages.Remove(this.floatingPointMemoryTab);
+				return;
+			}
+
+			if (!this.memoryTabControl.TabPages.Contains(this.floatingPointMemoryTab))
+				this.memoryTabControl.TabPages.Add(this.floatingPointMemoryTab);
+
+			LoadModuleProgram(this.mix.FloatingPointModule, ResolveModulePath(ModuleSettings.FloatingPointProgramFile), "floating point");
 		}
 
 		private static string ResolveModulePath(string fileName)
@@ -494,8 +511,8 @@ namespace MixGui
 			this.teletype.UpdateLayout();
 			this.registersEditor.UpdateLayout();
 
-			foreach (MemoryEditor editor in this.memoryEditors)
-				editor?.UpdateLayout();
+			foreach (MemoryEditor editor in MemoryEditors)
+				editor.UpdateLayout();
 
 			this.devicesControl.UpdateLayout();
 			this.sourceAndFindingsForm?.UpdateLayout();
@@ -525,7 +542,7 @@ namespace MixGui
 				this.resetToolStripMenuItem.Enabled = !this.readOnly;
 				this.registersEditor.ReadOnly = this.readOnly;
 
-				foreach (MemoryEditor editor in this.memoryEditors.Where(editor => editor != null))
+				foreach (MemoryEditor editor in MemoryEditors)
 					editor.ReadOnly = this.readOnly;
 
 				this.mainMemoryEditor.ReadOnly = this.readOnly;
