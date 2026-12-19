@@ -6,8 +6,6 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
-using MixAssembler;
-using MixAssembler.Finding;
 using MixGui.Components;
 using MixGui.Settings;
 using MixGui.Utils;
@@ -15,7 +13,6 @@ using MixLib;
 using MixLib.Device;
 using MixLib.Device.Settings;
 using MixLib.Instruction;
-using MixLib.Misc;
 using MixLib.Modules;
 using MixLib.Modules.Settings;
 using MixLib.Settings;
@@ -32,6 +29,7 @@ namespace MixGui
 		private readonly Configuration configuration;
 		private readonly string defaultDirectory = Environment.CurrentDirectory;
 		private readonly Mix mix;
+		private readonly ProgramLoader programLoader;
 		private OpenFileDialog openProgramFileDialog;
 		private PreferencesForm preferencesForm;
 		private bool readOnly;
@@ -61,6 +59,7 @@ namespace MixGui
 
 			InitializeComponent();
 
+			this.programLoader = new ProgramLoader(this.logListView.AddLogLine);
 			this.mix = new Mix();
 			this.mix.StepPerformed += Mix_StepPerformed;
 			this.mix.LogLineAdded += Mix_LogLineAdded;
@@ -227,52 +226,11 @@ namespace MixGui
 			if (!this.memoryTabControl.TabPages.Contains(this.floatingPointMemoryTab))
 				this.memoryTabControl.TabPages.Add(this.floatingPointMemoryTab);
 
-			LoadModuleProgram(this.mix.FloatingPointModule, ResolveModulePath(ModuleSettings.FloatingPointProgramFile), "floating point");
-		}
-
-		private static string ResolveModulePath(string fileName)
-		{
-			if (string.IsNullOrEmpty(fileName) || Path.IsPathRooted(fileName) || File.Exists(fileName))
-				return fileName;
-
-			return Path.Combine(AppContext.BaseDirectory, fileName);
+			this.programLoader.LoadFloatingPoint(this.mix.FloatingPointModule, ModuleSettings.FloatingPointProgramFile);
 		}
 
 		private void LoadControlProgram()
-		{
-			string controlProgramFileName = ResolveModulePath(ModuleSettings.ControlProgramFile);
-
-			if (string.IsNullOrEmpty(controlProgramFileName) || !File.Exists(controlProgramFileName))
-				return;
-
-			LoadModuleProgram(this.mix, controlProgramFileName, "control");
-			this.mix.FullMemory.ClearSourceLines();
-		}
-
-		private void LoadModuleProgram(ModuleBase module, string fileName, string programName)
-		{
-			try
-			{
-				var result = Assembler.Assemble(File.ReadAllLines(fileName));
-				if (result.Instances != null)
-				{
-					if (!module.LoadInstructionInstances(result.Instances, result.Symbols))
-						this.logListView.AddLogLine(new LogLine("Assembler", Severity.Error, "Load failed", $"Failed to load {programName} program"));
-				}
-				else
-				{
-					this.logListView.AddLogLine(new LogLine("Assembler", Severity.Error, "Parse failed", $"Error(s) occurred while assembling {programName} program"));
-					foreach (AssemblyFinding finding in result.Findings)
-						this.logListView.AddLogLine(new LogLine("Assembler", finding.Severity, "Parse error", finding.LineNumber == int.MinValue ? finding.Message : $"Line {finding.LineNumber}: {finding.Message}"));
-					this.logListView.AddLogLine(new LogLine("Assembler", Severity.Error, "Load failed", $"Failed to assemble {programName} program"));
-
-				}
-			}
-			catch (Exception ex)
-			{
-				this.logListView.AddLogLine(new LogLine("Assembler", Severity.Error, "Load failed", $"Failed to read {programName} program: {ex.Message}"));
-			}
-		}
+			=> this.programLoader.LoadControl(this.mix, ModuleSettings.ControlProgramFile);
 
 		private bool DisableTeletypeOnTop()
 		{
@@ -357,7 +315,10 @@ namespace MixGui
 			if (filePath == null)
 				return;
 
-			var result = Assembler.Assemble(File.ReadAllLines(filePath));
+			var result = this.programLoader.AssembleFile(filePath);
+			if (result == null)
+				return;
+
 			this.sourceAndFindingsForm ??= new SourceAndFindingsForm
 			{
 				SeverityImageList = this.severityImageList
@@ -367,13 +328,11 @@ namespace MixGui
 			if (this.sourceAndFindingsForm.ShowDialog(this) != DialogResult.OK || result.Instances == null)
 				return;
 
-			if (this.mix.LoadInstructionInstances(result.Instances, result.Symbols))
+			if (this.programLoader.Load(this.mix, result, filePath))
 			{
 				this.symbolListView.Symbols = result.Symbols;
 				this.mainMemoryEditor.Symbols = result.Symbols;
 			}
-			else
-				this.logListView.AddLogLine(new LogLine("Assembler", Severity.Error, "Load failed", $"Failed to load {filePath}"));
 
 			RefreshMachineView();
 		}
