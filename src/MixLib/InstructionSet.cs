@@ -76,14 +76,14 @@ namespace MixLib
 			AddInstruction("OUT", 37, ioMetaSpec, 1, IOInstructions.Output, IOInstructions.InstanceValid);
 			AddInstruction("JRED", 38, ioMetaSpec, 1, IOInstructions.JumpIfReady, IOInstructions.InstanceValid);
 
-			AddInstruction("SLA", 6, new FieldSpec(0), 2, ShiftInstructions.ShiftA, null);
-			AddInstruction("SRA", 6, new FieldSpec(1), 2, ShiftInstructions.ShiftA, null);
-			AddInstruction("SLAX", 6, new FieldSpec(2), 2, ShiftInstructions.ShiftAX, null);
-			AddInstruction("SRAX", 6, new FieldSpec(3), 2, ShiftInstructions.ShiftAX, null);
-			AddInstruction("SLC", 6, new FieldSpec(4), 2, ShiftInstructions.ShiftAX, null);
-			AddInstruction("SRC", 6, new FieldSpec(5), 2, ShiftInstructions.ShiftAX, null);
-			AddInstruction("SLB", 6, new FieldSpec(6), 2, ShiftInstructions.ShiftAXBinary, null);
-			AddInstruction("SRB", 6, new FieldSpec(7), 2, ShiftInstructions.ShiftAXBinary, null);
+			AddInstruction("SLA", 6, new FieldSpec(0), 2, ShiftInstructions.ShiftA, validateIndex);
+			AddInstruction("SRA", 6, new FieldSpec(1), 2, ShiftInstructions.ShiftA, validateIndex);
+			AddInstruction("SLAX", 6, new FieldSpec(2), 2, ShiftInstructions.ShiftAX, validateIndex);
+			AddInstruction("SRAX", 6, new FieldSpec(3), 2, ShiftInstructions.ShiftAX, validateIndex);
+			AddInstruction("SLC", 6, new FieldSpec(4), 2, ShiftInstructions.ShiftAX, validateIndex);
+			AddInstruction("SRC", 6, new FieldSpec(5), 2, ShiftInstructions.ShiftAX, validateIndex);
+			AddInstruction("SLB", 6, new FieldSpec(6), 2, ShiftInstructions.ShiftAXBinary, validateIndex);
+			AddInstruction("SRB", 6, new FieldSpec(7), 2, ShiftInstructions.ShiftAXBinary, validateIndex);
 
 			AddInstruction("NOP", 0, new MetaFieldSpec(false, new FieldSpec(0)), 1, MiscInstructions.Noop, null);
 			AddInstruction("NUM", 5, new FieldSpec(0), 10, MiscInstructions.ConvertToNumeric, null);

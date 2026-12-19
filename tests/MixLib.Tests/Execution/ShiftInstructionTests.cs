@@ -1,3 +1,4 @@
+using MixAssembler;
 using MixLib.Instruction;
 using MixLib.Modules;
 using MixLib.Type;
@@ -47,6 +48,50 @@ public class ShiftInstructionTests
 			a.Sign.Should().Be(Word.Signs.Negative);
 			x.Sign.Should().Be(Word.Signs.Positive);
 		}
+	}
+
+	[Theory]
+	[InlineData(0)]
+	[InlineData(1)]
+	[InlineData(2)]
+	[InlineData(3)]
+	[InlineData(4)]
+	[InlineData(5)]
+	[InlineData(6)]
+	[InlineData(7)]
+	public void InvalidRegisterIndexStopsBeforeExecution(int field)
+	{
+		using var machine = Mix.CreateSynchronous();
+		machine.Registers.RA.LongValue = -12;
+		machine.Registers.RX.LongValue = 34;
+		var word = machine.Memory[0];
+		word[MixInstruction.OpcodeByte] = 6;
+		word[MixInstruction.FieldSpecByte] = field;
+		word[MixInstruction.IndexByte] = 7;
+
+		machine.StepInstruction().Should().Be(ModuleBase.RunStatus.InvalidInstruction);
+		machine.ProgramCounter.Should().Be(0);
+		machine.Registers.RA.LongValue.Should().Be(-12);
+		machine.Registers.RX.LongValue.Should().Be(34);
+	}
+
+	[Fact]
+	public void AssemblerRejectsAnInvalidShiftIndex()
+	{
+		var result = Assembler.Assemble([" SLA 1,7", " END 0"]);
+		result.Findings.ContainsErrors.Should().BeTrue();
+	}
+
+	[Fact]
+	public void HighestValidIndexContributesToTheShiftCount()
+	{
+		using var machine = Mix.CreateSynchronous();
+		machine.LoadInstruction("SLA 1,6");
+		machine.Registers.RI6.LongValue = 1;
+		machine.Registers.RA.LongValue = 1;
+
+		machine.StepInstruction().Should().Be(ModuleBase.RunStatus.Stepping);
+		machine.Registers.RA.LongValue.Should().Be(4096);
 	}
 
 	[Fact]
