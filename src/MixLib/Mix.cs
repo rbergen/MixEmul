@@ -33,6 +33,8 @@ namespace MixLib
 		private bool runDetached;
 		private TimeSpan runSpan;
 		private readonly AutoResetEvent startStep;
+		private readonly Thread runThread;
+		private volatile bool shutdownRequested;
 		private RunStatus status;
 		private RunMode mode;
 		private bool interruptExecuted;
@@ -68,13 +70,13 @@ namespace MixLib
 			this.startStep = new AutoResetEvent(false);
 			this.runDetached = false;
 
-			var thread = new Thread(StepRunEntryPoint)
+			this.runThread = new Thread(StepRunEntryPoint)
 			{
 				IsBackground = true,
 				Name = "Run thread"
 			};
 
-			thread.Start();
+			this.runThread.Start();
 		}
 
 		public override Devices Devices
@@ -144,8 +146,12 @@ namespace MixLib
 
 		public void ContinueRun(TimeSpan runSpan)
 		{
-			this.runSpan = runSpan;
-			this.startStep.Set();
+			lock (syncLock)
+			{
+				ObjectDisposedException.ThrowIf(this.shutdownRequested, this);
+				this.runSpan = runSpan;
+				this.startStep.Set();
+			}
 		}
 
 		public override void Halt(int code)
@@ -188,23 +194,44 @@ namespace MixLib
 
 		public void StartRun()
 		{
-			Status = RunStatus.Running;
-			this.runSpan = new TimeSpan(0L);
-			this.startStep.Set();
+			lock (syncLock)
+			{
+				ObjectDisposedException.ThrowIf(this.shutdownRequested, this);
+				Status = RunStatus.Running;
+				this.runSpan = new TimeSpan(0L);
+				this.startStep.Set();
+			}
 		}
 
 		public void StartStep()
 		{
-			Status = RunStatus.Stepping;
-			this.startStep.Set();
+			lock (syncLock)
+			{
+				ObjectDisposedException.ThrowIf(this.shutdownRequested, this);
+				Status = RunStatus.Stepping;
+				this.startStep.Set();
+			}
 		}
 
 		private void StepRunEntryPoint()
 		{
+			try
+			{
+				RunUntilShutdown();
+			}
+			finally
+			{
+				lock (syncLock)
+					this.startStep.Dispose();
+			}
+		}
+
+		private void RunUntilShutdown()
+		{
 			var stepStartTime = new DateTime();
 			bool suspendRun = true;
 
-			while (true)
+			while (!this.shutdownRequested)
 			{
 				if (suspendRun)
 				{
@@ -214,12 +241,18 @@ namespace MixLib
 				else
 					this.startStep.Reset();
 
-				do Tick();
-				while ((this.currentInstructionAddress == ProgramCounter) && IsExecuting);
+				do
+				{
+					if (this.shutdownRequested)
+						return;
+
+					Tick();
+				}
+				while (this.currentInstructionAddress == ProgramCounter && IsExecuting);
 
 				suspendRun = !IsRunning || (DateTime.Now - stepStartTime > this.runSpan && !RunDetached);
 
-				if (suspendRun)
+				if (suspendRun && !this.shutdownRequested)
 					StepPerformed?.Invoke(this, new EventArgs());
 			}
 		}
@@ -442,22 +475,22 @@ namespace MixLib
 		}
 
 		#region IDisposable Support
-		private bool disposedValue;
-
 		protected virtual void Dispose(bool disposing)
 		{
-			if (!disposedValue)
+			if (!disposing)
+				return;
+
+			lock (syncLock)
 			{
-				if (disposing)
-					this.startStep?.Dispose();
-
-				disposedValue = true;
+				if (!this.shutdownRequested)
+				{
+					this.shutdownRequested = true;
+					this.startStep.Set();
+				}
 			}
-		}
 
-		~Mix()
-		{
-			Dispose(false);
+			if (Thread.CurrentThread != this.runThread)
+				this.runThread.Join();
 		}
 
 		public void Dispose()

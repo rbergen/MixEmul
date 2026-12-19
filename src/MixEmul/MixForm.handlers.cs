@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using MixGui.Components;
 using MixGui.Events;
@@ -116,6 +117,9 @@ namespace MixGui
 				return;
 			}
 
+			if (this.shutdownStarted)
+				return;
+
 			this.mix.RequestStop();
 			this.teletype.StatusText = "Teletype input required";
 
@@ -145,6 +149,9 @@ namespace MixGui
 				Invoke(new EventHandler(Mix_StepPerformed));
 				return;
 			}
+
+			if (this.shutdownStarted)
+				return;
 
 			if (!this.running)
 				this.mix.RequestStop(false);
@@ -256,8 +263,20 @@ namespace MixGui
 			Update();
 		}
 
-		private void This_FormClosing(object sender, FormClosingEventArgs e)
+		private bool shutdownStarted;
+		private bool shutdownCompleted;
+
+		private async void This_FormClosing(object sender, FormClosingEventArgs e)
 		{
+			if (this.shutdownCompleted || e.Cancel)
+				return;
+
+			e.Cancel = true;
+			if (this.shutdownStarted)
+				return;
+
+			this.shutdownStarted = true;
+			Enabled = false;
 			this.configuration.MainWindowState = WindowState;
 			this.configuration.DeviceEditorWindowLocation = this.deviceEditor.Location;
 			this.configuration.DeviceEditorWindowSize = this.deviceEditor.Size;
@@ -273,6 +292,12 @@ namespace MixGui
 				this.configuration.Save(this.defaultDirectory);
 			}
 			catch (Exception) { }
+
+			// Keep the UI thread available to service outstanding synchronous device callbacks.
+			await Task.Yield();
+			await Task.Run(this.mix.Dispose);
+			this.shutdownCompleted = true;
+			Close();
 		}
 
 		private void This_LocationChanged(object sender, EventArgs e)
