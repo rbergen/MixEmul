@@ -416,7 +416,7 @@ namespace MixGui.Components
 				for (int i = 0; i < readWords.Length; i++)
 				{
 					this.recordReadWords[i] = readWords[i];
-					this.recordEditWords[i].LongValue = readWords[i].LongValue;
+					this.recordEditWords[i].CopyValueFrom(readWords[i]);
 				}
 
 				ChangesPending = false;
@@ -566,7 +566,7 @@ namespace MixGui.Components
 		private void Revert()
 		{
 			for (int i = 0; i < this.recordReadWords.Length; i++)
-				this.recordEditWords[i].LongValue = this.recordReadWords[i].LongValue;
+				this.recordEditWords[i].CopyValueFrom(this.recordReadWords[i]);
 
 			ChangesPending = false;
 

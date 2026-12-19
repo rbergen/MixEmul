@@ -103,10 +103,7 @@ namespace MixLib.Instruction
 						module.Registers.CompareIndicator = comparatorValue;
 
 					else
-					{
-						module.Registers.RA.Magnitude = executionStatus.RAValue.Magnitude;
-						module.Registers.RA.Sign = executionStatus.RAValue.Sign;
-					}
+						module.Registers.RA.CopyValueFrom(executionStatus.RAValue);
 
 					return true;
 			}

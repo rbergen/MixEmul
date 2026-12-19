@@ -241,12 +241,12 @@ namespace MixGui.Components
 			if (instance is not MixInstruction.Instance instruction)
 				return false;
 
-			var oldValue = new FullWord(this.instructionWord.LongValue);
-			this.instructionWord.LongValue = instruction.InstructionWord.LongValue;
+			var oldValue = (IWord)this.instructionWord.Clone();
+			this.instructionWord.CopyValueFrom(instruction.InstructionWord);
 
 			Update();
 
-			OnValueChanged(new WordEditorValueChangedEventArgs(oldValue, new FullWord(this.instructionWord.LongValue)));
+			OnValueChanged(new WordEditorValueChangedEventArgs(oldValue, (IWord)this.instructionWord.Clone()));
 
 			return true;
 		}

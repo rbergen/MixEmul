@@ -80,7 +80,7 @@ namespace MixLib
 		public void SaveToMemory(IMemory memory, int firstAddress, int addressValue)
 		{
 			for (int i = 0; i < this.registers.Length; i++)
-				CopySignedWord(this.registers[i], memory[firstAddress + i]);
+				memory[firstAddress + i].CopyValueFrom(this.registers[i]);
 
 			// The ninth word packs the signed address, indicators and rJ.
 			var status = memory[firstAddress + this.registers.Length];
@@ -96,7 +96,7 @@ namespace MixLib
 		public int LoadFromMemory(IMemory memory, int firstAddress)
 		{
 			for (int i = 0; i < this.registers.Length; i++)
-				CopySignedWord(memory[firstAddress + i], this.registers[i]);
+				this.registers[i].CopyValueFrom(memory[firstAddress + i]);
 
 			var status = memory[firstAddress + this.registers.Length];
 			UnpackFlags((FlagValues)status[FlagsByteIndex].ByteValue);
@@ -105,13 +105,6 @@ namespace MixLib
 
 			int magnitude = (status[AddressByteIndex].ByteValue << MixByte.BitCount) | status[AddressByteIndex + 1].ByteValue;
 			return status.Sign.IsNegative() ? -magnitude : magnitude;
-		}
-
-		private static void CopySignedWord(IWord source, IWord destination)
-		{
-			// Copy the sign separately to preserve negative zero.
-			destination.Magnitude = source.Magnitude;
-			destination.Sign = source.Sign;
 		}
 
 		private FlagValues PackFlags()

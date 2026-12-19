@@ -1,3 +1,5 @@
+using MixLib;
+using MixLib.Type;
 using MixLib.Instruction;
 
 namespace MixAssembler.Tests;
@@ -23,6 +25,31 @@ public class InteractiveAssemblyTests
 			symbols.Count.Should().Be(1);
 			symbols["START"].Should().BeSameAs(original);
 		}
+	}
+
+	[Theory]
+	[InlineData("NOP -0", Word.Signs.Positive, Word.Signs.Negative)]
+	[InlineData("NOP 0", Word.Signs.Negative, Word.Signs.Positive)]
+	public void EditingZeroPreservesBothSnapshots(string text, Word.Signs before, Word.Signs after)
+	{
+		using var machine = Mix.CreateSynchronous();
+		var word = machine.Memory[100];
+		word.Sign = before;
+		word.SourceLine = "original";
+		var result = Assembler.AssembleInstruction(text, 100);
+		var instruction = result.Instance.Should().BeOfType<MixInstruction.Instance>().Which;
+
+		var original = (IWord)word.Clone();
+		word.CopyValueFrom(instruction.InstructionWord);
+		var edited = (IWord)word.Clone();
+
+		word.Sign.Should().Be(after);
+		word.SourceLine.Should().Be("original");
+		word.LongValue = 42;
+		original.Sign.Should().Be(before);
+		original.MagnitudeLongValue.Should().Be(0);
+		edited.Sign.Should().Be(after);
+		edited.MagnitudeLongValue.Should().Be(0);
 	}
 
 	[Fact]

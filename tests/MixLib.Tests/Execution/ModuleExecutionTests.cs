@@ -1,3 +1,4 @@
+using MixLib.Type;
 using System.Collections;
 using MixAssembler;
 using MixLib.Instruction;
@@ -38,6 +39,47 @@ public class ModuleExecutionTests
 
 		module.Status.Should().Be(ModuleBase.RunStatus.RuntimeError);
 		module.ProgramCounter.Should().Be(module.Memory.MaxWordIndex);
+	}
+
+	[Theory]
+	[InlineData(Word.Signs.Positive, Word.Signs.Negative)]
+	[InlineData(Word.Signs.Negative, Word.Signs.Positive)]
+	public void FloatingPointEntryPreservesEachZeroSign(Word.Signs initial, Word.Signs incoming)
+	{
+		using var machine = Mix.CreateSynchronous();
+		var module = LoadModule(machine);
+		var operand = new FullWord(incoming, 0);
+		var accumulator = new FullWord(initial, 0);
+		machine.Registers.RA.Sign = initial;
+
+		module.PreparePrenorm(operand);
+		machine.Registers.RA.Sign.Should().Be(incoming);
+
+		module.PrepareCall("PRENORM", accumulator);
+		machine.Registers.RA.Sign.Should().Be(initial);
+
+		module.Memory[1].Sign = incoming;
+		module.PrepareCall("PRENORM", accumulator, operand);
+		module.Memory[1].Sign.Should().Be(initial);
+		machine.Registers.RA.Sign.Should().Be(incoming);
+	}
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public void EntryBreakpointSeesThePreparedAccumulator(bool prenorm)
+	{
+		using var machine = Mix.CreateSynchronous();
+		var module = LoadModule(machine);
+		module.BreakpointManager = new BreakpointAtTwo();
+		var operand = new FullWord(-42);
+
+		bool stopped = prenorm ? module.PreparePrenorm(operand) : module.PrepareCall("PRENORM", operand);
+
+		stopped.Should().BeTrue();
+		module.Status.Should().Be(ModuleBase.RunStatus.BreakpointReached);
+		module.ProgramCounter.Should().Be(2);
+		machine.Registers.RA.LongValue.Should().Be(-42);
 	}
 
 	[Fact]

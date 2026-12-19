@@ -155,46 +155,26 @@ namespace MixLib.Modules
 		}
 
 		public bool PreparePrenorm(IFullWord rAValue)
-		{
-			Registers.RA.LongValue = rAValue.LongValue;
-			ProgramCounter = this.addresses.Prenorm.Value;
-
-			if (IsBreakpointSet(ProgramCounter))
-			{
-				ReportBreakpointReached();
-				return true;
-			}
-
-			return false;
-		}
-
-		private bool PrepareCall(string mnemonic)
-		{
-			ProgramCounter = GetSymbolAddress(Symbols, mnemonic).Value;
-
-			if (IsBreakpointSet(ProgramCounter))
-			{
-				ReportBreakpointReached();
-				return true;
-			}
-
-			return false;
-		}
+			=> PrepareEntry(this.addresses.Prenorm.Value, rAValue);
 
 		public bool PrepareCall(string mnemonic, IFullWord rAValue)
-		{
-			Registers.RA.LongValue = rAValue.LongValue;
-
-			return PrepareCall(mnemonic);
-		}
+			=> PrepareEntry(GetSymbolAddress(Symbols, mnemonic).Value, rAValue);
 
 		public bool PrepareCall(string mnemonic, IFullWord rAValue, IFullWord paramValue)
 		{
+			Memory[this.addresses.Accumulator.Value].CopyValueFrom(rAValue);
+			return PrepareCall(mnemonic, paramValue);
+		}
 
-			Memory[this.addresses.Accumulator.Value].LongValue = rAValue.LongValue;
-			Registers.RA.LongValue = paramValue.LongValue;
+		private bool PrepareEntry(int address, IFullWord value)
+		{
+			Registers.RA.CopyValueFrom(value);
+			ProgramCounter = address;
+			if (!IsBreakpointSet(ProgramCounter))
+				return false;
 
-			return PrepareCall(mnemonic);
+			ReportBreakpointReached();
+			return true;
 		}
 
 		public override RunMode Mode
