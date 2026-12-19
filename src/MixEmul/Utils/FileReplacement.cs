@@ -27,9 +27,17 @@ internal static class FileReplacement
 			else
 				File.Move(temporary, destination);
 		}
-		catch when (!published)
+		catch (Exception failure) when (!published)
 		{
-			File.Delete(temporary);
+			try
+			{
+				File.Delete(temporary);
+			}
+			catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+			{
+				throw new IOException($"{failure.Message} Could not remove temporary file {temporary}.",
+					new AggregateException(failure, cleanup));
+			}
 			throw;
 		}
 	}
@@ -47,8 +55,16 @@ internal static class FileReplacement
 
 		string backup = temporary + ".bak";
 		original.Dispose();
-		File.Replace(temporary, destination, backup);
-		published = true;
+		try
+		{
+			File.Replace(temporary, destination, backup);
+			published = true;
+		}
+		catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+		{
+			// A server can move the original aside before failing or losing the connection.
+			throw new IOException($"Could not confirm replacement of {destination}. Check for a recovery file at {backup}. {error.Message}", error);
+		}
 
 		try
 		{

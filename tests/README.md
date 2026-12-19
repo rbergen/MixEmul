@@ -94,3 +94,14 @@ The current test suite focuses on:
 - Instruction execution and device I/O
 - MIXAL parsing and assembly
 - Windows Forms event handling
+
+## Optional Windows filesystem checks
+
+The default run skips two integration tests in `DeviceFilePublicationTests`. Run each only where the corresponding capability is available.
+
+- Set `MIXEMUL_TEST_SYMLINKS` to `1` on a machine that can create symbolic links in its temporary directory. The test uses a relative file link before and after the target exists.
+- Set `MIXEMUL_TEST_SHARE` to an existing, writable test directory on the filesystem being evaluated. The test creates a unique subdirectory, exercises replacement and recovery there, then removes that subdirectory. A local path exercises the harness only. Use a dedicated UNC test directory for SMB verification.
+
+Run `dotnet test tests/MixEmul.Tests -c Release --filter FullyQualifiedName~DeviceFilePublicationTests` from the repository root. Clear the variables after testing.
+
+A successful storage run confirms normal replacement and retention of a competing file on that volume. It does not simulate loss of connectivity. The separate partial-replacement test checks the recovery message when the destination disappears.
