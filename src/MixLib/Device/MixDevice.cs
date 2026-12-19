@@ -149,19 +149,22 @@ namespace MixLib.Device
 				{
 					int currentAddress = Operands.MValue + CurrentTick;
 
-					if (currentAddress <= Operands.Memory.MaxWordIndex)
+					int currentByte = mWordByteCount * CurrentTick;
+					if (currentAddress > Operands.Memory.MaxWordIndex)
 					{
-						int currentByte = mWordByteCount * CurrentTick;
-
+						// Keep the device record full length beyond the end of memory.
+						Array.Fill(mBytesForReading, new MixByte(), currentByte, mWordByteCount);
 						if (mIncludeSign)
-						{
-							mBytesForReading[currentByte] = Operands.Memory[currentAddress].Sign.ToChar();
-							currentByte++;
-						}
-
-						for (int index = 0; index < FullWord.ByteCount; index++)
-							mBytesForReading[currentByte + index] = Operands.Memory[currentAddress][index];
+							mBytesForReading[currentByte] = Word.Signs.Positive.ToChar();
+						return;
 					}
+
+					var word = Operands.Memory[currentAddress];
+					if (mIncludeSign)
+						mBytesForReading[currentByte++] = word.Sign.ToChar();
+
+					for (int index = 0; index < FullWord.ByteCount; index++)
+						mBytesForReading[currentByte + index] = word[index];
 				}
 			}
 		}
@@ -193,7 +196,7 @@ namespace MixLib.Device
 				{
 					int currentAddress = Operands.MValue + CurrentTick;
 
-					if (currentAddress >= Operands.Memory.MaxWordIndex)
+					if (currentAddress > Operands.Memory.MaxWordIndex)
 						return;
 
 					int currentByte = mWordByteCount * CurrentTick;
@@ -215,7 +218,7 @@ namespace MixLib.Device
 					set
 					{
 						var sourceArray = (MixByte[])value;
-						Array.Copy(sourceArray, mBytesForWriting, (sourceArray.Length > mBytesForWriting.Length) ? mBytesForWriting.Length : sourceArray.Length);
+						Array.Copy(sourceArray, mBytesForWriting, Math.Min(sourceArray.Length, mBytesForWriting.Length));
 					}
 				}
 			}

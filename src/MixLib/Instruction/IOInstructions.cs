@@ -1,185 +1,107 @@
-﻿using MixLib.Device;
+using MixLib.Device;
 using MixLib.Interrupts;
 using MixLib.Modules;
 using MixLib.Type;
 
-namespace MixLib.Instruction
+namespace MixLib.Instruction;
+
+public static class IOInstructions
 {
-	/// <summary>
-	/// Methods for performing MIX I/O instructions
-	/// </summary>
-	public static class IOInstructions
+	public const byte INOpCode = 36;
+
+	public static InstanceValidationError[] InstanceValid(MixInstruction.Instance instance)
 	{
-		public const byte INOpCode = 36;
+		var errors = InstructionHelpers.ValidateIndex(instance);
+		if (instance.FieldSpec.MixByteValue.ByteValue < Devices.DeviceCount)
+			return errors;
 
-		/// <summary>
-		/// Method for performing the IN instruction
-		/// </summary>
-		public static bool Input(ModuleBase module, MixInstruction.Instance instance)
+		var deviceError = new InstanceValidationError(InstanceValidationError.Sources.FieldSpec, 0, Devices.DeviceCount - 1);
+		return errors == null ? [deviceError] : [.. errors, deviceError];
+	}
+
+	private static MixDevice GetDevice(ModuleBase module, MixInstruction.Instance instance)
+	{
+		if (module.Devices != null)
+			return module.Devices[instance.FieldSpec.MixByteValue.ByteValue];
+
+		module.ReportRuntimeError("Module does not provide devices");
+		return null;
+	}
+
+	private static InterruptQueueCallback GetInterruptCallback(ModuleBase module)
+		=> module is Mix { Mode: ModuleBase.RunMode.Control } mix ? mix.QueueInterrupt : null;
+
+	private static int GetSector(Register x)
+		=> (x[3].ByteValue << MixByte.BitCount) | x[4].ByteValue;
+
+	public static bool Input(ModuleBase module, MixInstruction.Instance instance)
+		=> Transfer(module, instance, input: true);
+
+	public static bool Output(ModuleBase module, MixInstruction.Instance instance)
+		=> Transfer(module, instance, input: false);
+
+	private static bool Transfer(ModuleBase module, MixInstruction.Instance instance, bool input)
+	{
+		var device = GetDevice(module, instance);
+		if (device == null)
+			return false;
+
+		int address = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
+		if (address == InstructionHelpers.InvalidAddress)
+			return false;
+
+		if (input ? !device.SupportsInput : !device.SupportsOutput)
 		{
-			if (module.Devices == null)
-			{
-				module.ReportRuntimeError("Module does not provide devices");
-				return false;
-			}
+			string operation = input ? "input" : "output";
+			module.ReportRuntimeError($"Device {device.Id} doesn't support {operation}");
+			return false;
+		}
 
-			var mValue = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
-			if (mValue == int.MinValue)
-			{
-				return false;
-			}
+		if (device.Busy)
+			return false;
 
-			int byteValue = instance.FieldSpec.MixByteValue.ByteValue;
-			MixDevice device = module.Devices[byteValue];
-			if (!device.SupportsInput)
-			{
-				module.ReportRuntimeError("Device " + byteValue + " doesn't support input");
-				return false;
-			}
+		int sector = GetSector(module.Registers.RX);
+		var callback = GetInterruptCallback(module);
+		if (input)
+			device.StartInput(module.Memory, address, sector, callback);
+		else
+			device.StartOutput(module.Memory, address, sector, callback);
 
-			if (device.Busy)
-				return false;
+		return true;
+	}
 
-			var field = WordField.LoadFromRegister(new FieldSpec(4, 5), module.Registers.RX);
-			device.StartInput(module.Memory, mValue, (int)field.LongValue, module is Mix mix && mix.Mode == ModuleBase.RunMode.Control ? new InterruptQueueCallback(mix.QueueInterrupt) : null);
+	public static bool IOControl(ModuleBase module, MixInstruction.Instance instance)
+	{
+		var device = GetDevice(module, instance);
+		if (device == null || device.Busy)
+			return false;
 
+		// IOC uses the indexed value as a device command, which can be negative.
+		int command = module.Registers.GetIndexedAddress(instance.AddressValue, instance.Index);
+		device.StartIoc(command, GetSector(module.Registers.RX), GetInterruptCallback(module));
+		return true;
+	}
+
+	public static bool JumpIfBusy(ModuleBase module, MixInstruction.Instance instance)
+		=> JumpIf(module, instance, busy: true);
+
+	public static bool JumpIfReady(ModuleBase module, MixInstruction.Instance instance)
+		=> JumpIf(module, instance, busy: false);
+
+	private static bool JumpIf(ModuleBase module, MixInstruction.Instance instance, bool busy)
+	{
+		var device = GetDevice(module, instance);
+		if (device == null)
+			return false;
+
+		int target = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
+		if (target == InstructionHelpers.InvalidAddress)
+			return false;
+
+		if (device.Busy != busy)
 			return true;
-		}
 
-		public static InstanceValidationError[] InstanceValid(MixInstruction.Instance instance)
-		{
-			int index = 0;
-			InstanceValidationError[] errorArray = new InstanceValidationError[2];
-
-			if (instance.Index > 6)
-			{
-				errorArray[index] = new InstanceValidationError(InstanceValidationError.Sources.Index, 0, 6);
-				index++;
-			}
-
-			if (instance.FieldSpec.MixByteValue.ByteValue >= Devices.DeviceCount)
-			{
-				errorArray[index] = new InstanceValidationError(InstanceValidationError.Sources.FieldSpec, 0, 20);
-				index++;
-			}
-
-			if (index == 1)
-				return [errorArray[0]];
-
-			if (index == 2)
-				return errorArray;
-
-			return null;
-		}
-
-		/// <summary>
-		/// Method for performing the IOC instruction
-		/// </summary>
-		public static bool IOControl(ModuleBase module, MixInstruction.Instance instance)
-		{
-			if (module.Devices == null)
-			{
-				module.ReportRuntimeError("Module does not provide devices");
-				return false;
-			}
-
-			var indexedAddress = module.Registers.GetIndexedAddress(instance.AddressValue, instance.Index);
-			int deviceIndex = instance.FieldSpec.MixByteValue.ByteValue;
-			MixDevice device = module.Devices[deviceIndex];
-
-			if (device.Busy)
-				return false;
-
-			var field = WordField.LoadFromRegister(new FieldSpec(4, 5), module.Registers.RX);
-			device.StartIoc(indexedAddress, (int)field.LongValue, module is Mix mix && mix.Mode == ModuleBase.RunMode.Control ? new InterruptQueueCallback(mix.QueueInterrupt) : null);
-
-			return true;
-		}
-
-		/// <summary>
-		/// Method for performing the JBUS instruction
-		/// </summary>
-		public static bool JumpIfBusy(ModuleBase module, MixInstruction.Instance instance)
-		{
-			if (module.Devices == null)
-			{
-				module.ReportRuntimeError("Module does not provide devices");
-				return false;
-			}
-
-			var indexedAddress = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
-			if (indexedAddress == int.MinValue)
-				return false;
-
-			int deviceIndex = instance.FieldSpec.MixByteValue.ByteValue;
-			MixDevice device = module.Devices[deviceIndex];
-			if (device.Busy)
-			{
-				JumpInstructions.Jump(module, indexedAddress);
-				return false;
-			}
-
-			return true;
-		}
-
-		/// <summary>
-		/// Method for performing the JRED instruction
-		/// </summary>
-		public static bool JumpIfReady(ModuleBase module, MixInstruction.Instance instance)
-		{
-			if (module.Devices == null)
-			{
-				module.ReportRuntimeError("Module does not provide devices");
-				return false;
-			}
-
-			var indexedAddress = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
-			if (indexedAddress == int.MinValue)
-				return false;
-
-			int deviceIndex = instance.FieldSpec.MixByteValue.ByteValue;
-			MixDevice device = module.Devices[deviceIndex];
-			if (!device.Busy)
-			{
-				JumpInstructions.Jump(module, indexedAddress);
-				return false;
-			}
-
-			return true;
-		}
-
-		/// <summary>
-		/// Method for performing the OUT instruction
-		/// </summary>
-		public static bool Output(ModuleBase module, MixInstruction.Instance instance)
-		{
-			if (module.Devices == null)
-			{
-				module.ReportRuntimeError("Module does not provide devices");
-				return false;
-			}
-
-			var mValue = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
-
-			if (mValue == int.MinValue)
-				return false;
-
-			int deviceIndex = instance.FieldSpec.MixByteValue.ByteValue;
-			MixDevice device = module.Devices[deviceIndex];
-
-			if (!device.SupportsOutput)
-			{
-				module.ReportRuntimeError("Device " + deviceIndex + " doesn't support output");
-				return false;
-			}
-
-			if (device.Busy)
-				return false;
-
-			var field = WordField.LoadFromRegister(new FieldSpec(4, 5), module.Registers.RX);
-			device.StartOutput(module.Memory, mValue, (int)field.LongValue, module is Mix mix && mix.Mode == ModuleBase.RunMode.Control ? new InterruptQueueCallback(mix.QueueInterrupt) : null);
-
-			return true;
-		}
+		JumpInstructions.Jump(module, target);
+		return false;
 	}
 }
