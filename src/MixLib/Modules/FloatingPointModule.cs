@@ -19,6 +19,7 @@ namespace MixLib.Modules
 		private const string DivisionByZeroSymbol = "DIVZRO";
 
 		private readonly Mix mix;
+		private readonly int memoryWordCount;
 		private readonly Memory fullMemory;
 		private readonly MemoryView memory;
 		private readonly Registers registers;
@@ -37,12 +38,20 @@ namespace MixLib.Modules
 		public FloatingPointModule(Mix mix)
 		{
 			this.mix = mix;
-			this.fullMemory = new Memory(0, ModuleSettings.FloatingPointMemoryWordCount + 8);
-			this.memory = new MemoryView(this.fullMemory, 0, ModuleSettings.FloatingPointMemoryWordCount - 1, 0);
+			this.memoryWordCount = ModuleSettings.FloatingPointMemoryWordCount;
+			this.fullMemory = new Memory(0, this.memoryWordCount + 8);
+			this.memory = new MemoryView(this.fullMemory, 0, this.memoryWordCount - 1, 0);
 			this.registers = new Registers();
 			ProgramCounter = 0;
 			this.status = RunStatus.Idle;
 		}
+
+		// The words after the module program hold the calling machine's registers.
+		internal void SaveRegisters()
+			=> Registers.SaveToMemory(this.fullMemory, this.memoryWordCount, 0);
+
+		internal void RestoreRegisters()
+			=> Registers.LoadFromMemory(this.fullMemory, this.memoryWordCount);
 
 		public override string ModuleName
 			=> MyModuleName;
@@ -129,7 +138,7 @@ namespace MixLib.Modules
 
 		private bool ValidateAddress(Severity severity, string name, int address)
 		{
-			if (address < 0 || address >= ModuleSettings.FloatingPointMemoryWordCount)
+			if (address < 0 || address >= this.memoryWordCount)
 			{
 				AddLogLine(new LogLine(MyModuleName, severity, "Address invalid", $"Symbol {name} contains invalid address value {address}"));
 				return false;

@@ -1,6 +1,5 @@
 ﻿using System;
 using MixLib.Modules;
-using MixLib.Modules.Settings;
 using MixLib.Type;
 
 namespace MixLib.Instruction
@@ -104,7 +103,7 @@ namespace MixLib.Instruction
 				case ExecutionStatus.Step.ExecuteInstruction:
 					executionStatus.RAValue = floatingPointModule.Registers.RA.FullWordValue;
 					Registers.CompValues comparatorValue = floatingPointModule.Registers.CompareIndicator;
-					module.Registers.LoadFromMemory(floatingPointModule.FullMemory, ModuleSettings.FloatingPointMemoryWordCount);
+					floatingPointModule.RestoreRegisters();
 					module.Registers.OverflowIndicator = executionStatus.OverflowDetected;
 
 					if (executionStatus.Mnemonic == FCMP_Mnemonic)
@@ -145,7 +144,7 @@ namespace MixLib.Instruction
 				executionStatus.ParameterValue = module.Memory[indexedAddress];
 			}
 
-			module.Registers.SaveToMemory(floatingPointModule.FullMemory, ModuleSettings.FloatingPointMemoryWordCount, 0);
+			floatingPointModule.SaveRegisters();
 
 			if (!floatingPointModule.ValidateCall(executionStatus.Mnemonic))
 			{
