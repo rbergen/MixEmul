@@ -15,6 +15,37 @@ public sealed class TextDeviceSaveTests : IDisposable
 
 	public void Dispose() => directory.Delete(recursive: true);
 
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public Task ExternalChangePreservesDataAndPendingEdits(bool existing) => UiThread.Run(() =>
+	{
+		string path = Path.Combine(directory.FullName, "cards.mixdev");
+		if (existing)
+			File.WriteAllText(path, "ORIGINAL");
+
+		using var editor = new TextFileDeviceEditor();
+		editor.Initialize(CardReaderDevice.BytesPerRecord, FileBasedDevice.OpenStream, TextReadStep.ReadBytes, TextWriteStep.WriteBytes);
+		Assert.True(editor.SetDevice(new CardReaderDevice(16) { FilePath = path }));
+		var append = Assert.IsType<Button>(Assert.Single(editor.Controls.Find("mAppendButton", true)));
+		append.PerformClick();
+		File.WriteAllText(path, "EXTERNAL");
+
+		Assert.False(editor.TryWriteRecords(out var error));
+		Assert.IsAssignableFrom<IOException>(error);
+		Assert.Equal("EXTERNAL", File.ReadAllText(path));
+		Assert.Single(directory.GetFiles());
+
+		if (existing)
+			File.WriteAllText(path, "ORIGINAL");
+		else
+			File.Delete(path);
+		Assert.True(editor.TryWriteRecords(out _));
+		append.PerformClick();
+		Assert.True(editor.TryWriteRecords(out _));
+		Assert.Equal(new[] { existing ? "ORIGINAL" : "", "", "" }, File.ReadAllLines(path));
+	});
+
 	[Fact]
 	public Task LockedDestinationKeepsEditsPendingUntilRetry() => UiThread.Run(() =>
 	{

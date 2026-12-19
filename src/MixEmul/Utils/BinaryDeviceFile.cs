@@ -5,7 +5,7 @@ namespace MixGui.Utils;
 
 internal static class BinaryDeviceFile
 {
-	public static void WriteRecord(string path, long offset, long recordSize, Action<Stream> write, long? expectedLength = null)
+	public static byte[] WriteRecord(string path, long offset, long recordSize, Action<Stream> write, long? expectedLength = null, byte[] expectedRecord = null)
 	{
 		ArgumentOutOfRangeException.ThrowIfNegative(offset);
 		ArgumentOutOfRangeException.ThrowIfNegativeOrZero(recordSize);
@@ -14,26 +14,24 @@ internal static class BinaryDeviceFile
 		if (record.Length != recordSize)
 			throw new InvalidDataException($"Expected {recordSize} bytes for a record, received {record.Length}.");
 
-		using var source = OpenSource(path);
-		if (expectedLength.HasValue && source.Length != expectedLength)
-			throw new IOException("The device length has changed. Reload the device before saving.");
+		using var source = DeviceFileSnapshot.OpenVerified(path, expectedLength, offset, expectedRecord);
+		var saved = record.ToArray();
 
 		FileReplacement.Write(path, destination =>
 		{
 			source.CopyTo(destination);
 			destination.Position = offset;
-			record.WriteTo(destination);
+			destination.Write(saved);
 		});
+		return saved;
 	}
 
-	public static void Truncate(string path, long expectedLength, long newLength)
+	public static void Truncate(string path, long expectedLength, long newLength, byte[] expectedRecord = null)
 	{
 		ArgumentOutOfRangeException.ThrowIfNegative(newLength);
 		ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(newLength, expectedLength);
 
-		using var source = OpenSource(path);
-		if (source.Length != expectedLength)
-			throw new IOException("The tape length has changed. Reload the tape before truncating it.");
+		using var source = DeviceFileSnapshot.OpenVerified(path, expectedLength, newLength, expectedRecord);
 
 		FileReplacement.Write(path, destination =>
 		{
@@ -41,8 +39,4 @@ internal static class BinaryDeviceFile
 			destination.SetLength(newLength);
 		});
 	}
-
-	// Prevent concurrent in-place writes while allowing replacement of the original.
-	private static FileStream OpenSource(string path)
-		=> File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
 }

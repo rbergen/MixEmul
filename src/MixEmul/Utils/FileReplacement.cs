@@ -6,7 +6,7 @@ namespace MixGui.Utils;
 internal static class FileReplacement
 {
 	// Keep the temporary file on the same volume and close it before publishing.
-	public static void Write(string path, Action<Stream> write, Func<string, FileStream> create = null)
+	public static void Write(string path, Action<Stream> write, Func<string, FileStream> create = null, bool createOnly = false)
 	{
 		string destination = Path.GetFullPath(path);
 		string temporary = Path.Combine(Path.GetDirectoryName(destination), Path.GetRandomFileName());
@@ -18,7 +18,7 @@ internal static class FileReplacement
 			using (stream)
 				write(stream);
 
-			if (File.Exists(destination))
+			if (!createOnly && File.Exists(destination))
 				File.Replace(temporary, destination, null);
 			else
 				File.Move(temporary, destination);

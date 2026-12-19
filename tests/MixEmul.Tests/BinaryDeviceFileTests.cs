@@ -61,6 +61,26 @@ public sealed class BinaryDeviceFileTests : IDisposable
 	}
 
 	[Fact]
+	public void ChangedTailBlocksOverwriteAndTruncationButAllowsUnrelatedEdits()
+	{
+		var bytes = CreateFile(2);
+		var first = bytes[..RecordSize];
+		var tail = bytes[RecordSize..];
+		bytes[^1] ^= 1;
+		File.WriteAllBytes(PathName, bytes);
+
+		Assert.Throws<IOException>(() => BinaryDeviceFile.WriteRecord(PathName, RecordSize, RecordSize,
+			stream => stream.Write(first), bytes.Length, tail));
+		Assert.Throws<IOException>(() => BinaryDeviceFile.Truncate(PathName, bytes.Length, RecordSize, tail));
+		Assert.Equal(bytes, File.ReadAllBytes(PathName));
+
+		BinaryDeviceFile.WriteRecord(PathName, 0, RecordSize, stream => stream.Write(tail), bytes.Length, first);
+		tail.CopyTo(bytes, 0);
+		Assert.Equal(bytes, File.ReadAllBytes(PathName));
+		Assert.Single(directory.GetFiles());
+	}
+
+	[Fact]
 	public void AppendAndTruncateRoundTrip()
 	{
 		var original = CreateFile(2);

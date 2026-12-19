@@ -24,6 +24,7 @@ namespace MixGui.Components
 		private IFullWord[] recordEditWords;
 		private long lastReadRecord;
 		private long lastReadLength;
+		private byte[] recordSnapshot;
 		private long deviceRecordCount;
 		private long deviceWordsPerRecord;
 		private OpenStreamCallback openStream;
@@ -325,9 +326,10 @@ namespace MixGui.Components
 					record = Math.Min(record, count - 1);
 				}
 
-				stream.Position = this.calculateBytePosition(record);
-
-				var readWords = this.readWords(stream, this.device.RecordWordCount);
+				long offset = this.calculateBytePosition(record);
+				var snapshot = DeviceFileSnapshot.Read(stream, offset, this.calculateBytePosition(record + 1) - offset);
+				using var data = new MemoryStream(snapshot, writable: false);
+				var readWords = this.readWords(data, this.device.RecordWordCount);
 
 				for (int i = 0; i < readWords.Length; i++)
 				{
@@ -339,6 +341,7 @@ namespace MixGui.Components
 
 				this.lastReadRecord = record;
 				this.lastReadLength = stream.Length;
+				this.recordSnapshot = snapshot;
 				if (count != this.deviceRecordCount)
 					SetDeviceRecordCount(count);
 
@@ -372,8 +375,8 @@ namespace MixGui.Components
 
 				long offset = this.calculateBytePosition(this.lastReadRecord);
 				long end = this.calculateBytePosition(this.lastReadRecord + 1);
-				BinaryDeviceFile.WriteRecord(this.device.FilePath, offset, end - offset,
-					stream => this.writeWords(stream, this.device.RecordWordCount, this.recordEditWords), this.lastReadLength);
+				this.recordSnapshot = BinaryDeviceFile.WriteRecord(this.device.FilePath, offset, end - offset,
+					stream => this.writeWords(stream, this.device.RecordWordCount, this.recordEditWords), this.lastReadLength, this.recordSnapshot);
 
 				this.lastReadLength = Math.Max(this.lastReadLength, end);
 				for (int i = 0; i < this.recordReadWords.Length; i++)
@@ -486,7 +489,11 @@ namespace MixGui.Components
 			long remaining = this.deviceRecordCount - 1;
 			long newLength = this.calculateBytePosition(remaining);
 			// An appended blank record is virtual until the first edit is saved.
-			bool virtualTail = !ChangesPending && this.lastReadLength <= newLength;
+			if (!SaveCurrentSector())
+				return;
+
+			bool virtualTail = this.lastReadLength <= newLength;
+			var tail = this.recordSnapshot;
 			this.recordUpDown.Value = remaining - 1;
 			if (this.recordUpDown.Value != remaining - 1)
 				return;
@@ -496,7 +503,7 @@ namespace MixGui.Components
 				if (!virtualTail)
 				{
 					using var pause = this.monitor.Pause();
-					BinaryDeviceFile.Truncate(this.device.FilePath, this.calculateBytePosition(this.deviceRecordCount), newLength);
+					BinaryDeviceFile.Truncate(this.device.FilePath, this.calculateBytePosition(this.deviceRecordCount), newLength, tail);
 					this.lastReadLength = newLength;
 				}
 

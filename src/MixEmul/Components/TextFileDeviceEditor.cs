@@ -20,6 +20,7 @@ namespace MixGui.Components
 		private readonly DeviceFileMonitor monitor;
 
 		private bool changesPending;
+		private byte[] fileSnapshot;
 		private readonly List<IMixByteCollection> readBytes;
 		private readonly List<IMixByteCollection> editBytes;
 		private int deviceBytesPerRecord;
@@ -293,11 +294,14 @@ namespace MixGui.Components
 				using var pause = this.monitor.Pause();
 
 				List<IMixByteCollection> readBytes;
+				byte[] snapshot = null;
 
 				if (File.Exists(Device.FilePath))
 				{
 					using var stream = this.openStream(Device.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-					readBytes = this.readDeviceBytes(stream, this.deviceBytesPerRecord);
+					snapshot = DeviceFileSnapshot.Read(stream, 0, stream.Length);
+					using var data = new MemoryStream(snapshot, writable: false);
+					readBytes = this.readDeviceBytes(data, this.deviceBytesPerRecord);
 				}
 				else
 					readBytes = [];
@@ -305,6 +309,7 @@ namespace MixGui.Components
 				if (readBytes.Count == 0)
 					readBytes.Add(new MixByteCollection(this.deviceBytesPerRecord));
 
+				this.fileSnapshot = snapshot;
 				this.readBytes.Clear();
 				this.editBytes.Clear();
 
@@ -357,9 +362,15 @@ namespace MixGui.Components
 			{
 				using var pause = this.monitor.Pause();
 
-				FileReplacement.Write(Device.FilePath,
-					stream => this.writeDeviceBytes(stream, this.deviceBytesPerRecord, this.editBytes),
-					path => this.openStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None));
+				using var data = new MemoryStream();
+				this.writeDeviceBytes(data, this.deviceBytesPerRecord, this.editBytes);
+				var saved = data.ToArray();
+				using var source = this.fileSnapshot == null ? null :
+					DeviceFileSnapshot.OpenVerified(Device.FilePath, this.fileSnapshot.Length, 0, this.fileSnapshot);
+				FileReplacement.Write(Device.FilePath, stream => stream.Write(saved),
+					path => this.openStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None),
+					createOnly: this.fileSnapshot == null);
+				this.fileSnapshot = saved;
 
 				this.readBytes.Clear();
 
