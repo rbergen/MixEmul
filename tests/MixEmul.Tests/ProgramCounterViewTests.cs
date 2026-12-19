@@ -1,4 +1,5 @@
 using System.Threading.Tasks;
+using MixAssembler;
 using MixGui;
 using MixGui.Components;
 using MixLib;
@@ -74,5 +75,37 @@ public class ProgramCounterViewTests
 		Assert.Equal(30, module.ProgramCounter);
 		Assert.Equal(30, floating.MarkedAddress);
 		Assert.Equal(12, machine.ProgramCounter);
+	});
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public Task LeavingPausedModuleRefreshesRestoredRegisters(bool changeMode) => UiThread.Run(() =>
+	{
+		using var machine = Mix.CreateSynchronous();
+		var routine = Assembler.Assemble(["ACC CON 0", "PRENORM NOP", "FLOT ENTX 5", "EXIT NOP", " END 0"]);
+		var program = Assembler.Assemble([" FLOT", " END 0"]);
+		Assert.True(machine.FloatingPointModule.LoadInstructionInstances(routine.Instances, routine.Symbols));
+		Assert.True(machine.LoadInstructionInstances(program.Instances, program.Symbols));
+		machine.Registers.RX.LongValue = -17;
+		for (int i = 0; i < 3; i++)
+			machine.Tick();
+
+		using var main = new MemoryEditor(machine.FullMemory);
+		using var counter = new LongValueTextBox();
+		using var mode = new ToolStripCycleButton();
+		var view = new ProgramCounterView(machine, main, counter, mode);
+		long displayed = machine.Registers.RX.LongValue;
+		Assert.Equal(5, displayed);
+		view.CallerRestored += () => displayed = machine.Registers.RX.LongValue;
+		view.RefreshMain();
+		if (changeMode)
+			mode.Value = ModuleBase.RunMode.Normal;
+		else
+			view.SelectAddress(main, 10);
+
+		Assert.Equal(-17, displayed);
+		Assert.Equal(ModuleBase.RunMode.Normal, mode.Value);
+		Assert.Equal(changeMode ? 0 : 10, main.MarkedAddress);
 	});
 }

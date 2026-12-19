@@ -20,7 +20,7 @@ namespace MixGui
 
 		private AboutForm aboutForm;
 		private Configuration configuration;
-		private readonly string defaultDirectory = Environment.CurrentDirectory;
+		private readonly string defaultDirectory;
 		private readonly Mix mix;
 		private readonly ProgramLoader programLoader;
 		private OpenFileDialog openProgramFileDialog;
@@ -35,8 +35,11 @@ namespace MixGui
 		private SearchDialog searchDialog;
 		private SearchParameters searchOptions;
 
-		public MixForm()
+		public MixForm() : this(Environment.CurrentDirectory) { }
+
+		internal MixForm(string defaultDirectory)
 		{
+			this.defaultDirectory = defaultDirectory;
 			this.configuration = Configuration.Load(this.defaultDirectory);
 			RuntimeSettings.Initialize(this.configuration, this.defaultDirectory);
 
@@ -72,14 +75,10 @@ namespace MixGui
 			this.mainMemoryEditor.IndexedAddressCalculatorCallback = CalculateIndexedAddress;
 
 			this.profilingEnabledMenuItem.Checked = this.configuration.ProfilingEnabled;
-			this.profilingShowTickCountsMenuItem.Enabled = this.configuration.ProfilingEnabled;
 			this.profilingShowTickCountsMenuItem.Checked = this.configuration.ShowProfilingInfo == GuiSettings.ProfilingInfoType.Tick;
-			this.profilingResetCountsMenuItem.Enabled = this.configuration.ProfilingEnabled;
+			UpdateProfilingControls();
 
 			this.showSourceInlineMenuItem.Checked = this.configuration.ShowSourceInline;
-
-			this.symbolListView.MemoryMinIndex = this.mix.FullMemory.MinWordIndex;
-			this.symbolListView.MemoryMaxIndex = this.mix.FullMemory.MaxWordIndex;
 
 			var layoutStructure = new DevicesControl.LayoutStructure(DevicesControl.Orientations.Horizontal, 8, 4);
 			layoutStructure[8] = DevicesControl.Breaks.Sequence;
@@ -136,11 +135,10 @@ namespace MixGui
 			this.sourceAndFindingsForm = null;
 			this.readOnly = false;
 
-			var symbols = new SymbolCollection();
-			this.symbolListView.Symbols = symbols;
-			this.mainMemoryEditor.Symbols = symbols;
+			SetMainSymbols([]);
 
 			this.programCounterView = new ProgramCounterView(this.mix, this.mainMemoryEditor, this.pcBox, this.modeCycleButton);
+			this.programCounterView.CallerRestored += RefreshMachineView;
 
 			RefreshMachineView();
 
@@ -241,12 +239,31 @@ namespace MixGui
 				return;
 
 			if (this.programLoader.Load(this.mix, result, filePath))
-			{
-				this.symbolListView.Symbols = result.Symbols;
-				this.mainMemoryEditor.Symbols = result.Symbols;
-			}
+				SetMainSymbols(result.Symbols);
 
 			RefreshMachineView();
+		}
+
+		private void SetMainSymbols(SymbolCollection symbols)
+		{
+			this.mainMemoryEditor.Symbols = symbols;
+			this.memoryTabControl.SelectedIndex = MainMemoryEditorIndex;
+			RefreshSymbols();
+		}
+
+		private void RefreshSymbols()
+		{
+			var editor = ActiveMemoryEditor;
+			this.symbolListView.MemoryMinIndex = editor.Memory.MinWordIndex;
+			this.symbolListView.MemoryMaxIndex = editor.Memory.MaxWordIndex;
+			this.symbolListView.Symbols = editor.Symbols ??= [];
+		}
+
+		private void UpdateProfilingControls()
+		{
+			this.profilingEnabledMenuItem.Enabled = !ReadOnly;
+			this.profilingShowTickCountsMenuItem.Enabled = this.configuration.ProfilingEnabled;
+			this.profilingResetCountsMenuItem.Enabled = !ReadOnly && this.configuration.ProfilingEnabled;
 		}
 
 		private void UpdateExecutionControls()
@@ -331,6 +348,8 @@ namespace MixGui
 				this.resetToolStripButton.Enabled = !this.readOnly;
 				this.resetToolStripMenuItem.Enabled = !this.readOnly;
 				this.registersEditor.ReadOnly = this.readOnly;
+				this.symbolListView.ReadOnly = this.readOnly;
+				UpdateProfilingControls();
 
 				foreach (MemoryEditor editor in MemoryEditors)
 					editor.ReadOnly = this.readOnly;

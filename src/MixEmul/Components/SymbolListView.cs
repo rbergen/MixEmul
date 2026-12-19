@@ -51,13 +51,25 @@ namespace MixGui.Components
 		protected virtual void OnAddressSelected(AddressSelectedEventArgs args)
 			=> AddressSelected?.Invoke(this, args);
 
+		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+		internal bool ReadOnly
+		{
+			get => !this.symbolNameTextBox.Enabled;
+			set
+			{
+				this.symbolNameTextBox.Enabled = !value;
+				this.symbolValueTextBox.Enabled = !value;
+				SetEnabledStates(false);
+			}
+		}
+
 		private void SetEnabledStates(bool updateSelectedItem)
 		{
 			string symbolName = this.symbolNameTextBox.Text;
-			this.setButton.Enabled = ValueSymbol.IsValueSymbolName(symbolName) && this.symbolValueTextBox.TextLength > 0;
-			this.unsetButton.Enabled = this.symbols != null && this.symbols.Contains(symbolName);
+			this.setButton.Enabled = !ReadOnly && ValueSymbol.IsValueSymbolName(symbolName) && this.symbolValueTextBox.TextLength > 0;
+			this.unsetButton.Enabled = !ReadOnly && this.symbols != null && this.symbols.Contains(symbolName);
 
-			if (!updateSelectedItem)
+			if (!updateSelectedItem || ReadOnly)
 				return;
 
 			if (this.unsetButton.Enabled)

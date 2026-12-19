@@ -5,6 +5,7 @@ using MixGui.Components;
 using MixGui.Events;
 using MixGui.Settings;
 using MixLib.Device;
+using MixLib.Instruction;
 using MixLib.Misc;
 
 namespace MixGui
@@ -160,7 +161,6 @@ namespace MixGui
 				catch (Exception ex)
 				{
 					MessageBox.Show(this, "Unable to open program file: " + ex.Message, "Error opening file", MessageBoxButtons.OK, MessageBoxIcon.Hand);
-					return;
 				}
 			}
 
@@ -193,15 +193,12 @@ namespace MixGui
 
 		private void ResetItem_Click(object sender, EventArgs e)
 		{
-			this.memoryTabControl.SelectedIndex = 0;
-
 			this.mix.Reset();
-			this.symbolListView.Reset();
+			SetMainSymbols([]);
 			this.mainMemoryEditor.ClearBreakpoints();
-			this.mainMemoryEditor.Symbols = null;
 			LoadControlProgram();
 
-			this.mix.FloatingPointModule?.FullMemory.Reset();
+			this.mix.FloatingPointModule?.ClearProgram();
 			ApplyFloatingPointSettings();
 
 			if (this.floatingPointMemoryEditor != null)
@@ -212,7 +209,8 @@ namespace MixGui
 
 			RefreshMachineView();
 
-			this.mainMemoryEditor.ClearHistory();
+			foreach (var editor in MemoryEditors)
+				editor.ClearHistory();
 		}
 
 		private void ResetTicksButton_Click(object sender, EventArgs e)
@@ -345,7 +343,8 @@ namespace MixGui
 			this.floatingPointMemoryEditor.Anchor = this.mainMemoryEditor.Anchor;
 			this.floatingPointMemoryEditor.MarkedAddress = this.mix.FloatingPointModule.ProgramCounter;
 			this.floatingPointMemoryEditor.FirstVisibleAddress = this.floatingPointMemoryEditor.MarkedAddress;
-			this.floatingPointMemoryEditor.IndexedAddressCalculatorCallback = CalculateIndexedAddress;
+			this.floatingPointMemoryEditor.IndexedAddressCalculatorCallback = (address, index) =>
+				InstructionHelpers.GetValidIndexedAddress(this.mix.FloatingPointModule, address, index, false);
 			this.floatingPointMemoryEditor.Location = this.mainMemoryEditor.Location;
 			this.floatingPointMemoryEditor.Size = this.floatingPointMemoryTab.Size;
 			this.floatingPointMemoryEditor.Name = "mFloatingPointMemoryEditor";
@@ -361,12 +360,7 @@ namespace MixGui
 		}
 
 		private void MemoryTabControl_SelectedIndexChanged(object sender, EventArgs e)
-		{
-			MemoryEditor editor = ActiveMemoryEditor;
-			this.symbolListView.Symbols = editor.Symbols;
-			this.symbolListView.MemoryMinIndex = editor.Memory.MinWordIndex;
-			this.symbolListView.MemoryMaxIndex = editor.Memory.MaxWordIndex;
-		}
+			=> RefreshSymbols();
 
 		private void FindMenuItem_Click(object sender, EventArgs e)
 		{
@@ -394,8 +388,7 @@ namespace MixGui
 		private void ProfilingEnabledMenuItem_CheckedChanged(object sender, EventArgs e)
 		{
 			this.configuration.ProfilingEnabled = this.profilingEnabledMenuItem.Checked;
-			this.profilingShowTickCountsMenuItem.Enabled = this.configuration.ProfilingEnabled;
-			this.profilingResetCountsMenuItem.Enabled = this.configuration.ProfilingEnabled;
+			UpdateProfilingControls();
 			UpdateMemoryDisplay();
 		}
 

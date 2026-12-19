@@ -1,3 +1,4 @@
+using System;
 using MixGui.Components;
 using MixLib;
 using MixLib.Modules;
@@ -11,6 +12,8 @@ internal sealed class ProgramCounterView
 	private readonly LongValueTextBox counter;
 	private readonly ToolStripCycleButton mode;
 	private bool refreshing;
+
+	public event Action CallerRestored;
 
 	public ProgramCounterView(Mix machine, MemoryEditor main, LongValueTextBox counter, ToolStripCycleButton mode)
 	{
@@ -30,8 +33,9 @@ internal sealed class ProgramCounterView
 			if (refreshing || !mode.Enabled)
 				return;
 
+			bool inModule = machine.Mode == ModuleBase.RunMode.Module;
 			machine.Mode = (ModuleBase.RunMode)mode.Value;
-			RefreshMain();
+			RefreshAfterEdit(inModule);
 		};
 	}
 
@@ -42,14 +46,22 @@ internal sealed class ProgramCounterView
 
 		if (editor == main)
 		{
+			bool inModule = machine.Mode == ModuleBase.RunMode.Module;
 			machine.ProgramCounter = address;
-			RefreshMain();
+			RefreshAfterEdit(inModule);
 		}
 		else if (machine.FloatingPointModule is { } module)
 		{
 			module.ProgramCounter = address;
 			UpdateMarker(editor, module.ProgramCounter);
 		}
+	}
+
+	private void RefreshAfterEdit(bool inModule)
+	{
+		RefreshMain();
+		if (inModule && machine.Mode != ModuleBase.RunMode.Module)
+			CallerRestored?.Invoke();
 	}
 
 	public void RefreshMain()

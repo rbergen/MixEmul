@@ -96,6 +96,15 @@ namespace MixLib.Modules
 			Status = RunStatus.Idle;
 		}
 
+		/// <summary>Discard the module program and its entry points together.</summary>
+		public void ClearProgram()
+		{
+			ClearInstructionState();
+			this.fullMemory.Reset();
+			Symbols = [];
+			this.addresses = default;
+		}
+
 		public override void Reset()
 		{
 			ClearInstructionState();
