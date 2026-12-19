@@ -24,4 +24,9 @@
     <ProjectReference Include="..\..\src\MixAssembler\MixAssembler.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\samples\*.mixal;..\..\src\MixEmul\*.mixal"
+          Link="Programs\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
