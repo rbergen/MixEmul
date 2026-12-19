@@ -81,10 +81,10 @@ namespace MixLib.Type
 		public string ToString(bool asChars)
 			=> StoredWord?.ToString(asChars) ?? (asChars ? defaultCharString : defaultNonCharString);
 
-		private MemoryFullWord StoredWord => this.memory.GetStoredWord(Index);
+		internal virtual MemoryFullWord StoredWord => this.memory.GetStoredWord(Index);
 
 		private MemoryFullWord WritableWord(bool changesDefault = true)
-			=> changesDefault ? this.memory.GetRealWord(Index) : StoredWord;
+			=> StoredWord ?? (changesDefault ? this.memory.GetRealWord(Index) : null);
 
 		public string SourceLine
 		{

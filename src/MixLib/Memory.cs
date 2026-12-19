@@ -12,7 +12,16 @@ namespace MixLib
 		public static readonly FieldSpec DefaultFieldSpec = new(0, 5);
 
 		private readonly SortedDictionary<int, MemoryFullWord> words = [];
-		private readonly Dictionary<int, VirtualMemoryFullWord> references = [];
+		private readonly Dictionary<int, AddressReference> references = [];
+
+		// Memory publishes storage changes under syncLock. Retained references read
+		// the current word without another dictionary lookup for each byte.
+		private sealed class AddressReference(Memory memory, int index) : VirtualMemoryFullWord(memory, index)
+		{
+			internal volatile MemoryFullWord Word;
+			internal override MemoryFullWord StoredWord => Word;
+		}
+
 		private readonly Lock syncLock = new();
 
 		public int MinWordIndex { get; set; } = minIndex;
@@ -114,6 +123,8 @@ namespace MixLib
 			lock (syncLock)
 			{
 				this.words.Clear();
+				foreach (var reference in this.references.Values)
+					reference.Word = null;
 			}
 		}
 
@@ -127,7 +138,7 @@ namespace MixLib
 				lock (syncLock)
 				{
 					if (!this.references.TryGetValue(index, out var reference))
-						this.references[index] = reference = new VirtualMemoryFullWord(this, index);
+						this.references[index] = reference = new AddressReference(this, index) { Word = this.words.GetValueOrDefault(index) };
 
 					return reference;
 				}
@@ -162,6 +173,8 @@ namespace MixLib
 				{
 					word = new MemoryFullWord(index, 0);
 					this.words[index] = word;
+					if (this.references.TryGetValue(index, out var reference))
+						reference.Word = word;
 				}
 			}
 
@@ -207,6 +220,8 @@ namespace MixLib
 			lock (syncLock)
 			{
 				this.words.Remove(index);
+				if (this.references.TryGetValue(index, out var reference))
+					reference.Word = null;
 			}
 		}
 

@@ -51,6 +51,20 @@ public class MemoryReferenceTests
 	}
 
 	[Fact]
+	public void DirectStorageChangesAreVisibleToExistingAndNewReferences()
+	{
+		var memory = new Memory(0, 9);
+		memory.GetRealWord(3).LongValue = 17;
+		var reference = memory[3];
+		reference.LongValue.Should().Be(17);
+
+		memory.ResetRealWord(3);
+		reference.LongValue.Should().Be(0);
+		memory.GetRealWord(3).LongValue = 42;
+		reference.LongValue.Should().Be(42);
+	}
+
+	[Fact]
 	public void ReadsAndDefaultWritesKeepStorageSparse()
 	{
 		var memory = new Memory(0, 9);
