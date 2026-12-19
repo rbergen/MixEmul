@@ -8,6 +8,8 @@ namespace MixAssembler.Instruction
 	/// </summary>
 	public class PreInstruction(InstructionBase instruction, IInstructionParameters parameters)
 	{
+		internal int LocationCounter { get; init; }
+
 		public InstructionBase Instruction => instruction;
 		public IInstructionParameters Parameters => parameters;
 

@@ -32,9 +32,6 @@ namespace MixAssembler
 			if (status.Findings.ContainsErrors)
 				return new AssemblyResult(preInstructions, null, null, status.Findings);
 
-			status.LocationCounter = 0;
-			status.LineNumber = 0;
-
 			// compose the instruction instances based on the preinstructions returned by the parser
 			foreach (PreInstruction instruction in preInstructions)
 			{
@@ -44,6 +41,7 @@ namespace MixAssembler
 				var parsedSourceLine = instruction as ParsedSourceLine;
 
 				status.LineNumber = parsedSourceLine != null ? parsedSourceLine.LineNumber : sourceLines.Length;
+				status.LocationCounter = instruction.LocationCounter;
 				var instructionInstance = instruction.CreateInstance(status);
 
 				if (parsedSourceLine != null && instructionInstance != null)
@@ -56,22 +54,8 @@ namespace MixAssembler
 					instructionInstance.SourceLine = sourceLineText;
 				}
 
-				list.Add(instructionInstance);
-
-				if (instructionInstance != null && instructionInstance.Instruction is LoaderInstruction loaderInstruction)
-				{
-					if (loaderInstruction.Operation == LoaderInstruction.Operations.SetLocationCounter)
-					{
-						status.LocationCounter = (int)((LoaderInstruction.Instance)instructionInstance).Value.LongValue;
-						continue;
-					}
-
-					// in case the PC is set by this instruction instance, prevent the location counter from being increased
-					if (loaderInstruction.Operation == LoaderInstruction.Operations.SetProgramCounter)
-						continue;
-				}
-
-				status.LocationCounter++;
+				if (instructionInstance != null)
+					list.Add(instructionInstance);
 			}
 
 			// if errors were found during assembly, don't return the instruction instances: they would be useless anyway
@@ -106,8 +90,7 @@ namespace MixAssembler
 				return new(null, line, findings);
 			}
 
-			// Parsing advances the location counter. Encode at the original edit address.
-			status.LocationCounter = locationCounter;
+			status.LocationCounter = line.LocationCounter;
 			var instance = line.CreateInstance(status);
 			return new(findings.ContainsErrors ? null : instance, line, findings);
 		}

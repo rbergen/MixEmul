@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using MixLib.Misc;
 using MixLib.Type;
 
@@ -13,6 +14,16 @@ namespace MixAssembler
 		internal SymbolCollection ProgramSymbols { get; init; }
 
 		public ParsingStatus() : this(null) { }
+
+		private readonly Dictionary<(Word.Signs Sign, long Magnitude), int> literalCounts = [];
+
+		internal int NextLiteralIndex(Word.Signs sign, long magnitude)
+		{
+			var key = (sign, magnitude);
+			int index = this.literalCounts.GetValueOrDefault(key);
+			this.literalCounts[key] = index + 1;
+			return index;
+		}
 
 		internal IValue ParseOperand(string text, int start, string name, Func<string, int, ParsingStatus, IValue> parse)
 		{

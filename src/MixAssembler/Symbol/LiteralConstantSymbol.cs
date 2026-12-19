@@ -49,14 +49,14 @@ namespace MixAssembler.Symbol
 			var literalMagnitude = expressionValue.GetMagnitude(status.LocationCounter);
 			var literalSign = expressionValue.GetSign(status.LocationCounter);
 
-			int count = 0;
-			var name = GetName(literalSign, literalMagnitude, count);
-
-			while (status.Symbols[name] != null)
+			// A caller can supply a symbol table that already contains literals.
+			string name;
+			do
 			{
-				count++;
-				name = GetName(literalSign, literalMagnitude, count);
+				int index = status.NextLiteralIndex(literalSign, literalMagnitude);
+				name = GetName(literalSign, literalMagnitude, index);
 			}
+			while (status.Symbols.Contains(name));
 
 			SymbolBase literalConstantSymbol = new LiteralConstantSymbol(literalSign, literalMagnitude, name);
 			status.Symbols.Add(literalConstantSymbol);

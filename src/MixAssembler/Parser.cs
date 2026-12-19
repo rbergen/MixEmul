@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using System.Linq;
 using MixAssembler.Finding;
 using MixAssembler.Instruction;
 using MixAssembler.Symbol;
@@ -106,6 +105,7 @@ namespace MixAssembler
 				return new ParsedSourceLine(status.LineNumber, location, string.Empty, string.Empty, string.Empty, null, null);
 			}
 
+			int locationCounter = status.LocationCounter;
 			var symbol = ParseLocField(location, status);
 			// A local EQU defines one value, not a location followed by another definition.
 			if (symbol is not LocalSymbol || operation != "EQU")
@@ -120,7 +120,7 @@ namespace MixAssembler
 			if (instruction == null && !assemblyInstructionHandled)
 				status.ReportParsingError(LineSection.OpField, 0, operation.Length, "operation mnemonic unknown");
 
-			return new ParsedSourceLine(status.LineNumber, location, operation, address, comment, instruction, instructionParameters);
+			return new ParsedSourceLine(status.LineNumber, location, operation, address, comment, instruction, instructionParameters) { LocationCounter = locationCounter };
 		}
 
 		private static SymbolBase ParseLocField(string locField, ParsingStatus status)
@@ -155,47 +155,53 @@ namespace MixAssembler
 		public static PreInstruction[] ParseSource(string[] sourceLines, ParsingStatus status)
 		{
 			status.LocationCounter = 0;
-			int endLineNumber = -1;
-			var preInstructions = new List<PreInstruction>();
+			bool foundEnd = false;
+			var preInstructions = new List<PreInstruction>(sourceLines.Length);
 
 			for (int lineNumber = 0; lineNumber < sourceLines.Length; lineNumber++)
 			{
 				status.LineNumber = lineNumber;
+				string source = sourceLines[lineNumber];
+				if (foundEnd)
+				{
+					if (!IsCommentLine(source))
+						status.ReportParsingWarning(LineSection.CommentField, 0, source.Length, "END has been parsed; line will be treated as comment");
+					preInstructions.Add(new ParsedSourceLine(lineNumber, source));
+					continue;
+				}
 
-				if (endLineNumber != -1 && !IsCommentLine(sourceLines[lineNumber]))
+				var line = ParseLine(source, status);
+				if (line.OpField == "END")
 				{
-					status.ReportParsingWarning(LineSection.CommentField, 0, sourceLines[lineNumber].Length, "END has been parsed; line will be treated as comment");
-					preInstructions.Add(new ParsedSourceLine(lineNumber, sourceLines[lineNumber]));
+					foundEnd = true;
+					AppendGeneratedWords(status, preInstructions);
 				}
-				else
-				{
-					var parsedLine = ParseLine(sourceLines[lineNumber], status);
-					preInstructions.Add(parsedLine);
-					if (parsedLine.OpField == "END")
-						endLineNumber = preInstructions.Count - 1;
-				}
+
+				preInstructions.Add(line);
 			}
 
-			if (endLineNumber == -1)
-			{
+			if (!foundEnd)
 				status.Findings.Add(new AssemblyError(int.MinValue, LineSection.CommentField, 0, 0, new ParsingError("END operation is mandatory but not included")));
-				return [.. preInstructions];
-			}
-
-			// all symbols that are not yet defined at the end of the parsing process are treated as if "<symbolname> CON *" instructions were included just before the END instruction
-			foreach (SymbolBase symbol in status.Symbols.Where(symbol => !symbol.IsSymbolDefined))
-			{
-				symbol.SetValue(status.LocationCounter);
-
-				var parameters = new LoaderInstructionParameters(new NumberValue(symbol.MemoryWordSign, symbol.MemoryWordMagnitude), 0);
-				var instruction = new PreInstruction(loaderInstructions["CON"], parameters);
-
-				preInstructions.Insert(endLineNumber, instruction);
-				status.LocationCounter++;
-				endLineNumber++;
-			}
 
 			return [.. preInstructions];
+		}
+
+		private static void AppendGeneratedWords(ParsingStatus status, List<PreInstruction> instructions)
+		{
+			// Preserve symbol-table order. Literals carry their signed value, implicit variables start at zero.
+			foreach (SymbolBase symbol in status.Symbols)
+			{
+				if (symbol.IsSymbolDefined)
+					continue;
+
+				int address = status.LocationCounter++;
+				symbol.SetValue(address);
+				var value = new NumberValue(symbol.MemoryWordSign, symbol.MemoryWordMagnitude);
+				instructions.Add(new PreInstruction(loaderInstructions["CON"], new LoaderInstructionParameters(value, 0))
+				{
+					LocationCounter = address
+				});
+			}
 		}
 
 		private static (string Location, string Operation, string Address, string Comment) SplitLine(string sourceLine)
