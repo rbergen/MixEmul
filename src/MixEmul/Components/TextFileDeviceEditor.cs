@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using MixGui.Settings;
+using MixGui.Utils;
 using MixLib.Device;
 using MixLib.Type;
 
@@ -334,6 +335,18 @@ namespace MixGui.Components
 
 		public bool WriteRecords()
 		{
+			if (TryWriteRecords(out var error))
+				return true;
+
+			if (error != null)
+				MessageBox.Show(this, "Unable to write device data: " + error.Message, "Error writing data", MessageBoxButtons.OK, MessageBoxIcon.Hand);
+
+			return false;
+		}
+
+		internal bool TryWriteRecords(out Exception error)
+		{
+			error = null;
 			if (!this.changesPending)
 				return true;
 
@@ -344,8 +357,9 @@ namespace MixGui.Components
 			{
 				using var pause = this.monitor.Pause();
 
-				using (var stream = this.openStream(Device.FilePath, FileMode.Create, FileAccess.Write, FileShare.Read))
-					this.writeDeviceBytes(stream, this.deviceBytesPerRecord, this.editBytes);
+				FileReplacement.Write(Device.FilePath,
+					stream => this.writeDeviceBytes(stream, this.deviceBytesPerRecord, this.editBytes),
+					path => this.openStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None));
 
 				this.readBytes.Clear();
 
@@ -356,7 +370,7 @@ namespace MixGui.Components
 			}
 			catch (Exception ex)
 			{
-				MessageBox.Show(this, "Unable to write device data: " + ex.Message, "Error writing data", MessageBoxButtons.OK, MessageBoxIcon.Hand);
+				error = ex;
 
 				return false;
 			}
@@ -475,7 +489,9 @@ namespace MixGui.Components
 
 			try
 			{
-				File.Copy(filePath, Device.FilePath, true);
+				using var pause = this.monitor.Pause();
+				using var source = File.OpenRead(filePath);
+				FileReplacement.Write(Device.FilePath, source.CopyTo);
 
 				Device.Reset();
 			}

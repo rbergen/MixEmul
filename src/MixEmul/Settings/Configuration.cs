@@ -97,23 +97,8 @@ namespace MixGui.Settings
 		}
 
 		public void Save(string directory)
-		{
-			var path = Path.Combine(directory, FileName);
-			var temporary = Path.Combine(directory, Path.GetRandomFileName());
-			var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-			try
-			{
-				using (stream)
-					JsonSerializer.Serialize(stream, this, JsonSerializerOptions);
-
-				File.Move(temporary, path, overwrite: true);
-			}
-			catch
-			{
-				File.Delete(temporary);
-				throw;
-			}
-		}
+			=> FileReplacement.Write(Path.Combine(directory, FileName),
+				stream => JsonSerializer.Serialize(stream, this, JsonSerializerOptions));
 
 		public string DeviceFilesDirectory
 		{

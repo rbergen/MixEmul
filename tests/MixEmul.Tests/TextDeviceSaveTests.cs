@@ -1,0 +1,97 @@
+using System;
+using System.IO;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using MixGui.Components;
+using MixLib.Device;
+using MixLib.Device.Step;
+using Xunit;
+
+namespace MixEmul.Tests;
+
+public sealed class TextDeviceSaveTests : IDisposable
+{
+	private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory();
+
+	public void Dispose() => directory.Delete(recursive: true);
+
+	[Fact]
+	public Task LockedDestinationKeepsEditsPendingUntilRetry() => UiThread.Run(() =>
+	{
+		string path = Path.Combine(directory.FullName, "cards.mixdev");
+		File.WriteAllText(path, "ORIGINAL");
+		using var editor = new TextFileDeviceEditor();
+		editor.Initialize(CardReaderDevice.BytesPerRecord, FileBasedDevice.OpenStream, TextReadStep.ReadBytes, TextWriteStep.WriteBytes);
+		Assert.True(editor.SetDevice(new CardReaderDevice(16) { FilePath = path }));
+		Assert.IsType<Button>(Assert.Single(editor.Controls.Find("mAppendButton", true))).PerformClick();
+
+		using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+		{
+			Assert.False(editor.TryWriteRecords(out var error));
+			Assert.True(error is IOException or UnauthorizedAccessException);
+		}
+
+		Assert.Equal("ORIGINAL", File.ReadAllText(path));
+		Assert.Single(directory.GetFiles());
+		Assert.True(editor.Save());
+		Assert.Equal(new[] { "ORIGINAL", "" }, File.ReadAllLines(path));
+	});
+
+	[Fact]
+	public Task ImportCopiesOriginalBytesAndRefreshesTheEditor() => UiThread.Run(() =>
+	{
+		string path = Path.Combine(directory.FullName, "cards.mixdev");
+		string source = Path.Combine(directory.FullName, "deck.txt");
+		File.WriteAllText(path, "ORIGINAL");
+		File.WriteAllText(source, "FIRST\nSECOND\n");
+		using var editor = new TextFileDeviceEditor();
+		editor.Initialize(CardReaderDevice.BytesPerRecord, FileBasedDevice.OpenStream, TextReadStep.ReadBytes, TextWriteStep.WriteBytes);
+		Assert.True(editor.SetDevice(new CardReaderDevice(16) { FilePath = path }));
+
+		editor.LoadDeviceFile(source);
+
+		Assert.Equal(2, editor.DeviceRecordCount);
+		Assert.Equal(File.ReadAllBytes(source), File.ReadAllBytes(path));
+		Assert.Equal(2, directory.GetFiles().Length);
+	});
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public Task PartialWriteLeavesDestinationUnchangedAndCanBeRetried(bool existing) => UiThread.Run(() =>
+	{
+		string path = Path.Combine(directory.FullName, "cards.mixdev");
+		if (existing)
+			File.WriteAllText(path, "ORIGINAL");
+
+		bool fail = true;
+		using var editor = new TextFileDeviceEditor();
+		editor.Initialize(CardReaderDevice.BytesPerRecord, FileBasedDevice.OpenStream, TextReadStep.ReadBytes,
+			(stream, width, records) =>
+			{
+				if (fail)
+				{
+					stream.Write("PARTIAL"u8);
+					throw new IOException("Simulated write failure");
+				}
+				TextWriteStep.WriteBytes(stream, width, records);
+			});
+		Assert.True(editor.SetDevice(new CardReaderDevice(16) { FilePath = path }));
+		var append = Assert.IsType<Button>(Assert.Single(editor.Controls.Find("mAppendButton", true)));
+		append.PerformClick();
+		Assert.Equal(2, editor.DeviceRecordCount);
+
+		Assert.False(editor.TryWriteRecords(out var error));
+		Assert.IsType<IOException>(error);
+		if (existing)
+			Assert.Equal("ORIGINAL", File.ReadAllText(path));
+		else
+			Assert.False(File.Exists(path));
+		Assert.Equal(existing ? 1 : 0, directory.GetFiles().Length);
+
+		fail = false;
+		Assert.True(editor.Save());
+		Assert.Equal(new[] { existing ? "ORIGINAL" : "", "" }, File.ReadAllLines(path));
+		Assert.Single(directory.GetFiles());
+	});
+}
