@@ -1,6 +1,7 @@
 using MixAssembler.Instruction;
 using MixAssembler.Value;
 using MixLib;
+using MixLib.Type;
 using MixAssembler.Symbol;
 
 namespace MixAssembler.Tests.Value;
@@ -8,6 +9,8 @@ namespace MixAssembler.Tests.Value;
 public class ExpressionValueTests
 {
 	[Theory]
+	[InlineData("1073741823+2/2", 0)]
+	[InlineData("-1073741823-3/2", -1)]
 	[InlineData("2+3*4", 20)]
 	[InlineData("2*3+4", 10)]
 	[InlineData("-17/3", -5)]
@@ -49,6 +52,34 @@ public class ExpressionValueTests
 	public void RejectsMalformedExpressions(string text)
 	{
 		ExpressionValue.ParseValue(text, 0, new ParsingStatus()).Should().BeNull();
+	}
+
+	[Theory]
+	[InlineData("ZERO", Word.Signs.Negative)]
+	[InlineData("+ZERO", Word.Signs.Negative)]
+	[InlineData("-ZERO", Word.Signs.Positive)]
+	public void UnaryExpressionsPreserveTheSignOfZero(string text, Word.Signs sign)
+	{
+		var status = new ParsingStatus();
+		var zero = new ValueSymbol("ZERO");
+		zero.SetValue(Word.Signs.Negative, 0);
+		status.Symbols.Add(zero);
+
+		var result = ExpressionValue.ParseValue(text, 0, status);
+		result.GetMagnitude(0).Should().Be(0);
+		result.GetSign(0).Should().Be(sign);
+	}
+
+	[Fact]
+	public void LiteralAddressAndStoredWordHaveIndependentSigns()
+	{
+		var literal = new LiteralConstantSymbol(Word.Signs.Negative, 0, "=-0=0");
+		literal.IsValueDefined(0).Should().BeFalse();
+		literal.SetValue(12);
+		literal.IsSymbolDefined.Should().BeTrue();
+		literal.GetValue(0).Should().Be(12);
+		literal.MemoryWordSign.Should().Be(Word.Signs.Negative);
+		literal.MemoryWordMagnitude.Should().Be(0);
 	}
 
 	[Fact]

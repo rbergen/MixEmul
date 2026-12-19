@@ -88,20 +88,20 @@ namespace MixAssembler.Instruction
 			switch (mixInstruction.MetaFieldSpec.Presence)
 			{
 				case MetaFieldSpec.Presences.Forbidden:
-					if (fieldValue == long.MinValue)
+					if (fieldValue == FPartValue.Default)
 						return mixInstruction.FieldSpec.MixByteValue;
 
 					status.ReportParsingError(LineSection.AddressField, fieldPartCharIndex, textLength - fieldPartCharIndex, "fieldspec forbidden for this instruction");
 					return null;
 
 				case MetaFieldSpec.Presences.Optional:
-					if (fieldValue == long.MinValue)
+					if (fieldValue == FPartValue.Default)
 						return mixInstruction.MetaFieldSpec.DefaultFieldSpec.MixByteValue;
 
 					return (int)fieldValue;
 
 				case MetaFieldSpec.Presences.Mandatory:
-					if (fieldValue != long.MinValue)
+					if (fieldValue != FPartValue.Default)
 						return (int)fieldValue;
 
 					status.ReportParsingError(LineSection.AddressField, fieldPartCharIndex, textLength - fieldPartCharIndex, "fieldspec mandatory for this instruction");

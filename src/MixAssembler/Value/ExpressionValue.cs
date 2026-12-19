@@ -20,6 +20,10 @@ public static class ExpressionValue
 		if (text[0] == '-')
 			value = new NumberValue(value.GetSign(status.LocationCounter).Invert(), value.GetMagnitude(status.LocationCounter));
 
+		if (position == text.Length)
+			return value;
+
+		Int128 left = value.GetValue(status.LocationCounter);
 		// MIXAL evaluates every binary operator from left to right.
 		while (position < text.Length)
 		{
@@ -44,7 +48,6 @@ public static class ExpressionValue
 			}
 
 			// A ten-digit literal can exceed a MIX word. Reduce only after the operation.
-			Int128 left = value.GetValue(status.LocationCounter);
 			Int128 result = operation switch
 			{
 				"+" => left + right,
@@ -55,10 +58,10 @@ public static class ExpressionValue
 				":" => left * 8 + right,
 				_ => throw new InvalidOperationException($"Unknown MIXAL operator {operation.ToString()}")
 			};
-			value = new NumberValue((long)(result % WordModulus));
+			left = result % WordModulus;
 		}
 
-		return value;
+		return new NumberValue((long)left);
 	}
 
 	private static bool IsOperator(char value) => value is '+' or '-' or '*' or '/' or ':';
