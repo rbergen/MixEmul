@@ -121,7 +121,101 @@ The existing normalization paths can branch straight to `EXIT`. Convert the prep
 
 A diagnostic halt could replace the fault path. The four named informational messages cannot be reconstructed from one returned bit. Decide separately whether to retain those messages through optional diagnostic metadata. Do not introduce a hidden list of arithmetic labels in the dispatcher.
 
-### A new operation as a design test
+## Bitwise operations in plain MIXAL
+
+**Implement these three predefined instructions before `FSQRT`.** Each takes A and V, returns A alone and works on the 30 magnitude bits. Preserve the sign of rA even when the magnitude becomes zero. Ignore the sign of V. The caller's overflow toggle and comparison indicator survive, although the routine uses overflow internally.
+
+| Entry | C,F | Proposed main ticks | Inputs | Outputs | Result bit |
+|---|---|---:|---|---|---|
+| AND | 5,3 | 2 | A,V | A | Both bits set |
+| OR | 5,4 | 2 | A,V | A | At least one set |
+| XOR | 5,5 | 2 | A,V | A | Exactly one set |
+
+Knuth specifies the sign rule and two units of time for `XOR` in *The Art of Computer Programming*, volume 1, third edition, §2.5, exercise 28 (p. 455). Using the same timing and sign rule for `AND` and `OR` is a MixEmul proposal. The [encoding map](InstructionEncoding.md) distinguishes the assigned and conventional field numbers.
+
+### How to read one bit without a bit instruction
+
+Double a positive magnitude by adding it to itself. In a six-bit-byte MIX machine the result wraps modulo 2³⁰. The bit that fell off the left end is now in the overflow toggle. `JNOV` tests and clears it. Repeat for the other word. There is no need for binary shifts, parity jumps, multiplication, division or any extension instruction.
+
+The pair of bits has a sum of 0, 1 or 2. That sum is enough to evaluate any of these three symmetric operations. The six words `0 0 1 0 1 1` contain three overlapping truth tables.
+
+| Operation | Starting offset | Sum 0 | Sum 1 | Sum 2 |
+|---|---:|---:|---:|---:|
+| AND | 0 | 0 | 0 | 1 |
+| OR | 3 | 0 | 1 | 1 |
+| XOR | 1 | 0 | 1 | 0 |
+
+For example, with rA = −10 and V = +12, the low four bits are `1010` and `1100`. Their sums from left to right are 2, 1, 1, 0. The three rows give −8, −14 and −6 respectively. Equal magnitudes under XOR with a negative accumulator produce **negative zero**.
+
+### A runnable experiment for 0.6.0.0
+
+This standalone test uses only existing MIX instructions. `AND`, `OR` and `XOR` are location labels. Set rA and the word `VALUE` at address 41, set the PC to 0, 2 or 4 respectively and stop at 42 before `HLT`. For the proposed module, replace `VALUE` with `[V]`, drop its storage word and reuse the common exit. The ordinary program does not emulate caller restoration.
+
+```text
+        ORIG    0
+AND     ENT1    0
+        JMP     START
+OR      ENT1    3
+        JMP     START
+XOR     ENT1    1
+START   STA     RESULT
+        LDA     RESULT(1:5)
+        STA     LEFT
+        STZ     RESULT(1:5)
+        LDA     VALUE(1:5)
+        STA     RIGHT
+        ENT3    30
+        JOV     LOOP
+LOOP    ENT2    0,1
+        LDA     LEFT
+        ADD     LEFT
+        STA     LEFT
+        JNOV    SECOND
+        INC2    1
+SECOND  LDA     RIGHT
+        ADD     RIGHT
+        STA     RIGHT
+        JNOV    APPEND
+        INC2    1
+APPEND  LDA     RESULT(1:5)
+        ADD     RESULT(1:5)
+        ADD     TABLE,2
+        STA     RESULT(1:5)
+        DEC3    1
+        J3P     LOOP
+        LDA     RESULT
+        JMP     EXIT
+TABLE   CON     0
+        CON     0
+        CON     1
+        CON     0
+        CON     1
+        CON     1
+LEFT    CON     0
+RIGHT   CON     0
+RESULT  CON     0
+VALUE   CON     0
+EXIT    HLT     0
+        END     AND
+```
+
+`RESULT` is initialized with the accumulator sign and a cleared magnitude. Fields (1:5) omit the sign on both loads and stores. The initial `JOV` clears any old overflow, with either path reaching `LOOP`. Each iteration starts rI2 at the chosen table offset, increments it once per carry and appends the selected bit by doubling the partial result and adding 0 or 1. After k iterations the result magnitude contains exactly the first k output bits. It always fits, so neither result addition can leave a spurious carry for the next iteration.
+
+### Cost and verification
+
+The standalone listing uses 43 words. Of these, **41 words** are shared code, table and scratch space, plus one test operand and one halt placeholder. A separate driver assembled the listing with the unchanged Release assembler and stepped the synchronous main machine until the PC reached `EXIT`. It compared both magnitude and sign against host-language bitwise operations. No host code participated in the MIXAL calculation.
+
+| Entry | Trials passed | MIX instructions executed | Ordinary MIX ticks |
+|---|---:|---:|---:|
+| AND | 4,724 | 462–522 | 769–829 |
+| OR | 4,724 | 462–522 | 769–829 |
+| XOR | 4,724 | 461–521 | 768–828 |
+
+Each operation used 25 pairs drawn from zero, one, all ones and the two alternating masks, all 900 pairs of single-bit positions, and 256 pseudorandom magnitude pairs. Each pair ran under all four sign combinations. The driver also varied initial overflow. This covers 14,172 trials, not every possible word pair. The bounds follow from the loop. Each set bit across both inputs costs one extra `INC2`, for at most 60 extra ticks. XOR falls through into setup, saving one jump.
+
+For an ordinary program, spending roughly 800 ticks to combine two words is expensive. As a visible MIXAL model of a two-tick hardware instruction, the loop is practical to study and modest in storage. The host still executes hundreds of instructions per call. The proposed two-tick charge does not imply a corresponding wall-clock speedup. Profile extension-heavy programs before drawing conclusions about interactive speed.
+
+## Next experiment after the bitwise family
 
 `FSQRT` at (5,8) could request A and return A,OV. Its MIXAL code could call local fraction and normalization routines, but executing the encoded `FDIV` from inside the implementation would be a nested extension call. For a test, convert 144 with `FLOT`, perform `FSQRT`, then `FIX`. Expect integer 12. Specify negative input, signed zero, rounding and timing before adopting the instruction. This is a feasibility example, not a new standard opcode.
 
@@ -131,4 +225,4 @@ A diagnostic halt could replace the fault path. The four named informational mes
 - Compare `FDIV` by zero, `FIX` overflow and `FLOT` with incoming overflow. Do not require an undefined arithmetic result to be a useful quotient.
 - Pause before the second normalization and edit the addressed main word. Today the coordinator retains a reference until that phase. A snapshot deliberately removes this dependency. Document the changed debugger behaviour.
 - Repeat the [lifecycle tests](../tests/MixAssembler.Tests/FloatingPointExecutionTests.cs) and [module execution tests](../tests/MixLib.Tests/Execution/ModuleExecutionTests.cs) with redirected execution, a failed load, cancellation and reset. Verify that stop and resume do not charge main time twice.
-- Measure the resulting listing including literals, scratch, input slots and return storage against the configured capacity. Changed local addresses, breakpoint sequences and profile counts are expected. Main timing and caller restoration remain the comparison points.
+- Size the default allocation from the resulting listing including literals, scratch, input slots and return storage. Respect an explicitly configured capacity. Changed local addresses, breakpoint sequences and profile counts are expected. Main timing and caller restoration remain the comparison points.

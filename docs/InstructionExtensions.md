@@ -4,7 +4,7 @@
 
 [Current architecture](Architecture.md) · [Encoding map](InstructionEncoding.md) · [Calling convention](ExtensionContract.md)
 
-Could a MIXAL programmer install a square-root instruction without building MixEmul? The proposed answer is yes. The programmer chooses an available word encoding, declares the inputs, outputs and cost, and writes the algorithm in MIXAL. The assembler, debugger and executor then agree on what that word means.
+How would a MIXAL programmer add an instruction without building MixEmul? For a predefined operation such as `XOR`, select its name and supply the MIXAL routine. For a custom operation such as `FSQRT`, also choose an available encoding and declare the inputs, outputs and cost. The assembler, debugger and executor then agree on what that word means.
 
 This document describes a possible successor to the [existing floating-point module](FloatingPoint.md). None of the new syntax or configuration controls described here is implemented in 0.6.0.0. The policies below record design decisions. Examples of syntax and recommendations for unresolved details are identified separately.
 
@@ -21,23 +21,25 @@ Keep two questions separate. **Who defines the instruction?** determines its ide
 | Category | Definition owner | Activation |
 |---|---|---|
 | Standard MIX and existing native operations, including `INT` | Hardcoded in MixEmul | Always available |
-| `FADD`, `FSUB`, `FMUL`, `FDIV`, `FLOT`, `FIX`, `FCMP` | Hardcoded mnemonic, opcode, field, ticks, inputs and outputs | Select each by name from JSON or an enabled definition comment |
-| `AND`, `OR`, `XOR` | Names and pairs reserved for future built-ins | Unavailable until implemented |
+| `FADD`, `FSUB`, `FMUL`, `FDIV`, `FLOT`, `FIX`, `FCMP`, `AND`, `OR`, `XOR` | Hardcoded mnemonic, opcode, field, ticks, inputs and outputs | Select each by name from JSON or an enabled definition comment |
 | User-defined computations | Full record in JSON or an enabled comment | Active after validation and successful module load |
 
 A bare `FADD` in a definition source is a selection, never a request to register an unknown operation. Supplying a full definition for `FADD` is a redefinition even if every property happens to match. An omitted mnemonic is absent from the active instruction set, exactly as if it had never been defined. Its catalogue entry supplies metadata only when selected. For instance, without `FADD`, `ADD 100(6)` remains an integer operation. The [encoding map](InstructionEncoding.md) explains why this matters for `ADD` with field 6.
+
+All ten predefined operations follow the same rules. Seven have MIXAL implementations in 0.6.0.0. The three bitwise operations are proposed additions. Sharing one routine does not require selecting the entire family. For example, selecting `XOR` alone does not install `AND` or `OR`.
 
 Selecting only `FLOT` and `FIX` is legitimate. The image may still contain `FADD` as a label or use its code as a local subroutine. Neither makes `FADD` available to a caller. Omitting an operation from JSON is sufficient only if no enabled comment selects it. With comment discovery off, JSON is the sole source of selections.
 
 ## Developing and persisting an instruction
 
-The following **illustrative syntax** describes the same machine twice. Use one source or the other for each record. The example selects two built-in conversions and defines a new instruction with a tentative cost of 20 main ticks.
+The following **illustrative syntax** describes the same machine twice. Use one source or the other for each record. The example selects two predefined conversions and one bitwise operation and defines a new instruction with a tentative cost of 20 main ticks.
 
 ```json
 {
   "instructions": [
     "FLOT",
     "FIX",
+    "XOR",
     {
       "mnemonic": "FSQRT",
       "opcode": 5,
@@ -53,13 +55,14 @@ The following **illustrative syntax** describes the same machine twice. Use one 
 ```text
 * @INSTRUCTION FLOT
 * @INSTRUCTION FIX
+* @INSTRUCTION XOR
 * @INSTRUCTION FSQRT 5 8 20 A A,OV
 ```
 
 Both sources would produce either a built-in selection or a complete custom definition. The proposed full comment order is mnemonic, opcode, field, ticks, inputs, outputs. Use comma-separated resource names and a dash for an empty list. Require a global label usable as an entry point. Validate the range of both bytes, positive tick count, known resources and permitted directions. Keep source location and provenance for diagnostics. A JSON path or MIXAL line number should lead back to the conflicting record.
 
 1. Enable comment discovery for the extension module. Add the comment and the routine to its MIXAL source. Reload the module while idle.
-2. Assemble a separate test program using `FLOT`, `FSQRT` and `FIX`. Check the result, timing and preserved registers. An ordinary source file cannot install an instruction.
+2. Assemble a separate test program using `FLOT`, `FSQRT` and `FIX`. Test `XOR` separately with a known mask. Check the result, timing and preserved registers. An ordinary source file cannot install an instruction.
 3. Select definitions to persist. Store built-ins as names and custom instructions as full records. Preserve unrelated JSON entries. Validate the complete candidate before saving it. The MIXAL implementation stays in the source file.
 4. Display **Restart required** after a configuration change. The current session continues using its active definitions. After restart the JSON wins. If the matching comment remains, warn and ignore it. The user may remove it or turn off comment discovery.
 
@@ -112,8 +115,16 @@ A reload starts from the **startup JSON snapshot**, then adds comments from the 
 | [Floating-point coordinator](../src/MixLib/Instruction/FloatingPointInstructions.cs) | Move arithmetic preparation, arithmetic conditions and internal subroutine conventions to MIXAL |
 | [Runtime settings](../src/MixEmul/Settings/RuntimeSettings.cs) | Distinguish active settings, next-start settings and the comment discovery switch |
 
+## Implementation order
+
+1. Migrate the seven floating-point operations to the general calling convention. Preserve their observable behaviour and remove the host's knowledge of their algorithms.
+2. **Implement AND, OR and XOR before FSQRT.** They exercise a second family with the same input word, register restoration and timing rules. The [plain MIXAL experiment](ExtensionContract.md#bitwise-operations-in-plain-mixal) gives all three a shared implementation. Verify that selecting one, all or none works alongside any floating-point subset. The host should need only their catalogue entries.
+3. Develop `FSQRT` as a custom instruction. This tests the complete comment-to-JSON workflow and local reuse of arithmetic subroutines, without adding a predefined entry.
+
+Choose the default memory allocation after assembling the combined program, including generated words, working storage and input slots. The current 200-word default was chosen around the original floating-point listing. Retain the configurable limit and diagnose insufficient space for a particular image. There is no design requirement to squeeze the new listing into 200 words.
+
 ## Migration and review
 
 Proposed distribution defaults would explicitly select all seven shipped operations and supply a migrated MIXAL image. That preserves the familiar initial machine without treating omission as consent. Keep a user's explicit empty selection empty. Existing custom files can depend on multiple host entries and special labels. Detect or document incompatible files and preserve originals. Do not silently run an old listing under new operand semantics.
 
-Before implementation, settle the syntax, reserved input storage, diagnostic convention, reload invalidation and migration of existing preferences. Test one custom operation alongside a subset of the seven, with comments both enabled and disabled. A useful end-to-end test is to develop `MAX` from the [worked example](ExtensionContract.md), persist it, restart, observe the duplicate warning, remove the comment and reproduce the same word and result. A second test should break the JSON with a standard redefinition and verify that no extension survives startup.
+Before implementation, settle the syntax, reserved input storage, diagnostic convention, reload invalidation and migration of existing preferences. Test one custom operation alongside a subset of the ten predefined operations, with comments both enabled and disabled. A useful end-to-end test is to develop `MAX` from the [worked example](ExtensionContract.md), persist it, restart, observe the duplicate warning, remove the comment and reproduce the same word and result. A second test should break the JSON with a standard redefinition and verify that no extension survives startup.

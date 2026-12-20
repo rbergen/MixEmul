@@ -55,18 +55,18 @@ The remaining two floating-point operations occupy (5,6) and (5,7). Also protect
 
 ## From classification to admission
 
-There are three different reasons to protect a word. A standard instruction is always present. A built-in extension has a permanent identity but needs explicit activation. A future built-in has a reservation only.
+Standard instructions are always present. All ten predefined extensions have fixed identities and require explicit selection. Only the seven floating-point operations appear in the baseline P count. The other three move from U to P when selected under the proposal.
 
 | Name | C,F | Status in this proposal |
 |---|---|---|
 | `FADD`, `FSUB`, `FMUL`, `FDIV` | 1–4 respectively, F = 6 | Select independently by bare mnemonic |
 | `FLOT`, `FIX` | 5,6 and 5,7 | Select independently by bare mnemonic |
 | `FCMP` | 56,6 | Select independently by bare mnemonic |
-| `AND` | 5,3 | Reserved for future built-in |
-| `OR` | 5,4 | Reserved for future built-in |
-| `XOR` | 5,5 | Reserved for future built-in |
+| `AND` | 5,3 | Select independently by bare mnemonic |
+| `OR` | 5,4 | Select independently by bare mnemonic |
+| `XOR` | 5,5 | Select independently by bare mnemonic |
 
-Reserve both names and pairs. Knuth assigns `XOR` (5,5) in volume 1, §2.5, exercise 28. The choices for `AND` and `OR` follow a historical interpreter convention, documented in the [comparative opcode table](https://esolangs.org/wiki/MIX_%28Knuth%29). They are MixEmul policy, not assignments attributed here to Knuth. None of the three is implemented or selectable today.
+Reserve both names and pairs. Knuth assigns `XOR` (5,5) in volume 1, §2.5, exercise 28. The choices for `AND` and `OR` follow a historical interpreter convention, documented in the [comparative opcode table](https://esolangs.org/wiki/MIX_%28Knuth%29). They are MixEmul policy, not assignments attributed here to Knuth. None of the three ships in 0.6.0.0. Implement them as a family before experimenting with `FSQRT` at (5,8). See the [MIXAL feasibility test](ExtensionContract.md#bitwise-operations-in-plain-mixal).
 
 ### Omission means absence
 
@@ -81,10 +81,13 @@ Install a fixed-field definition only when selected. With `FADD` omitted, `FADD 
 | FCMP | 56,6 | CMPA with field 6 |
 | FLOT | 5,6 | No match |
 | FIX | 5,7 | No match |
+| AND | 5,3 | No match |
+| OR | 5,4 | No match |
+| XOR | 5,5 | No match |
 
-Under this rule, omitting all seven leaves **151 mnemonics and 1,175 accepted pairs** before custom definitions. Only two pairs lose their match. Five change which operation owns them. This is why a change to the selected set can alter the meaning of an already assembled program even when every word still validates.
+Under this rule, omitting all ten leaves **151 mnemonics and 1,175 accepted pairs** before custom definitions. Relative to the shipped baseline, only the conversion pairs lose their match. Five pairs change which operation owns them. With all ten selected, there are **161 mnemonics and 1,180 accepted pairs**. Each selected bitwise operation adds one mnemonic and one pair. This is why a change to the selected set can alter the meaning of an already assembled program even when every word still validates.
 
-The three future reservations reduce the baseline's 1,108 U pairs to **1,105**. Count custom candidates against the baseline so an omitted conversion never gets reassigned by accident. This is a proposed registration policy, independent of ordinary decoding.
+Reserving the three bitwise pairs for predefined use reduces the baseline's 1,108 U pairs to **1,105**. Count custom candidates against the baseline so an omitted conversion never gets reassigned by accident. This is a proposed registration policy, independent of ordinary decoding.
 
 For a first implementation I recommend accepting **only U pairs after reservations**. This conserves the diagnostic meaning of a malformed field or unit number. It also avoids silently turning a bad `OUT` into an arithmetic instruction. This policy is deliberately stricter than the collision test. The 1,596 XW pairs and 215 invalid unit selections would remain available for a later policy decision. A pair in a jump opcode family conveys no permission to change the caller's PC.
 
@@ -124,7 +127,7 @@ Compare each P decision with the field sets above, then count X and U separately
 
 The audit checked every accepted pair against an independent range predicate and grouped the decoder results by their 64-field patterns. It did not execute 4,096 instructions. For example, `IN` can pass unit validation and still fail at runtime because a printer has no input direction.
 
-For implementation, extend [InstructionSetTests](../tests/MixLib.Tests/InstructionSetTests.cs) and [OperandDiagnosticTests](../tests/MixAssembler.Tests/OperandDiagnosticTests.cs). Repeat the sweep with extensions enabled and disabled. All base words must retain their mnemonic, validation result and formatting. Test the seven selectable operations in all 128 activation subsets, particularly the missing exact matches. Only those seven and explicitly admitted pairs may change. Test invalid indexes separately, including index 7. A bad index never frees an otherwise valid pair. Verify that removing a definition restores its original decoder result.
+For implementation, extend [InstructionSetTests](../tests/MixLib.Tests/InstructionSetTests.cs) and [OperandDiagnosticTests](../tests/MixAssembler.Tests/OperandDiagnosticTests.cs). Repeat the sweep with extensions enabled and disabled. All base words must retain their mnemonic, validation result and formatting. Test all 1,024 subsets of the ten predefined operations, including the eight bitwise subsets for each floating-point selection. Only those ten and explicitly admitted pairs may change. Test invalid indexes separately, including index 7. A bad index never frees an otherwise valid pair. Verify that removing a definition restores its original decoder result.
 
 ### References
 
