@@ -300,7 +300,7 @@ The [shipped program](../src/MixEmul/extensions.mixal) declares its own square r
 * @INSTRUCTION FSQRT 5 8 20 A A,OV
 ~~~
 
-With the shipped JSON, enable **Process instruction comments** and choose **Reload** before assembling this example. Save any work first because a changed instruction set resets the main machine.
+With the shipped JSON, enable ‘Process instruction comments’ and choose Reload before assembling this example. Save any work first because a changed instruction set resets the main machine.
 
 ~~~text
         ENTA    144

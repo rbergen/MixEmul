@@ -11,7 +11,7 @@ Speaking of I/O, all 21 MIX I/O devices (tapes, disks, card reader, card punch, 
 
 MixEmul lets you edit the contents of MIX's registers and memory before, during and after program execution using a number of editor types and review device status in a single glance. It includes a breakpoint feature and allows programs to be run in the background. It includes the GO button functionality, supports interrupts and instruction extensions written in MIXAL, performs execution profiling and it’s even mildly configurable.
 
-Oh, I'd almost forget, it incorporates a MIXAL assembler too. Choose **File → New** (Ctrl+N) to write a program in MixEmul or **File → Open** (Ctrl+O) to open an existing MIXAL file. The editor checks your work as you type. Choose **Confirm** to assemble the draft and **Load** to put it in memory.
+Oh, I'd almost forget, it incorporates a MIXAL assembler too. You can start a program of your own or open an existing MIXAL file using the New and Open options in the File menu. The editor checks your work as you type. The Confirm button assembles the program and the Load button puts it in memory.
 
 In a few words: MixEmul contains all the features that I think I need to be able to better absorb the contents of the TAOCP books.
 
@@ -32,7 +32,7 @@ Start with the [0.7.0.0 user manual](docs/MixEmul%20Documentation%200.7.0.0.pdf)
 
 Follow a program from MIXAL source to execution in the [architecture guide](docs/Architecture.md). Its [worked examples](docs/Architecture.md#choose-a-walkthrough) cover assembly, instruction timing, interrupts, devices and GUI synchronization. To see MIXAL implement floating-point arithmetic, [step through an addition](docs/FloatingPoint.md).
 
-Use **Tools → Instruction extensions** to [configure the instruction set](docs/InstructionExtensions.md#configuring-instructions-with-json). The supplied JSON enables the seven floating-point instructions. You can enable `AND`, `OR` and `XOR` individually. To try the supplied [square-root example](docs/ExtensionContract.md#fsqrt-in-mixal), enable **Process instruction comments** and click **Reload**. JSON changes take effect after restart. To develop an instruction without restarting, [declare it in a module comment](docs/InstructionExtensions.md#try-the-comment-workflow) and reload the module.
+Use the Instruction extensions option in the Tools menu to [configure the instruction set](docs/InstructionExtensions.md#configuring-instructions-with-json). The supplied JSON enables the seven floating-point instructions. You can enable `AND`, `OR` and `XOR` individually. To try the supplied [square-root example](docs/ExtensionContract.md#fsqrt-in-mixal), enable ‘Process instruction comments’ and click Reload. JSON changes take effect after restart. To develop an instruction without restarting, [declare it in a module comment](docs/InstructionExtensions.md#try-the-comment-workflow) and reload the module.
 
 ## Can I support the author?
 

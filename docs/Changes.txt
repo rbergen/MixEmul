@@ -11,13 +11,13 @@ x: Bugfix
 
 0.7.0.0 (unreleased)
 ! Extract the complete package into a new folder. Back up any changes to floatingpoint.mixal. The new extensions.mixal replaces it and uses a different calling convention. Port custom routines before using them with this version.
-! The extension module now defaults to 320 program words. Existing memory size preferences are retained. If you explicitly set 200 or 256 words, restore the default in Tools > Preferences and restart.
+! The extension module now defaults to 320 program words. Existing memory size preferences are retained. If you explicitly set 200 or 256 words, restore the default in Preferences and restart.
 ! Changing the active instruction set on Reload requires a reset and reassembly of the main program. Save your source first. Saving instructions.json takes effect on restart. Reset does not apply pending JSON changes.
 ! MixLib users should update references to ExtensionModule, Mix.ExtensionModule, SetExtensionModuleEnabled and the renamed ModuleSettings properties. FieldSpec.FloatingPoint was removed. Use the instruction set for the target memory to decode a word.
-+ Define instructions in MIXAL with @INSTRUCTION comments or in instructions.json. Inspect, edit and validate the configuration under Tools > Instruction extensions. Reload the module while idle and save selected declarations to JSON.
++ Define instructions in MIXAL with @INSTRUCTION comments or in instructions.json. Inspect, edit and validate the configuration in the Instruction extensions window. Reload the module while idle and save selected declarations to JSON.
 + The seven floating-point operations remain enabled by default. AND, OR and XOR are available individually. The module supplies a NAND implementation and the package includes an alternative in bitwise-arithmetic.mixal.
 + Try the custom FSQRT instruction by enabling Process instruction comments and clicking Reload. Chapter 6 of the manual walks through the square root of 144.
-+ Write MIXAL directly in MixEmul. File > New (Ctrl+N) starts a program and File > Open (Ctrl+O) reads an existing file. Save (Ctrl+S) lets you keep a draft even when it contains errors.
++ Write MIXAL directly in MixEmul. Use New or Open in the File menu to start a program or read an existing one. You can save the source even if it still contains errors.
 + Both editors show line numbers, syntax coloring and live diagnostics. Select a message to locate its source. Type in the preview to edit and click Confirm to check the result.
 * The Extensions memory tab replaces Floating Point. Inspect routine symbols, set breakpoints and compare module profiling counts separately from the ticks charged to the main program.
 * The module receives declared register inputs and can read snapshots of the instruction and addressed word through [I] and [V]. Only declared outputs are returned.

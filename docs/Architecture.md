@@ -64,7 +64,7 @@ The programs have different relationships to the machine. Control code uses the 
 
 ## 2. Assemble, inspect and load
 
-**File → New...** (Ctrl+N) starts a blank MIXAL program. **File → Open...** (Ctrl+O) opens an existing file in the assembly preview. Both shortcuts also work inside the editor. **Save...** (Ctrl+S) below the source is enabled whenever the text differs from the new, opened or last saved version, including unfinished drafts. The save dialog defaults to the last opened or saved file.
+The New and Open options in the File menu share the Enter program window. New starts with a blank editor. Open assembles the selected file and shows the listing. The Save button is enabled whenever the source differs from the original or last saved version, including unfinished drafts. The save dialog defaults to the last opened or saved file.
 
 The dialog uses `ProgramLoader.ReadProgram` to read the file and `ProgramLoader.AssembleSource` to assemble the draft with the active instruction set. The assembler can return useful information even when it cannot supply an executable program.
 
@@ -77,19 +77,19 @@ The dialog uses `ProgramLoader.ReadProgram` to read the file and `ProgramLoader.
 
 `Parser.AppendGeneratedWords` allocates in symbol-table order. Literals carry a sign and magnitude, while implicit variables start at zero. `ParsedSourceLine.Format` supplies the listing attached to an instruction. The text next to a memory word records its origin. After a store or an edit, the **current word** determines execution, even if the source text still describes the old value.
 
-Typing, pasting, cutting or deleting in the listing switches to the original MIXAL source and applies the edit there. The preview maps both ends of a selection through the original field positions and transfers the scroll position. This preserves spacing and case even when the listing aligns fields or capitalizes mnemonics. **Edit** also opens the draft and prioritizes a selected finding. The editor uses the assembler’s field scanner for syntax highlighting. After half a second without typing, it assembles the draft to refresh errors and warnings. Selecting a finding locates the text using the original field positions. The automatic check leaves the caret, undo history and machine state alone.
+Typing, pasting, cutting or deleting in the listing switches to the original MIXAL source and applies the edit there. The preview maps both ends of a selection through the original field positions and transfers the scroll position. This preserves spacing and case even when the listing aligns fields or capitalizes mnemonics. Edit also opens the draft and prioritizes a selected finding. The editor uses the assembler’s field scanner for syntax highlighting. After half a second without typing, it assembles the draft to refresh errors and warnings. Selecting a finding locates the text using the original field positions. The automatic check leaves the caret, undo history and machine state alone.
 
 Both dialogs use [SourcePreview](../src/MixEmul/Components/SourcePreview.cs) to transfer selections and scroll positions between the listing and the draft. MIXAL needs a column mapping in each direction because the listing aligns fields. [SyntaxEditor](../src/MixEmul/Components/SyntaxEditor.cs) schedules validation after a pause in typing. [RichEditFormatting](../src/MixEmul/Components/RichEditFormatting.cs) applies colors and diagnostic underlines without changing the selection or recording formatting in the undo history.
 
 [SourceDocument](../src/MixEmul/SourceDocument.cs) retains the original bytes, encoding and line ending. Saving back to the same file checks those bytes under a read lock before publication. Importing JSON changes the draft while the local configuration remains the save destination. If the editor started from the bundled defaults, saving requires the local file to still be absent.
 
-**Confirm** updates the listing and enables **Load** and **Export** on success. If the source differs from the loaded or last saved version, MixEmul offers to save it. Choosing **Yes** opens the same file dialog as **Save...**. Canceling the file dialog returns to editing. Choosing **No** leaves the parsed program available to load or export without saving.
+Confirm updates the listing and enables Load and Export on success. If the source differs from the loaded or last saved version, MixEmul offers to save it. Choosing Yes opens the same file dialog as Save. Canceling the file dialog returns to editing. Choosing No leaves the parsed program available to load or export without saving.
 
-When the user chooses **Load**, `ModuleBase.LoadInstructionInstances` collects writes and checks the address layout. A rejected layout leaves the previous program in place. Instruction validation findings during loading can be warnings. The decoder validates the actual word again at execution time.
+When the user chooses Load, `ModuleBase.LoadInstructionInstances` collects writes and checks the address layout. A rejected layout leaves the previous program in place. Instruction validation findings during loading can be warnings. The decoder validates the actual word again at execution time.
 
 On acceptance, the loader clears pending instruction state, prepares memory, resets profiling counts, writes words and source annotations, and applies the entry point when present. Main memory loses its old source annotations but retains words outside the writes. The extension module loader clears its program view. **Load and Reset have different effects.** A main program can be loaded without replacing the control program or reassembling the extension routines.
 
-The **Go** button follows a different path. `Mix.PrepareLoader` initiates input from the card reader, advances the machine while the device is busy and prepares execution at address zero. This path starts from cards, not an `AssemblyResult`.
+The Go button follows a different path. `Mix.PrepareLoader` initiates input from the card reader, advances the machine while the device is busy and prepares execution at address zero. This path starts from cards, not an `AssemblyResult`.
 
 ## 3. Execute a word
 

@@ -16,7 +16,7 @@ COUNT   CON     0
         END     START
 ```
 
-Load the program and **set a breakpoint at 102 before pressing Run**. This loop has no halt. At the first stop rA is 1 and `COUNT` at 104 is still zero. The marker identifies the store that is about to execute. Press **Step** and compare the two views. The PC now points to the jump at 103 and the word at 104 contains 1. Run again to see rA reach 2 while the stored count is still 1.
+Load the program and set a breakpoint at 102 before pressing Run. This loop has no halt. At the first stop rA is 1 and `COUNT` at 104 is still zero. The marker identifies the store that is about to execute. Press Step and compare the two views. The PC now points to the jump at 103 and the word at 104 contains 1. Run again to see rA reach 2 while the stored count is still 1.
 
 Scroll away from 102 and return. The breakpoint belongs to the address, even when a different row displays it. Clear the breakpoint and run briefly, then press **Stop**. Where the loop stops determines whether the two values match. A difference of one can reflect a perfectly consistent display.
 

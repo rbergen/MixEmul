@@ -8,7 +8,7 @@ The shortest way to understand the boundary is to watch `FADD TWO`. The main PC 
 
 ## Try it in MIXAL
 
-Save the following as a separate MIXAL program. Leave the leading whitespace on lines without a label. Choose **File → Open...** to read the file and **Load** to put it in MIX memory. Use the supplied floating-point program with its default settings.
+Save the following as a separate MIXAL program. Leave the leading whitespace on lines without a label. Choose Open from the File menu to read the file and Load to put it in MIX memory. Use the supplied floating-point program with its default settings.
 
 ~~~text
         ORIG    100
@@ -24,10 +24,10 @@ TWO     CON     0
         END     START
 ~~~
 
-1. Begin with the tick counter at zero. Use **Step** five times. The main PC is now 105, the counter is 10, `rA` holds floating-point 3 and address 108 (`TWO`) holds floating-point 2. The decimal word values are 554434560 and 554172416 respectively.
-2. Open **Extensions** and set a breakpoint at `PRENORM`. Use **Run**. The editor attaches the module breakpoint manager when you first select that tab. At the first entry the main PC is still 105, the counter is 14 and `rA` contains the first operand. Run again to see the second operand at the same entry point.
+1. Begin with the tick counter at zero. Use Step five times. The main PC is now 105, the counter is 10, `rA` holds floating-point 3 and address 108 (`TWO`) holds floating-point 2. The decimal word values are 554434560 and 554172416 respectively.
+2. Open Extensions and set a breakpoint at `PRENORM`. Use Run. The editor attaches the module breakpoint manager when you first select that tab. At the first entry the main PC is still 105, the counter is 14 and `rA` contains the first operand. Run again to see the second operand at the same entry point.
 3. Set a breakpoint at `FPLUS` in module memory. Continue. Before the addition body runs, inspect **module word `ACC`** and **register `rA`**. The first holds 3 and the second holds 2, both in floating-point representation. The operand order matters for subtraction and division.
-4. Clear the module breakpoints. Use **Tick** to follow the implementation, or **Step** to finish the pending main instruction. When the main PC reaches 106, `rA` holds floating-point 5 (554958848). The tick counter is still 14.
+4. Clear the module breakpoints. Use Tick to follow the implementation, or Step to finish the pending main instruction. When the main PC reaches 106, `rA` holds floating-point 5 (554958848). The tick counter is still 14.
 5. Step through `FIX`. At address 107, before `HLT`, `rA` holds integer 5 and the counter reads 17. Stop here when comparing timings, since halting can also advance time.
 
 To read these words, split the five bytes into one exponent byte and four fraction bytes. For the normalized positive values here the exponent byte is 33, the bias is 32 and the first fraction byte is 2, 3 or 5. The remaining bytes are zero. Thus `+ 33 03 00 00 00` represents `(3/64) × 64^(33−32) = 3`. These are decimal byte values. The large decimal number in the word editor is the integer interpretation of the same bits.
@@ -75,7 +75,7 @@ A denotes the accumulator, CI the comparison indicator and OV the overflow toggl
 | N+7 | 327 | Caller’s `rX` |
 | N+8 | 328 | Packed address, indicators and `rJ` |
 
-The module’s `Memory` view excludes the nine save words. `FullMemory` includes them and backs the **Extensions** memory editor. Treat the last nine words as reserved even if the editor displays them. Altering the saved copy while stopped can change what the caller gets back.
+The module’s `Memory` view excludes the nine save words. `FullMemory` includes them and backs the Extensions memory editor. Treat the last nine words as reserved even if the editor displays them. Altering the saved copy while stopped can change what the caller gets back.
 
 [Registers.SaveToMemory](../src/MixLib/Registers.cs) uses the same layout as interrupt handling. For a module call the sign and bytes 1–2 hold **+0**, byte 3 encodes Less = 1, Greater = 2 and overflow = 4 (Equal contributes zero), and bytes 4–5 hold `rJ`. The main PC stays at the call site. There is no return address to retrieve from the packed word.
 

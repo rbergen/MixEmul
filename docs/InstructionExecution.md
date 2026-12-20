@@ -2,7 +2,7 @@
 
 [Architecture](Architecture.md) · [Assembler](Assembler.md) · [Interrupts](Interrupts.md)
 
-A MIX instruction occupies one word. Does one press of **Tick** execute it? Try this program in MixEmul. Load it and use **Step** once to set rI1. Then use **Tick** five times. Watch locations 100 through 102 and the first index register together.
+A MIX instruction occupies one word. Does one press of Tick execute it? Try this program in MixEmul. Load it and use Step once to set rI1. Then use Tick five times. Watch locations 100 through 102 and the first index register together.
 
 ```text
         ORIG    0
@@ -60,7 +60,7 @@ Count from the end of `ENT1`. The table shows state **after** each tick.
 
 [ModuleBase.ExecuteInstruction](../src/MixLib/Modules/ModuleBase.cs) interprets the execution method's Boolean result as permission to advance the PC. A false result needs more context. A pending transfer still has work to do. A jump has already supplied the next PC and sets `CompletedWithoutAdvance`. Even a jump to itself can complete. Comparing two PC values would miss it.
 
-With profiling enabled, check the counters on word 1. After tick 4 it has accumulated four ticks and zero completions. After tick 5 it has five ticks and one completion. **Step** from the start of the move reaches that same boundary in one request. A [queued interrupt](Interrupts.md) waits through both halves of every copy.
+With profiling enabled, check the counters on word 1. After tick 4 it has accumulated four ticks and zero completions. After tick 5 it has five ticks and one completion. Step from the start of the move reaches that same boundary in one request. A [queued interrupt](Interrupts.md) waits through both halves of every copy.
 
 A failed transfer can leave a visible prefix. Set rI1 to 3999 and use `MOVE 101(2)`. The copy to 3999 succeeds, rI1 advances to 4000, and tick 4 reports the invalid destination. The PC still points to the move. Redirecting execution discards the pending addresses.
 
