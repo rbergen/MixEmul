@@ -139,6 +139,27 @@ public class BundledProgramTests
 	}
 
 	[Fact]
+	public void CustomJsonDefinitionExecutesWithDeclaredInputsAndOutputs()
+	{
+		var instructions = InstructionConfiguration.Parse("""
+			{"instructions":[{"mnemonic":"MAX","opcode":5,"field":8,"ticks":7,
+			 "inputs":["A","V"],"outputs":["A"]}]}
+			""");
+		using var machine = Mix.CreateSynchronous(instructions);
+		var module = machine.FloatingPointModule;
+		var routine = Assembler.Assemble(["MAX CMPA [V]", " JGE EXIT", " LDA [V]", "EXIT HLT 0", " END 0"], module.Memory.Instructions);
+		module.LoadInstructionInstances(routine.Instances, routine.Symbols).Should().BeTrue();
+		var main = Assembler.Assemble([" MAX 100", " END 0"], instructions);
+		machine.LoadInstructionInstances(main.Instances, main.Symbols).Should().BeTrue();
+		machine.Registers.RA.LongValue = 3;
+		machine.Memory[100].LongValue = 9;
+		machine.StepInstruction().Should().Be(ModuleBase.RunStatus.Stepping);
+		machine.Registers.RA.LongValue.Should().Be(9);
+		machine.Registers.CompareIndicator.Should().Be(Registers.CompValues.Equal);
+		machine.TickCounter.Should().Be(7);
+	}
+
+	[Fact]
 	public void SharedPreparationLinksSurviveSuccessiveCalls()
 	{
 		using var machine = Mix.CreateSynchronous();

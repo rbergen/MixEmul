@@ -12,8 +12,6 @@ namespace MixLib
 		private readonly SortedDictionary<string, MixInstruction> mnemonicInstructionMap = [];
 		private readonly SortedDictionary<byte, List<MixInstruction>> opcodeInstructionMap = [];
 
-		private static readonly string[] defaultNames = ["FADD", "FSUB", "FMUL", "FDIV", "FLOT", "FIX", "FCMP"];
-
 		private readonly List<string> extensionNames = [];
 		internal IEnumerable<string> ExtensionNames => this.extensionNames;
 
@@ -32,8 +30,11 @@ namespace MixLib
 			return new InstructionSet(false, selections, custom);
 		}
 
-		// Existing callers retain the original seven floating-point operations.
-		public InstructionSet() : this(module: false, defaultNames, []) { }
+		// Library callers use the packaged defaults independently of the GUI's editable file.
+		public InstructionSet() : this(InstructionConfiguration.Defaults) { }
+
+		internal InstructionSet(InstructionConfiguration configuration)
+			: this(false, configuration.Selections, configuration.Custom) { }
 
 		private InstructionSet(bool module, IEnumerable<string> selections, IEnumerable<ExtensionDefinition> custom)
 		{

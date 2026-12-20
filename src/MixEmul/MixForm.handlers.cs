@@ -6,6 +6,7 @@ using MixGui.Events;
 using MixGui.Settings;
 using MixLib.Device;
 using MixLib.Instruction;
+using MixLib.Modules.Settings;
 using MixLib.Misc;
 
 namespace MixGui
@@ -167,6 +168,12 @@ namespace MixGui
 			this.teletype.TopMost |= teletypeWasOnTop;
 		}
 
+		private void InstructionSettings_Click(object sender, EventArgs e)
+		{
+			using var dialog = new InstructionSettingsForm(this.instructionSettings);
+			dialog.ShowDialog(this);
+		}
+
 		private void PreferencesMenuItem_Click(object sender, EventArgs e)
 		{
 			var pending = this.configuration.CopyForEditing();
@@ -198,8 +205,11 @@ namespace MixGui
 			this.mainMemoryEditor.ClearBreakpoints();
 			LoadControlProgram();
 
-			this.mix.FloatingPointModule?.ClearProgram();
-			ApplyFloatingPointSettings();
+			if (this.mix.FloatingPointModule is { } module)
+			{
+				module.ClearProgram();
+				this.programLoader.LoadFloatingPoint(module, ModuleSettings.FloatingPointProgramFile);
+			}
 
 			if (this.floatingPointMemoryEditor != null)
 			{

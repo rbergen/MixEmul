@@ -23,6 +23,7 @@ namespace MixGui
 		private Configuration configuration;
 		private readonly string defaultDirectory;
 		private readonly Mix mix;
+		private readonly InstructionSettings instructionSettings;
 		private readonly ProgramLoader programLoader;
 		private OpenFileDialog openProgramFileDialog;
 		private bool readOnly;
@@ -50,7 +51,8 @@ namespace MixGui
 				this.logListView.AddLogLine(new LogLine("Configuration", Severity.Warning, "Using default settings",
 					$"Could not read config.json. Automatic saving is disabled until Preferences are saved. {error}"));
 
-			this.mix = new Mix();
+			this.instructionSettings = new InstructionSettings(this.defaultDirectory);
+			this.mix = this.instructionSettings.StartMachine(this.logListView.AddLogLine);
 			this.programLoader = new ProgramLoader(this.logListView.AddLogLine, this.mix.Memory.Instructions);
 			RuntimeSettings.ApplyDevicePaths(this.configuration, this.mix.Devices);
 			this.execution = new ExecutionController(this.mix, () => this.deviceEditor.SavePendingChanges());
@@ -134,7 +136,11 @@ namespace MixGui
 			this.mix.BreakpointManager = this.mainMemoryEditor;
 
 			LoadControlProgram();
-			ApplyFloatingPointSettings();
+			if (this.mix.FloatingPointModule == null)
+			{
+				this.memoryTabControl.TabPages.Remove(this.floatingPointMemoryTab);
+				this.floatingPointMemoryTab.Dispose();
+			}
 
 			this.openProgramFileDialog = null;
 			this.sourceAndFindingsForm = null;
@@ -179,24 +185,6 @@ namespace MixGui
 		private void FindNext() => ActiveMemoryEditor.FindMatch(this.searchOptions);
 
 		private int CalculateIndexedAddress(int address, int index) => InstructionHelpers.GetValidIndexedAddress(this.mix, address, index, false);
-
-		private void ApplyFloatingPointSettings()
-		{
-			this.mix.SetFloatingPointModuleEnabled(ModuleSettings.FloatingPointEnabled);
-
-			if (this.mix.FloatingPointModule == null)
-			{
-				this.floatingPointMemoryEditor?.Dispose();
-				this.floatingPointMemoryEditor = null;
-				this.memoryTabControl.TabPages.Remove(this.floatingPointMemoryTab);
-				return;
-			}
-
-			if (!this.memoryTabControl.TabPages.Contains(this.floatingPointMemoryTab))
-				this.memoryTabControl.TabPages.Add(this.floatingPointMemoryTab);
-
-			this.programLoader.LoadFloatingPoint(this.mix.FloatingPointModule, ModuleSettings.FloatingPointProgramFile);
-		}
 
 		private void LoadControlProgram()
 			=> this.programLoader.LoadControl(this.mix, ModuleSettings.ControlProgramFile);

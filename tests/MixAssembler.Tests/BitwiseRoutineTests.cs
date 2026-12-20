@@ -40,6 +40,25 @@ public class BitwiseRoutineTests
 		Assembler.Assemble([$" {name} 100", " END 0"], instructions).Findings.ContainsErrors.Should().BeTrue();
 	}
 
+	[Fact]
+	public void AddingXorToShippedJsonActivatesOnlyThatBitwiseOperation()
+	{
+		var path = Path.Combine(AppContext.BaseDirectory, InstructionConfiguration.FileName);
+		var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path));
+		json["instructions"].AsArray().Add("XOR");
+		var set = InstructionConfiguration.Parse(json.ToJsonString());
+		using var machine = Mix.CreateSynchronous(set);
+		LoadModule(machine, false);
+		var program = Assembler.Assemble([" ENNA 10", " XOR =12=", " HLT", " END 0"], set);
+		machine.LoadInstructionInstances(program.Instances, program.Symbols).Should().BeTrue();
+		machine.StepInstruction();
+		machine.StepInstruction().Should().Be(ModuleBase.RunStatus.Stepping);
+		machine.Registers.RA.LongValue.Should().Be(-6);
+		set["AND"].Should().BeNull();
+		set["OR"].Should().BeNull();
+		set["FIX"].Should().NotBeNull();
+	}
+
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]

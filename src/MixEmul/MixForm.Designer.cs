@@ -426,6 +426,7 @@ namespace MixGui
 			//
 			toolsToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] {
 						this.preferencesToolStripMenuItem,
+						new ToolStripMenuItem("&Instruction extensions...", null, InstructionSettings_Click),
 						toolStripSeparator9,
 						this.profilingEnabledMenuItem,
 						this.profilingShowTickCountsMenuItem,

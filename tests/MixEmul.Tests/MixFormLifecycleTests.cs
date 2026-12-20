@@ -17,7 +17,7 @@ namespace MixEmul.Tests;
 [Collection("Runtime settings")]
 public class MixFormLifecycleTests
 {
-	private static Task WithForm(Action<MixForm> check) => UiThread.Run(() =>
+	private static Task WithForm(Action<MixForm> check, string instructions = null) => UiThread.Run(() =>
 	{
 		string original = DeviceSettings.DefaultDeviceFilesDirectory;
 		string originalModule = ModuleSettings.FloatingPointProgramFile;
@@ -27,6 +27,8 @@ public class MixFormLifecycleTests
 			ModuleSettings.FloatingPointProgramFile = Path.Combine(directory.FullName, "routine.mixal");
 			File.WriteAllLines(ModuleSettings.FloatingPointProgramFile, [" CON 7", "FADD NOP", "FSUB NOP", "FMUL NOP",
 				"FDIV NOP", "FCMP NOP", "FIX NOP", "FLOT NOP", "EXIT NOP", " END 0"]);
+			if (instructions != null)
+				File.WriteAllText(Path.Combine(directory.FullName, MixLib.InstructionConfiguration.FileName), instructions);
 			using var form = new MixForm(directory.FullName);
 			_ = form.Handle;
 			check(form);
@@ -41,6 +43,25 @@ public class MixFormLifecycleTests
 
 	private static T Find<T>(Control parent, string name) where T : Control
 		=> Assert.IsAssignableFrom<T>(Assert.Single(parent.Controls.Find(name, true)));
+
+	[Theory]
+	[InlineData("""{"instructions":["FIX"]}""", 2)]
+	[InlineData("""{"instructions":["FIX","ADD"]}""", 1)]
+	public Task ResetPreservesStartupSelectionAfterJsonChanges(string json, int tabCount) => WithForm(form =>
+	{
+		var tabs = Find<TabControl>(form, "mMemoryTabControl");
+		var main = tabs.TabPages[0].Controls.OfType<MemoryEditor>().Single();
+		var instructions = main.Memory.Instructions;
+		Assert.Equal(tabCount, tabs.TabCount);
+		Assert.Equal(tabCount == 2, instructions["FIX"] != null);
+		Assert.Null(instructions["FLOT"]);
+		Assert.NotNull(instructions["ADD"]);
+		var settings = new InstructionSettings(Path.GetDirectoryName(ModuleSettings.FloatingPointProgramFile));
+		settings.Save("""{"instructions":["FLOT"]}""");
+		Find<ToolStrip>(form, "mControlToolStrip").Items["mResetToolStripButton"].PerformClick();
+		Assert.Same(instructions, main.Memory.Instructions);
+		Assert.Equal(tabCount, tabs.TabCount);
+	}, json);
 
 	[Fact]
 	public Task ResetKeepsSymbolEditingConnectedToMainMemory() => WithForm(form =>

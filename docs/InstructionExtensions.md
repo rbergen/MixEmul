@@ -41,7 +41,9 @@ A bare `FADD` in a definition source is a selection, never a request to register
 
 All ten predefined operations follow the same selection rules. The [supplied module](../src/MixEmul/floatingpoint.mixal) contains all ten entry points. The default machine activates only the seven floating-point operations. The three bitwise operations are opt-in, independently of one another.
 
-The JSON file distributed with the application when configuration support is added should mirror this default exactly. The example below is the intended shipped configuration. The current implementation selects the same names in [InstructionSet](../src/MixLib/InstructionSet.cs).
+## Configuring instructions with JSON
+
+[The shipped instructions.json](../src/MixLib/instructions.json) selects exactly these operations.
 
 ~~~json
 {
@@ -49,13 +51,28 @@ The JSON file distributed with the application when configuration support is add
 }
 ~~~
 
-Keep activation comments out of the bundled module so enabling comment discovery alone cannot activate bitwise operations.
+Open **Tools → Instruction extensions** to edit the file. MixEmul looks beside `config.json` first. If that file is absent, it reads `instructions.json` beside the executable. The dialog shows where **Save** will write the file. **Open JSON** replaces the editor contents with another file for inspection or import. **Validate** checks the complete instruction set without writing it. **Save** validates again and replaces the file as a unit. Restart MixEmul to apply it. Reset retains the startup selection.
 
-Selecting only `FLOT` and `FIX` is legitimate. The image may still contain `FADD` as a label or use its code as a local subroutine. Neither makes `FADD` available to a caller. Omitting an operation from JSON is sufficient only if no enabled comment selects it. With comment discovery off, JSON is the sole source of selections.
+To try XOR, append `"XOR"` to the array after `"FCMP"`, separated by a comma. Save and restart. The supplied module already contains the routine. Try this program and inspect rA after the second instruction. Its value should be −6.
+
+~~~text
+        ENNA    10
+        XOR     =12=
+        HLT
+        END     0
+~~~
+
+Removing the name and restarting disables XOR again. Keep the existing names you want when importing a file. The editor saves the full document. An empty array selects standard MIX alone.
+
+For a custom operation, supply all six properties shown below. Use uppercase resource names and empty arrays for unused inputs or outputs. Only the listed properties are accepted. Duplicate names, encodings, properties and resources are errors. Opcode and field are integers from 0 to 63 and ticks must be positive. See the [encoding rules](InstructionEncoding.md) and [input and output contract](ExtensionContract.md). The editor validates definitions independently of the module source. At startup every selected name must have a matching entry in the assembled image, distinct from `EXIT`. A configuration or module failure leaves standard MIX available. Check the log, correct the files and restart.
+
+Library callers can pass the result of `InstructionConfiguration.Parse(json)` to `Mix` and the assembler. The library default uses an embedded copy of the same shipped file, independent of the GUI's working directory.
+
+Selecting only `FLOT` and `FIX` is legitimate. The image may still contain `FADD` as a label or use its code as a local subroutine. Neither makes `FADD` available to a caller.
 
 ## Developing and persisting an instruction
 
-The following **illustrative syntax** describes the same machine twice. Use one source or the other for each record. The example selects two predefined conversions and one bitwise operation and defines a new instruction with a tentative cost of 20 main ticks.
+The following JSON selects two predefined conversions, one bitwise operation and a custom instruction. It requires an `FSQRT` implementation in the module before startup. The following comment syntax and workflow are proposals. Comment discovery is not implemented yet.
 
 ```json
 {
@@ -110,7 +127,7 @@ flowchart TD
 
 **Runtime JSON policy.** Loading, parsing, validating and saving a file at runtime changes the proposed next configuration only. A failed runtime validation reports findings and leaves the active machine intact. Re-reading a file from disk during module reload, GUI Reset or opening a program would defeat the restart boundary. Retain the successful startup definitions separately from pending settings.
 
-**Comment policy.** Scan only when enabled and only during extension module assembly. Discover declarations before the regular two passes. The [ordinary parser](../src/MixAssembler/Parser.cs) continues to see comments. Process in source order. The first accepted claim wins. A later selection or declaration colliding by name or encoding with an existing instruction is ignored with a warning identifying the winner. Ignore the declaration alone, never the associated source lines. Duplicate MIXAL labels remain assembly errors.
+**Proposed comment policy.** Scan only when enabled and only during extension module assembly. Discover declarations before the regular two passes. The [ordinary parser](../src/MixAssembler/Parser.cs) continues to see comments. Process in source order. The first accepted claim wins. A later selection or declaration colliding by name or encoding with an existing instruction is ignored with a warning identifying the winner. Ignore the declaration alone, never the associated source lines. Duplicate MIXAL labels remain assembly errors.
 
 ### Recommended handling of remaining cases
 

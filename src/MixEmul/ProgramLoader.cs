@@ -44,7 +44,7 @@ internal sealed class ProgramLoader(Action<LogLine> log, InstructionSet instruct
 			module.FullMemory.ClearSourceLines();
 	}
 
-	public void LoadFloatingPoint(ModuleBase module, string path)
+	public bool LoadFloatingPoint(ModuleBase module, string path)
 		=> LoadModule(module, ResolveModulePath(path), "floating point program");
 
 	private static string ResolveModulePath(string path)
