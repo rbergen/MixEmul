@@ -80,7 +80,11 @@ public class InstructionSettingsTests : IDisposable
 		var reload = Find<Button>(dialog, "reloadExtensions");
 		var open = Find<Button>(dialog, "openJson");
 		Assert.Equal("&Reload", reload.Text);
+		Assert.Equal(new System.Drawing.Size(62, 23), open.Size);
 		Assert.Equal(open.Size, reload.Size);
+		Assert.Equal(open.Size, edit.Size);
+		Assert.Equal(open.PointToScreen(default).X, edit.PointToScreen(default).X);
+		Assert.Equal(5, open.PointToScreen(default).Y - reload.PointToScreen(default).Y - reload.Height);
 		Assert.Equal(open.PointToScreen(default).X, reload.PointToScreen(default).X);
 		Assert.StartsWith("{", source.Text);
 		var list = Find<ListView>(dialog, "mFindingsListView");
@@ -121,6 +125,7 @@ public class InstructionSettingsTests : IDisposable
 		Assert.Empty(list.Items);
 		int oldWidth = path.Width;
 		var split = dialog.Controls.OfType<SplitContainer>().Single();
+		Assert.Equal(80, split.Panel2.Height);
 		split.SplitterDistance = 115;
 		dialog.Size = dialog.MinimumSize;
 		Application.DoEvents();

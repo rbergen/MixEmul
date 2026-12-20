@@ -31,6 +31,10 @@ public class AssemblyDialogTests
 		Assert.True(draft.Visible);
 		var close = ButtonNamed("_closeButton");
 		var split = Assert.Single(dialog.Controls.OfType<SplitContainer>());
+		Assert.Equal(new System.Drawing.Size(568, 405), dialog.ClientSize);
+		Assert.Equal(new System.Drawing.Size(62, 23), edit.Size);
+		Assert.Equal(108, split.Panel2.Height);
+		Assert.Equal(8, dialog.ClientSize.Width - dialog.PointToClient(edit.PointToScreen(default)).X - edit.Width);
 		split.SplitterDistance = 110;
 		dialog.Size = dialog.MinimumSize;
 		Application.DoEvents();

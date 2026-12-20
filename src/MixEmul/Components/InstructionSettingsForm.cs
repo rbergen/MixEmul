@@ -20,7 +20,7 @@ internal sealed class InstructionSettingsForm : Form
 	private readonly Button edit = ActionButton("editJson", "&Edit");
 	private readonly Button append = ActionButton("appendDeclarations", "&Add to JSON");
 	private readonly CheckedListBox choices = new() { Name = "declarations", Dock = DockStyle.Fill, CheckOnClick = true, BorderStyle = BorderStyle.FixedSingle, IntegralHeight = false };
-	private readonly Panel declarations = new() { Dock = DockStyle.Top, Height = 80, Padding = new Padding(6, 2, 6, 4) };
+	private readonly Panel declarations = new() { Dock = DockStyle.Top, Height = 80, Padding = new Padding(8, 0, RightMargin, ButtonGap) };
 	private readonly TextBox sourcePath = FileBox("sourcePath");
 	private readonly Control sourceRow;
 	private bool editing;
@@ -34,8 +34,8 @@ internal sealed class InstructionSettingsForm : Form
 		StartPosition = FormStartPosition.CenterParent;
 		MinimizeBox = false;
 		ShowInTaskbar = false;
-		ClientSize = new Size(720, 550);
-		MinimumSize = new Size(510, 420);
+		ClientSize = new Size(568, 465);
+		MinimumSize = new Size(400, 420);
 		var strip = new StatusStrip();
 		strip.Items.Add(this.status);
 		this.listing = new NumberedSource(this.preview);
@@ -77,8 +77,8 @@ internal sealed class InstructionSettingsForm : Form
 
 	private static Control PathRow(string label, TextBox path, Button button)
 	{
-		var row = new Panel { Dock = DockStyle.Top, Height = 30, Padding = new Padding(6, 2, 6, 2) };
-		var field = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 5, 6, 0) };
+		var row = new Panel { Dock = DockStyle.Top, Height = ButtonHeight + ButtonGap, Padding = new Padding(8, 0, RightMargin, ButtonGap) };
+		var field = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 4, ColumnGap, 0) };
 		field.Controls.Add(path);
 		row.Controls.Add(field);
 		row.Controls.Add(new Label { Text = label, Width = 82, Dock = DockStyle.Left, TextAlign = ContentAlignment.MiddleLeft });
@@ -92,7 +92,7 @@ internal sealed class InstructionSettingsForm : Form
 
 	private Control CreateModuleRow(Configuration configuration, Func<IWin32Window, bool> reload)
 	{
-		var row = new Panel { Dock = DockStyle.Top, Height = 34, Padding = new Padding(6, 6, 6, 2) };
+		var row = new Panel { Dock = DockStyle.Top, Height = ButtonHeight + ButtonGap + 8, Padding = new Padding(8, 8, RightMargin, ButtonGap) };
 		var discover = new CheckBox
 		{
 			Name = "discoverInstructions", Text = "&Discover instruction comments", AutoSize = true,
@@ -122,7 +122,7 @@ internal sealed class InstructionSettingsForm : Form
 
 	private void AddDeclarationControls()
 	{
-		var actions = new Panel { Dock = DockStyle.Right, Width = 112, Padding = new Padding(6, 0, 0, 0) };
+		var actions = new Panel { Dock = DockStyle.Right, Width = this.append.PreferredSize.Width + ColumnGap, Padding = new Padding(ColumnGap, 0, 0, 0) };
 		this.append.Dock = DockStyle.Top;
 		actions.Controls.Add(this.append);
 		this.declarations.Controls.AddRange([this.choices, actions]);

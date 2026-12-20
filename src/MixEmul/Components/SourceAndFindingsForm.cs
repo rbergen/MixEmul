@@ -35,11 +35,10 @@ namespace MixGui.Components
 			Icon = (Icon)resources.GetObject("$this.Icon");
 			Name = "SourceAndFindingsForm";
 			Text = "Assembly result";
-			StartPosition = FormStartPosition.CenterParent;
 			MinimizeBox = false;
 			ShowInTaskbar = false;
-			ClientSize = new Size(720, 480);
-			MinimumSize = new Size(510, 340);
+			ClientSize = new Size(568, 405);
+			MinimumSize = new Size(400, 280);
 			var strip = new StatusStrip();
 			strip.Items.Add(this.toolStripStatusLabel);
 			var close = ActionButton("_closeButton", "&Close");
