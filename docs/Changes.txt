@@ -9,6 +9,20 @@ x: Bugfix
 
 =========================================
 
+0.6.0.0 (2026-12-20)
+! Device editors now preserve pending edits when a file changes externally. Resolve conflicting changes before saving.
+! If you use MixLib directly, recompile code that uses LogLine.NoAddress. It changed from -1 to int.MinValue because -1 is a valid control-mode address.
++ Included all bundled MIXAL examples in published builds
+x Fixed MIXAL symbol allocation, literal handling, expression evaluation and operand validation
+x Corrected signed arithmetic, memory bounds, instruction timing, interrupt handling and profiling
+x Fixed reset, program loading and execution cancellation, including restoration of floating-point caller state
+x Protected device files against conflicting writes and improved recovery when a file changes during a save
+x Kept memory navigation, breakpoints, registers and execution controls in sync
+x Preserved pending device edits across scrolling and applied them before execution
+x Improved preference validation and preserved settings when loading fails
+x Fixed startup when the launcher's working directory is not writable
+* Consolidated project settings and expanded regression tests for the assembler, emulator and GUI
+
 0.5.2.0 (2026-03-08)
 * Bumped all projects to .NET 10.0
 * Applied C# 14 based improvements
