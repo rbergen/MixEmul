@@ -125,12 +125,12 @@ A reload starts from the **startup JSON snapshot**, then adds comments from the 
 | [ProgramLoader](../src/MixEmul/ProgramLoader.cs) | Coordinate definition discovery, assembly, entry checks and activation. Avoid publishing half of a candidate |
 | [Instruction editor](../src/MixEmul/Components/InstructionInstanceTextBox.cs) and [memory words](../src/MixLib/Type/MemoryFullWord.cs) | Decode according to the memory being edited, including after reload and while another memory is executing |
 | [ModuleBase](../src/MixLib/Modules/ModuleBase.cs) and [Mix](../src/MixLib/Mix.cs) | Retain the execution, time, breakpoint and restoration boundaries. Dispatch all selected extensions through the same call mechanism |
-| [Floating-point coordinator](../src/MixLib/Instruction/FloatingPointInstructions.cs) | Move arithmetic preparation, arithmetic conditions and internal subroutine conventions to MIXAL |
+| [General extension call](../src/MixLib/Instruction/ExtensionCall.cs) | Transfer declared inputs and outputs. The supplied MIXAL handles arithmetic and local subroutines |
 | [Runtime settings](../src/MixEmul/Settings/RuntimeSettings.cs) | Distinguish active settings, next-start settings and the comment discovery switch |
 
 ## Implementation order
 
-1. Migrate the seven floating-point operations to the general calling convention. Preserve their observable behaviour and remove the host's knowledge of their algorithms.
+1. **Completed.** The seven floating-point operations use the [general calling convention](FloatingPoint.md).
 2. **Implement AND, OR and XOR before FSQRT.** Establish the arithmetic version as a reference. Add the module-only NAND primitive and test the Boolean version against it. Prefer the shorter NAND routines for the supplied image and retain the arithmetic listing as a runnable alternative. Verify independent selection alongside every floating-point subset. The host implements NAND once. The three public algorithms stay in MIXAL.
 3. Develop `FSQRT` as a custom instruction. This tests the complete comment-to-JSON workflow and local reuse of arithmetic subroutines, without adding a predefined entry.
 

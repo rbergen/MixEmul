@@ -26,7 +26,7 @@ namespace MixLib.Instruction
 
 		private static IMemoryFullWord ReadInput(ModuleBase module, int address)
 		{
-			if (module is FloatingPointModule { PendingCall: ExtensionCall call } && call.Read(address) is { } word)
+			if (module is FloatingPointModule { PendingCall: { } call } && call.Read(address) is { } word)
 				return word;
 
 			module.ReportRuntimeError($"Unavailable module input at {address}");

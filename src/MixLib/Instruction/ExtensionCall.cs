@@ -3,22 +3,19 @@ using MixLib.Type;
 
 namespace MixLib.Instruction;
 
-internal abstract class ModuleCall(ModuleBase.RunMode mode, MixInstruction.Instance instance)
+internal sealed class ExtensionCall
 {
-	public ModuleBase.RunMode Mode => mode;
-	public string Mnemonic { get; } = instance.Instruction.Mnemonic;
-	public long InstructionValue { get; } = instance.InstructionWord.LongValue;
-}
+	public ModuleBase.RunMode Mode { get; }
+	public long InstructionValue { get; }
 
-internal sealed class ExtensionCall : ModuleCall
-{
 	private readonly Registers transfer = new();
 	private readonly MemoryFullWord instruction;
 	private readonly MemoryFullWord value;
 
 	private ExtensionCall(ModuleBase.RunMode mode, MixInstruction.Instance instance, ExtensionResource inputs, IFullWord operand)
-		: base(mode, instance)
 	{
+		Mode = mode;
+		InstructionValue = instance.InstructionWord.LongValue;
 		if (inputs.HasFlag(ExtensionResource.I))
 		{
 			this.instruction = new MemoryFullWord(ExtensionDefinition.InstructionAddress);
@@ -46,9 +43,10 @@ internal sealed class ExtensionCall : ModuleCall
 			return false;
 		}
 
-		if (module.PendingCall is not ExtensionCall call)
+		var call = module.PendingCall;
+		if (call == null)
 		{
-			if (module.PendingCall != null || module.ResolveEntry(definition.Mnemonic) is not int entry)
+			if (module.ResolveEntry(definition.Mnemonic) is not int entry)
 			{
 				caller.ReportRuntimeError($"Expected distinct valid {definition.Mnemonic} and EXIT addresses");
 				return false;
@@ -89,7 +87,7 @@ internal sealed class ExtensionCall : ModuleCall
 			case ModuleBase.RunStatus.InvalidInstruction:
 			case ModuleBase.RunStatus.RuntimeError:
 				module.RestoreCaller();
-				caller.ReportRuntimeError($"{call.Mnemonic} failed at module address {module.ProgramCounter}");
+				caller.ReportRuntimeError($"{definition.Mnemonic} failed at module address {module.ProgramCounter}");
 				break;
 		}
 		return false;

@@ -82,8 +82,8 @@ public class ProgramCounterViewTests
 	[InlineData(false)]
 	public Task LeavingPausedModuleRefreshesRestoredRegisters(bool changeMode) => UiThread.Run(() =>
 	{
-		using var machine = Mix.CreateSynchronous();
-		var routine = Assembler.Assemble(["ACC CON 0", "PRENORM NOP", "FLOT ENTX 5", "EXIT NOP", " END 0"]);
+		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
+		var routine = Assembler.Assemble([" ORIG 2", "FLOT ENTX 5", "EXIT NOP", " END 0"]);
 		var program = Assembler.Assemble([" FLOT", " END 0"]);
 		Assert.True(machine.FloatingPointModule.LoadInstructionInstances(routine.Instances, routine.Symbols));
 		Assert.True(machine.LoadInstructionInstances(program.Instances, program.Symbols));

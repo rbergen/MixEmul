@@ -25,7 +25,8 @@ public class MixFormLifecycleTests
 		try
 		{
 			ModuleSettings.FloatingPointProgramFile = Path.Combine(directory.FullName, "routine.mixal");
-			File.WriteAllLines(ModuleSettings.FloatingPointProgramFile, ["ACC CON 7", "PRENORM NOP", "FLOT NOP", "EXIT NOP", " END 0"]);
+			File.WriteAllLines(ModuleSettings.FloatingPointProgramFile, [" CON 7", "FADD NOP", "FSUB NOP", "FMUL NOP",
+				"FDIV NOP", "FCMP NOP", "FIX NOP", "FLOT NOP", "EXIT NOP", " END 0"]);
 			using var form = new MixForm(directory.FullName);
 			_ = form.Handle;
 			check(form);

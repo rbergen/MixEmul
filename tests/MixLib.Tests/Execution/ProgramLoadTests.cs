@@ -50,13 +50,13 @@ public class ProgramLoadTests
 	[Fact]
 	public void ModuleLoadCannotOverwriteSavedRegisters()
 	{
-		using var machine = Mix.CreateSynchronous();
+		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain([]));
 		var module = new FloatingPointModule(machine);
 		int reserved = module.Memory.MaxWordIndex + 1;
 		module.FullMemory[reserved].LongValue = 42;
 		module.Memory[0].LongValue = 17;
 
-		Load(module, $" ORIG {reserved}", " CON 99", " END 0").Should().BeFalse();
+		Load(module, "EXIT NOP", $" ORIG {reserved}", " CON 99", " END 0").Should().BeFalse();
 		module.FullMemory[reserved].LongValue.Should().Be(42);
 		module.Memory[0].LongValue.Should().Be(17);
 	}

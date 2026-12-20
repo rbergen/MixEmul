@@ -60,9 +60,9 @@ public sealed class ProgramLoaderTests : IDisposable
 	[Fact]
 	public void OnlyModuleLoadingRecognizesNand()
 	{
-		using var machine = Mix.CreateSynchronous();
+		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain([]));
 		var module = new MixLib.Modules.FloatingPointModule(machine);
-		File.WriteAllLines(path, [" [NAND] 1", "ACC CON 0", "PRENORM NOP", "EXIT HLT 0", " END 0"]);
+		File.WriteAllLines(path, [" [NAND] 1", "EXIT HLT 0", " END 0"]);
 
 		Assert.True(loader.AssembleFile(path).Findings.ContainsErrors);
 		loader.LoadFloatingPoint(module, path);

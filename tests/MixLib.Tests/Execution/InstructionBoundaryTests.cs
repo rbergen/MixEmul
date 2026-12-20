@@ -97,8 +97,8 @@ public class InstructionBoundaryTests
 		try
 		{
 			ExecutionSettings.ProfilingEnabled = true;
-			using var machine = Mix.CreateSynchronous();
-			var routine = Assembler.Assemble(["ACC CON 0", "PRENORM NOP", "FLOT MUL 0", "EXIT NOP", " END 0"]);
+			using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
+			var routine = Assembler.Assemble([" ORIG 2", "FLOT MUL 0", "EXIT NOP", " END 0"]);
 			var module = machine.FloatingPointModule;
 			module.LoadInstructionInstances(routine.Instances, routine.Symbols).Should().BeTrue();
 			machine.LoadInstruction("FLOT");

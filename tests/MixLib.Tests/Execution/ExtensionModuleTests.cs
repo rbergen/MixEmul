@@ -73,7 +73,7 @@ public class ExtensionModuleTests
 	[InlineData(1 << 29, Mask, (1 << 29) - 1)]
 	public void NandUsesIndexedMagnitudeAndPreservesSignAndIndicators(int left, int right, int expected)
 	{
-		using var machine = Mix.CreateSynchronous();
+		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain([]));
 		var module = Load(machine, "[NAND] 10,2");
 		var registers = machine.Registers;
 		registers.RI2.LongValue = 2;
@@ -97,7 +97,7 @@ public class ExtensionModuleTests
 	[Fact]
 	public void InvalidModuleAddressLeavesAccumulatorUnchanged()
 	{
-		using var machine = Mix.CreateSynchronous();
+		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain([]));
 		var module = Load(machine, "[NAND] -1");
 		module.Registers.RA.LongValue = 17;
 		module.Tick();
@@ -109,7 +109,7 @@ public class ExtensionModuleTests
 	[Fact]
 	public void InstructionSearchUsesTheSameDecoderAsExecution()
 	{
-		using var machine = Mix.CreateSynchronous();
+		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain([]));
 		var module = Load(machine, "[NAND] 1");
 		machine.Memory[0] = module.Memory[0];
 		var options = new SearchParameters { SearchFields = FieldTypes.Instruction, SearchText = "NAND" };
@@ -120,7 +120,7 @@ public class ExtensionModuleTests
 	private static FloatingPointModule Load(Mix machine, string operation)
 	{
 		var module = new FloatingPointModule(machine);
-		var program = Assembler.Assemble([" " + operation, "ACC CON 0", "PRENORM NOP", "EXIT HLT 0", " END 0"], module.Memory.Instructions);
+		var program = Assembler.Assemble([" " + operation, "EXIT HLT 0", " END 0"], module.Memory.Instructions);
 		program.Findings.ContainsErrors.Should().BeFalse();
 		module.LoadInstructionInstances(program.Instances, program.Symbols).Should().BeTrue();
 		return module;

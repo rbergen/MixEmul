@@ -12,11 +12,10 @@ namespace MixLib
 		private readonly SortedDictionary<string, MixInstruction> mnemonicInstructionMap = [];
 		private readonly SortedDictionary<byte, List<MixInstruction>> opcodeInstructionMap = [];
 
-		private static readonly string[] legacyNames = ["FADD", "FSUB", "FMUL", "FDIV", "FLOT", "FIX", "FCMP"];
+		private static readonly string[] defaultNames = ["FADD", "FSUB", "FMUL", "FDIV", "FLOT", "FIX", "FCMP"];
 
 		private readonly List<string> extensionNames = [];
 		internal IEnumerable<string> ExtensionNames => this.extensionNames;
-		internal bool UsesGeneralCalls { get; }
 
 		public static InstructionSet Instance { get; } = new();
 
@@ -34,9 +33,9 @@ namespace MixLib
 		}
 
 		// Existing callers retain the original seven floating-point operations.
-		public InstructionSet() : this(module: false, legacyNames, [], legacy: true) { }
+		public InstructionSet() : this(module: false, defaultNames, []) { }
 
-		private InstructionSet(bool module, IEnumerable<string> selections, IEnumerable<ExtensionDefinition> custom, bool legacy = false)
+		private InstructionSet(bool module, IEnumerable<string> selections, IEnumerable<ExtensionDefinition> custom)
 		{
 			var fullWord = new MetaFieldSpec(true, FullWordRegister.DefaultFieldSpec);
 			var indexWord = new MetaFieldSpec(true, IndexRegister.DefaultFieldSpec);
@@ -115,7 +114,6 @@ namespace MixLib
 			AddInstruction("JRED", 38, ioMetaSpec, 1, IOInstructions.JumpIfReady, IOInstructions.InstanceValid);
 
 			// Omission leaves no entry. An existing general definition such as ADD can still match.
-			UsesGeneralCalls = !legacy;
 			foreach (string name in selections)
 			{
 				if (name == null || !ExtensionDefinition.Predefined.TryGetValue(name, out var definition))
@@ -139,7 +137,7 @@ namespace MixLib
 			{
 				this.extensionNames.Add(definition.Mnemonic);
 				AddInstruction(definition.Mnemonic, (byte)definition.Opcode, new FieldSpec(definition.Field), definition.Ticks,
-					UsesGeneralCalls ? definition.Execute : FloatingPointInstructions.DoFloatingPoint, validateIndex);
+					definition.Execute, validateIndex);
 			}
 		}
 

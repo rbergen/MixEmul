@@ -10,20 +10,13 @@ namespace MixLib.Modules
 	public class FloatingPointModule : ModuleBase
 	{
 		private const string MyModuleName = "Float";
-		private const string AccSymbol = "ACC";
-		private const string PrenormSymbol = "PRENORM";
 		private const string ExitSymbol = "EXIT";
-		private const string UnexpectedOverflowSymbol = "OFLO";
-		private const string ExponentUnderflowSymbol = "EXPUN";
-		private const string ExponentOverflowSymbol = "EXPOV";
-		private const string FixOverflowSymbol = "FIXOV";
-		private const string DivisionByZeroSymbol = "DIVZRO";
 
 		private readonly Mix mix;
 		private readonly int memoryWordCount;
 		private readonly Memory fullMemory;
 		private readonly MemoryView memory;
-		private ModuleAddresses addresses;
+		private int? exit;
 		private Dictionary<string, int> entries = [];
 
 		public SymbolCollection Symbols { get; private set; }
@@ -38,7 +31,7 @@ namespace MixLib.Modules
 		}
 
 		// The words after the module program hold the calling machine's registers.
-		internal void BeginCall(ModuleCall call)
+		internal void BeginCall(ExtensionCall call)
 		{
 			Registers.SaveToMemory(this.fullMemory, this.memoryWordCount, 0);
 			PendingCall = call;
@@ -83,7 +76,7 @@ namespace MixLib.Modules
 
 		public override void Halt(int code)
 		{
-			if (PendingCall is ExtensionCall)
+			if (PendingCall != null)
 			{
 				ReportRuntimeError($"Unexpected module halt {code}");
 				return;
@@ -94,7 +87,7 @@ namespace MixLib.Modules
 			this.mix.Halt(code);
 		}
 
-		internal ModuleCall PendingCall { get; private set; }
+		internal ExtensionCall PendingCall { get; private set; }
 
 		internal override void ClearInstructionState()
 		{
@@ -110,7 +103,7 @@ namespace MixLib.Modules
 			ClearInstructionState();
 			this.fullMemory.Reset();
 			Symbols = [];
-			this.addresses = default;
+			this.exit = null;
 			this.entries.Clear();
 		}
 
@@ -118,18 +111,6 @@ namespace MixLib.Modules
 		{
 			ClearInstructionState();
 			AddLogLine(new LogLine(ModuleName, Severity.Info, "Reset", "Module reset"));
-		}
-
-		private readonly struct ModuleAddresses(SymbolCollection symbols)
-		{
-			public int? Accumulator { get; } = GetSymbolAddress(symbols, AccSymbol);
-			public int? Prenorm { get; } = GetSymbolAddress(symbols, PrenormSymbol);
-			public int? Exit { get; } = GetSymbolAddress(symbols, ExitSymbol);
-			public int? UnexpectedOverflow { get; } = GetSymbolAddress(symbols, UnexpectedOverflowSymbol);
-			public int? ExponentOverflow { get; } = GetSymbolAddress(symbols, ExponentOverflowSymbol);
-			public int? ExponentUnderflow { get; } = GetSymbolAddress(symbols, ExponentUnderflowSymbol);
-			public int? FixOverflow { get; } = GetSymbolAddress(symbols, FixOverflowSymbol);
-			public int? DivisionByZero { get; } = GetSymbolAddress(symbols, DivisionByZeroSymbol);
 		}
 
 		private static int? GetSymbolAddress(SymbolCollection symbols, string name)
@@ -140,24 +121,18 @@ namespace MixLib.Modules
 
 		public override bool LoadInstructionInstances(InstructionInstanceBase[] instances, SymbolCollection symbols)
 		{
-			if (PendingCall is ExtensionCall)
-				return false;
+			if (PendingCall != null)
+				return RejectLoad(ProgramCounter, "Cannot reload the module during a call");
 
-			var instructions = this.mix.Memory.Instructions;
+			if (GetSymbolAddress(symbols, ExitSymbol) is not int exit || !IsProgramAddress(exit))
+				return RejectLoad(0, "A valid EXIT is required");
+
 			var candidate = new Dictionary<string, int>();
-			var addresses = new ModuleAddresses(symbols);
-			if (instructions.UsesGeneralCalls)
+			foreach (string name in this.mix.Memory.Instructions.ExtensionNames)
 			{
-				if (addresses.Exit is not int exit || !ValidateAddress(Severity.Error, ExitSymbol, exit))
-					return RejectLoad(0, "A valid EXIT is required");
-
-				foreach (string name in instructions.ExtensionNames)
-				{
-					if (GetSymbolAddress(symbols, name) is not int entry || entry == exit ||
-						!ValidateAddress(Severity.Error, name, entry))
-						return RejectLoad(0, $"Expected a valid entry for {name} distinct from EXIT");
-					candidate.Add(name, entry);
-				}
+				if (GetSymbolAddress(symbols, name) is not int entry || entry == exit || !IsProgramAddress(entry))
+					return RejectLoad(0, $"Expected a valid entry for {name} distinct from EXIT");
+				candidate.Add(name, entry);
 			}
 
 			if (!base.LoadInstructionInstances(instances, symbols))
@@ -165,68 +140,12 @@ namespace MixLib.Modules
 
 			Symbols = symbols;
 			this.entries = candidate;
-			this.addresses = addresses;
-			if (!instructions.UsesGeneralCalls)
-				ValidateAddresses(Severity.Warning);
+			this.exit = exit;
 			return true;
 		}
 
-		private bool ValidateAddress(Severity severity, string name, int address)
-		{
-			if (address < 0 || address >= this.memoryWordCount)
-			{
-				AddLogLine(new LogLine(MyModuleName, severity, "Address invalid", $"Symbol {name} contains invalid address value {address}"));
-				return false;
-			}
-
-			return true;
-		}
-
-		private bool ValidateAddresses(Severity severity)
-		{
-			if (this.addresses.Accumulator == null || this.addresses.Prenorm == null || this.addresses.Exit == null)
-			{
-				AddLogLine(new LogLine(MyModuleName, severity, "Symbols unset", $"Symbols {AccSymbol}, {PrenormSymbol} and/or {ExitSymbol} are unset"));
-				return false;
-			}
-
-			return ValidateAddress(severity, AccSymbol, this.addresses.Accumulator.Value) &&
-				ValidateAddress(severity, PrenormSymbol, this.addresses.Prenorm.Value) &&
-				ValidateAddress(severity, ExitSymbol, this.addresses.Exit.Value);
-		}
-
-		public bool ValidateCall(string mnemonic)
-		{
-			if (!ValidateAddresses(Severity.Error))
-				return false;
-
-			int? instructionValue = GetSymbolAddress(Symbols, mnemonic);
-			if (instructionValue == null)
-			{
-				AddLogLine(new LogLine(MyModuleName, Severity.Error, "Symbol unset", $"Symbol for mnemonic {mnemonic} unset"));
-				return false;
-			}
-
-			return ValidateAddress(Severity.Error, mnemonic, instructionValue.Value);
-		}
-
-		public bool PreparePrenorm(IFullWord rAValue)
-			=> PrepareEntry(this.addresses.Prenorm.Value, rAValue);
-
-		public bool PrepareCall(string mnemonic, IFullWord rAValue)
-			=> PrepareEntry(GetSymbolAddress(Symbols, mnemonic).Value, rAValue);
-
-		public bool PrepareCall(string mnemonic, IFullWord rAValue, IFullWord paramValue)
-		{
-			Memory[this.addresses.Accumulator.Value].CopyValueFrom(rAValue);
-			return PrepareCall(mnemonic, paramValue);
-		}
-
-		private bool PrepareEntry(int address, IFullWord value)
-		{
-			Registers.RA.CopyValueFrom(value);
-			return SelectEntry(address);
-		}
+		private bool IsProgramAddress(int address)
+			=> address >= 0 && address < this.memoryWordCount;
 
 		internal int? ResolveEntry(string mnemonic)
 			=> this.entries.TryGetValue(mnemonic, out int entry) ? entry : null;
@@ -251,49 +170,18 @@ namespace MixLib.Modules
 			}
 		}
 
-		public bool Tick()
+		public void Tick()
 		{
-			bool overflowDetected = false;
-
-			if (this.addresses.Exit == null)
+			if (this.exit == null)
 			{
 				ReportRuntimeError($"Missing {ExitSymbol} symbol");
-				return false;
+				return;
 			}
 
-			if (ProgramCounter == this.addresses.Exit.Value)
+			if (ProgramCounter == this.exit)
 			{
 				Status = RunStatus.Idle;
-				return false;
-			}
-
-			// Only the shipped floating-point image assigns meaning to exceptional labels.
-			var legacy = PendingCall is ExtensionCall ? default : this.addresses;
-			if (ProgramCounter == legacy.UnexpectedOverflow)
-			{
-				ReportRuntimeError("Overflow set at instruction start");
-				return true;
-			}
-
-			if (ProgramCounter == legacy.ExponentOverflow)
-			{
-				AddLogLine(new LogLine(MyModuleName, Severity.Info, "Overflow", "Exponent overflow detected"));
-				overflowDetected = true;
-			}
-			else if (ProgramCounter == legacy.ExponentUnderflow)
-			{
-				AddLogLine(new LogLine(MyModuleName, Severity.Info, "Underflow", "Exponent underflow detected"));
-				overflowDetected = true;
-			}
-			else if (ProgramCounter == legacy.FixOverflow)
-			{
-				AddLogLine(new LogLine(MyModuleName, Severity.Info, "Overflow", "Float to fix overflow detected"));
-				overflowDetected = true;
-			}
-			else if (ProgramCounter == legacy.DivisionByZero)
-			{
-				AddLogLine(new LogLine(MyModuleName, Severity.Info, "Overflow", "Division by zero detected"));
-				overflowDetected = true;
+				return;
 			}
 
 			Status = RunStatus.Running;
@@ -301,14 +189,13 @@ namespace MixLib.Modules
 			IMemoryFullWord instructionWord = Memory[ProgramCounter];
 			var instance = DecodeInstruction(instructionWord);
 			if (instance == null)
-				return false;
+				return;
 
 			CompletedWithoutAdvance = false;
 			if (ExecutionSettings.ProfilingEnabled)
 				instructionWord.IncreaseProfilingTickCount(instance.MixInstruction.TickCount);
 
 			ExecuteInstruction(instance, instructionWord);
-			return overflowDetected;
 		}
 	}
 }

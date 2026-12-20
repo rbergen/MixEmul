@@ -90,9 +90,9 @@ Memory written by MIXAL persists across calls, including a patched return instru
 
 ## Porting the seven shipped operations
 
-The table gives proposed **hardcoded** characteristics. The user selects any subset by name alone. A label in the image does not activate the corresponding encoding. The current [listing](../src/MixEmul/floatingpoint.mixal) requires migration before it can use this contract. Use the [current phase trace](FloatingPoint.md#the-call-phase-by-phase) as the baseline. The new host would never look up `ACC`, `PRENORM`, `OFLO` or the names of arithmetic conditions.
+The [supplied listing](../src/MixEmul/floatingpoint.mixal) implements the following [predefined operations](../src/MixLib/ExtensionDefinition.cs). See the [debugger walkthrough](FloatingPoint.md#the-call-phase-by-phase) for a trace.
 
-| Entry | C,F | Ticks | Proposed inputs | Outputs | MIXAL responsibility |
+| Entry | C,F | Ticks | Inputs | Outputs | MIXAL responsibility |
 |---|---|---:|---|---|---|
 | FADD | 1,6 | 4 | A,V,OV | A,OV | Prepare both operands, order fractions, align, add and normalize |
 | FSUB | 2,6 | 4 | A,V,OV | A,OV | Prepare both, negate the right operand and enter the shared addition body |
@@ -102,24 +102,15 @@ The table gives proposed **hardcoded** characteristics. The user selects any sub
 | FIX | 5,7 | 3 | A | A,OV | Shift and round to integer, reporting conversion overflow |
 | FCMP | 56,6 | 4 | A,V,OV | CI,OV | Compare unprepared operands using the listing's tolerance and retain the caller's A |
 
-**Why OV appears on entry.** Existing arithmetic shares the caller's live toggle during preparation. In particular, `FLOT` and `FCMP` test it with `JOV OFLO`. `FIX` has no such guard. Clearing OV unconditionally on entry would make some current faults disappear. Preserve the actual point of each test and compare both initial toggle states before finalizing the declarations. The current arithmetic output is a latch recording exceptional addresses, not simply the last live bit.
+**Why OV appears on entry.** `FLOT` and `FCMP` test the incoming toggle with `JOV OFLO`. The four arithmetic routines test it after preparing the operands. `FIX` starts with a clear toggle.
 
 ### Reworking FADD in MIXAL
 
-For the existing 3 + 2 example, rA enters with floating-point 3 and `[V]` contains floating-point 2. A possible internal sequence is:
-
-1. Save a local return link and run `PRENORM` on rA. Keep P(3) in a private word.
-2. Load `[V]` into rA and invoke the same routine again. Keep P(2) in rA.
-3. Restore P(3) to `ACC` without losing P(2). The current normalization code writes `ACC` itself, so leaving P(3) there during the second pass would corrupt the left operand.
-4. Enter the existing arithmetic body, with its own internal labels. Route normal and exceptional exits through the appropriate MIXAL return paths. Return floating-point 5 and clear OV on ordinary success.
-
-The existing normalization paths can branch straight to `EXIT`. Convert the preparation paths to local returns before reusing them. A single patched `JMP` cannot hold multiple outstanding links, so give each call depth its own return storage. Keep that layout in MIXAL. C# has no phase counter for this algorithm.
+`PREP` saves its return in `PREPRT` and invokes `PRENORM` twice, first on the accumulator and then on `[V]`. Each invocation returns through `PRET`. The routine saves the first result in `FIRST` and transfers it to `ACC` through rX, preserving the second result in rA. The arithmetic body begins at `FPLUS`.
 
 ### Reporting exceptional outcomes
 
-`EXPOV`, `EXPUN`, `FIXOV` and `DIVZRO` currently latch overflow and allow execution to continue. `OFLO` faults. Preserve this distinction. One possible implementation uses a private MIXAL word as a per-call latch and returns the live toggle only at the common epilogue. Clear a stray toggle with `JOV` targeting the following instruction. To set it deliberately, preserve the result, add one to a maximum positive word and reload the result. Loads leave the toggle unchanged. Preserve CI on comparison paths. Such work counts in module profiling only.
-
-A diagnostic halt could replace the fault path. The four named informational messages cannot be reconstructed from one returned bit. Decide separately whether to retain those messages through optional diagnostic metadata. Do not introduce a hidden list of arithmetic labels in the dispatcher.
+The [exception paths](FloatingPoint.md#arithmetic-exceptions-and-faults) use rI4 to remember exponent overflow and `SETOV` to return a set toggle. `OFLO` executes `HLT 1` to fault the call. The dispatcher has no arithmetic label table.
 
 ## Bitwise operations in plain MIXAL
 
