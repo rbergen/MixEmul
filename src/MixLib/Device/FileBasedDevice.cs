@@ -1,9 +1,10 @@
-﻿using System.IO;
+﻿using System;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Threading;
 using MixLib.Device.Settings;
 using MixLib.Device.Step;
 using MixLib.Events;
-using MixLib.Interrupts;
-using MixLib.Type;
 
 namespace MixLib.Device
 {
@@ -11,8 +12,11 @@ namespace MixLib.Device
 	{
 		public const string FileNameExtension = "mixdev";
 
+		private ConcurrentDictionary<string, Lock> transferGates = new(StringComparer.OrdinalIgnoreCase);
+		private FileBasedDevice[] peers = [];
 		private readonly string fileNamePrefix;
 		private string filePath;
+		private string activeKey;
 
 		protected StreamStatus StreamStatus { get; set; }
 
@@ -39,28 +43,96 @@ namespace MixLib.Device
 		protected override DeviceStep.Instance GetCurrentStepInstance()
 			=> CurrentStep is StreamStep step ? step.CreateStreamInstance(StreamStatus) : base.GetCurrentStepInstance();
 
+		protected override void OnTransferFailed() => CloseStream();
+
 		public override void Reset()
 		{
 			StreamStatus.Reset();
 			base.Reset();
 		}
 
-		public override void StartInput(IMemory memory, int mValue, int sector, InterruptQueueCallback callback)
+		internal static void Coordinate(FileBasedDevice[] devices)
 		{
-			StreamStatus.FileName = FilePath;
-			base.StartInput(memory, mValue, sector, callback);
+			var gates = new ConcurrentDictionary<string, Lock>(StringComparer.OrdinalIgnoreCase);
+			foreach (var device in devices)
+			{
+				device.transferGates = gates;
+				device.peers = devices;
+			}
 		}
 
-		public override void StartIoc(int mValue, int sector, InterruptQueueCallback callback)
+		private string TransferPath()
 		{
-			StreamStatus.FileName = FilePath;
-			base.StartIoc(mValue, sector, callback);
+			string path = FilePath;
+			try
+			{
+				return Path.GetFullPath(path);
+			}
+			catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
+			{
+				// Let the normal device open step report an invalid path.
+				return path;
+			}
 		}
 
-		public override void StartOutput(IMemory memory, int mValue, int sector, InterruptQueueCallback callback)
+		private static string CoordinationKey(string path)
 		{
-			StreamStatus.FileName = FilePath;
-			base.StartOutput(memory, mValue, sector, callback);
+			try
+			{
+				return DeviceFileIdentity.CoordinationKey(path);
+			}
+			catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+			{
+				return path;
+			}
+		}
+
+		// Retain the identity captured at transfer start across settings changes.
+		private bool FileInUse(string path, string key = null)
+		{
+			foreach (var peer in this.peers)
+			{
+				if (!peer.Busy)
+					continue;
+
+				if (StringComparer.OrdinalIgnoreCase.Equals(peer.StreamStatus.FileName, path) ||
+					StringComparer.OrdinalIgnoreCase.Equals(peer.activeKey, key ??= CoordinationKey(path)))
+					return true;
+			}
+
+			return false;
+		}
+
+		internal override bool TransferBlocked => Busy || FileInUse(TransferPath());
+
+		private Lock GateFor(string key) => this.transferGates.GetOrAdd(key, static _ => new Lock());
+
+		/// <summary>Excludes new transfers to this file until the synchronous file edit finishes.</summary>
+		public Lock.Scope BeginFileEdit()
+		{
+			string path = TransferPath();
+			string key = CoordinationKey(path);
+			var scope = GateFor(key).EnterScope();
+			if (!Busy && !FileInUse(path, key))
+				return scope;
+
+			scope.Dispose();
+			throw new InvalidOperationException("Wait for the current device transfer to finish.");
+		}
+
+		protected override void StartTransfer(DeviceStep firstStep, InOutputOperands operands)
+		{
+			string path = TransferPath();
+			string key = CoordinationKey(path);
+			lock (GateFor(key))
+			{
+				if (Busy || FileInUse(path, key))
+					return;
+
+				StreamStatus.FileName = path;
+				this.activeKey = key;
+				base.StartTransfer(firstStep, operands);
+			}
 		}
 
 		public string FilePath

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,6 +12,16 @@ namespace MixLib
 		public static readonly FieldSpec DefaultFieldSpec = new(0, 5);
 
 		private readonly SortedDictionary<int, MemoryFullWord> words = [];
+		private readonly Dictionary<int, AddressReference> references = [];
+
+		// Memory publishes storage changes under syncLock. Retained references read
+		// the current word without another dictionary lookup for each byte.
+		private sealed class AddressReference(Memory memory, int index) : VirtualMemoryFullWord(memory, index)
+		{
+			internal volatile MemoryFullWord Word;
+			internal override MemoryFullWord StoredWord => Word;
+		}
+
 		private readonly Lock syncLock = new();
 
 		public int MinWordIndex { get; set; } = minIndex;
@@ -53,80 +63,50 @@ namespace MixLib
 
 		public SearchResult FindMatch(SearchParameters options)
 		{
-			int startIndex = options.SearchFromWordIndex ?? MinWordIndex;
-			int index = startIndex;
-			bool virtualSearchPerformed = false;
-			bool searchWrapped = false;
-			SearchResult result;
-			MemoryFullWord word;
-
-			while (!searchWrapped || index < startIndex)
-			{
-				lock (syncLock)
-				{
-					this.words.TryGetValue(index, out word);
-				}
-
-				if (word != null)
-				{
-					result = word.FindMatch(options);
-
-					if (result != null)
-					{
-						result.WordIndex = index;
-						return result;
-					}
-				}
-				else if (!virtualSearchPerformed)
-				{
-					result = VirtualMemoryFullWord.FindDefaultMatch(options, index == startIndex);
-
-					if (result != null)
-					{
-						result.WordIndex = index;
-						return result;
-					}
-
-					virtualSearchPerformed |= index != startIndex;
-				}
-
-				if (!virtualSearchPerformed)
-				{
-					index++;
-					continue;
-				}
-
-				KeyValuePair<int, MemoryFullWord>? pair;
-
-				lock (syncLock)
-				{
-					pair = this.words.Cast<KeyValuePair<int, MemoryFullWord>?>().FirstOrDefault(kvp => kvp.Value.Key > index);
-				}
-
-				if (pair != null)
-				{
-					index = pair.Value.Key;
-					continue;
-				}
-
-				if (options.WrapSearch && !searchWrapped)
-				{
-					index = MinWordIndex;
-					searchWrapped = true;
-					continue;
-				}
-
+			int start = options.SearchFromWordIndex ?? MinWordIndex;
+			if (start < MinWordIndex || start > MaxWordIndex)
 				return null;
-			}
 
-			return null;
+			var result = FindInRange(options, start, MaxWordIndex);
+			// Include the starting word on wrap to search the fields and text before the caret.
+			if (result == null && options.WrapSearch)
+				result = FindInRange(options.FromAddress(MinWordIndex, keepCaret: false), MinWordIndex, start);
+
+			return result;
+		}
+
+		private SearchResult FindInRange(SearchParameters options, int first, int last)
+		{
+			bool checkedEmptyWord = false;
+			for (int index = first; ; index++)
+			{
+				var word = GetStoredWord(index);
+
+				var result = word?.FindMatch(options);
+				if (word == null && !checkedEmptyWord)
+				{
+					// Only the word at the caret can have a partial search.
+					bool atCaret = index == options.SearchFromWordIndex;
+					result = VirtualMemoryFullWord.FindDefaultMatch(options, atCaret);
+					checkedEmptyWord = !atCaret;
+				}
+
+				if (result != null)
+				{
+					result.WordIndex = index;
+					return result;
+				}
+
+				if (index == last)
+					return null;
+			}
 		}
 
 		public IEnumerator GetEnumerator()
 		{
 			lock (syncLock)
 			{
-				return this.words.Values.GetEnumerator();
+				return this.words.Values.ToArray().GetEnumerator();
 			}
 		}
 
@@ -144,6 +124,8 @@ namespace MixLib
 			lock (syncLock)
 			{
 				this.words.Clear();
+				foreach (var reference in this.references.Values)
+					reference.Word = null;
 			}
 		}
 
@@ -151,17 +133,15 @@ namespace MixLib
 		{
 			get
 			{
-				if (index < MinWordIndex || index > MaxWordIndex)
-					throw new ArgumentOutOfRangeException(nameof(index), $"value must be between MinWordIndex ({MinWordIndex}) and MaxWordIndex ({MaxWordIndex}), inclusive");
-
-				MemoryFullWord word;
+				ValidateIndex(index);
 
 				lock (syncLock)
 				{
-					this.words.TryGetValue(index, out word);
-				}
+					if (!this.references.TryGetValue(index, out var reference))
+						this.references[index] = reference = new AddressReference(this, index) { Word = this.words.GetValueOrDefault(index) };
 
-				return (IMemoryFullWord)word ?? new VirtualMemoryFullWord(this, index);
+					return reference;
+				}
 			}
 			set
 			{
@@ -177,8 +157,22 @@ namespace MixLib
 			}
 		}
 
+		private void ValidateIndex(int index)
+		{
+			if (index < MinWordIndex || index > MaxWordIndex)
+				throw new ArgumentOutOfRangeException(nameof(index), index, $"Address must be between MinWordIndex ({MinWordIndex}) and MaxWordIndex ({MaxWordIndex}), inclusive");
+		}
+
+		public MemoryFullWord GetStoredWord(int index)
+		{
+			ValidateIndex(index);
+			lock (syncLock)
+				return this.words.GetValueOrDefault(index);
+		}
+
 		public MemoryFullWord GetRealWord(int index)
 		{
+			ValidateIndex(index);
 			MemoryFullWord word;
 
 			lock (syncLock)
@@ -187,6 +181,8 @@ namespace MixLib
 				{
 					word = new MemoryFullWord(index, 0);
 					this.words[index] = word;
+					if (this.references.TryGetValue(index, out var reference))
+						reference.Word = word;
 				}
 			}
 
@@ -229,14 +225,18 @@ namespace MixLib
 
 		public void ResetRealWord(int index)
 		{
+			ValidateIndex(index);
 			lock (syncLock)
 			{
 				this.words.Remove(index);
+				if (this.references.TryGetValue(index, out var reference))
+					reference.Word = null;
 			}
 		}
 
 		public void ClearRealWordSourceLine(int index)
 		{
+			ValidateIndex(index);
 			lock (syncLock)
 			{
 				if (this.words.TryGetValue(index, out var value))

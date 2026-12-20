@@ -1,15 +1,12 @@
-﻿using System;
-using System.Linq;
-using System.Threading;
+using System;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using MixGui.Components;
 using MixGui.Events;
 using MixGui.Settings;
-using MixGui.Utils;
 using MixLib.Device;
+using MixLib.Instruction;
 using MixLib.Misc;
-using MixLib.Modules;
-using MixLib.Settings;
 
 namespace MixGui
 {
@@ -18,23 +15,26 @@ namespace MixGui
 		private void ExitMenuItem_Click(object sender, EventArgs e)
 			=> Close();
 
-		private static void Application_ThreadException(object sender, ThreadExceptionEventArgs e)
-			=> HandleException(e.Exception);
-
-		private static void CurrentDomain_UnhandledException(object sender, UnhandledExceptionEventArgs e)
-			=> HandleException((Exception)e.ExceptionObject);
-
 		private void RunItem_Click(object sender, EventArgs e)
-			=> SwitchRunningState();
+		{
+			if (this.execution.Busy)
+				this.execution.Stop();
+			else
+				StartRun();
+		}
+
+		private void StartRun(bool prepareLoader = false)
+		{
+			this.execution.Run(prepareLoader);
+			UpdateExecutionControls();
+			UpdateStatusIndicator();
+		}
 
 		private void ShowPCButton_Click(object sender, EventArgs e)
 			=> this.mainMemoryEditor.MakeAddressVisible(this.mix.ProgramCounter);
 
 		private void TeletypeItem_Click(object sender, EventArgs e)
 			=> SwitchTeletypeVisibility();
-
-		private void FloatingPointMemoryEditor_AddressSelected(object sender, AddressSelectedEventArgs args)
-			=> ImplementFloatingPointPCChange(args.SelectedAddress);
 
 		private void DevicesControl_DeviceDoubleClick(object sender, DeviceEventArgs e)
 		{
@@ -52,22 +52,6 @@ namespace MixGui
 				this.deviceEditor.Show();
 
 			this.deviceEditor.BringToFront();
-		}
-
-		private void ModeCycleButton_ValueChanged(object sender, EventArgs e)
-		{
-			int pc = this.mix.ProgramCounter;
-			this.mix.Mode = (ModuleBase.RunMode)this.modeCycleButton.Value;
-			SetPCBoxBounds();
-
-			if (pc != this.mix.ProgramCounter)
-			{
-				if (this.mainMemoryEditor.IsAddressVisible(pc))
-					this.mainMemoryEditor.MakeAddressVisible(this.mix.ProgramCounter, this.mix.Status == ModuleBase.RunStatus.Idle);
-
-				this.mainMemoryEditor.MarkedAddress = this.mix.ProgramCounter;
-				this.pcBox.LongValue = this.mix.ProgramCounter;
-			}
 		}
 
 		private void DeviceEditor_VisibleChanged(object sender, EventArgs e)
@@ -97,16 +81,15 @@ namespace MixGui
 		private void ListViews_addressSelected(object sender, AddressSelectedEventArgs args)
 		{
 			if (sender == this.logListView)
-				this.memoryTabControl.SelectedIndex = this.logListView.SelectedModule == this.mix.FloatingPointModule.ModuleName ? FloatingPointMemoryEditorIndex : MainMemoryEditorIndex;
+				this.memoryTabControl.SelectedIndex = this.mix.FloatingPointModule is { } module && this.logListView.SelectedModule == module.ModuleName
+					? FloatingPointMemoryEditorIndex
+					: MainMemoryEditorIndex;
 
 			ActiveMemoryEditor.MakeAddressVisible(args.SelectedAddress);
 		}
 
 		private void MemoryEditor_addressSelected(object sender, AddressSelectedEventArgs args)
-		{
-			if (!this.readOnly)
-				ImplementPCChange(args.SelectedAddress);
-		}
+			=> this.programCounterView.SelectAddress((MemoryEditor)sender, args.SelectedAddress);
 
 		private void Mix_InputRequired(object sender, EventArgs e)
 		{
@@ -116,7 +99,10 @@ namespace MixGui
 				return;
 			}
 
-			this.mix.RequestStop();
+			if (this.shutdownStarted)
+				return;
+
+			this.execution.Stop();
 			this.teletype.StatusText = "Teletype input required";
 
 			if (!this.teletype.Visible)
@@ -146,20 +132,12 @@ namespace MixGui
 				return;
 			}
 
-			if (!this.running)
-				this.mix.RequestStop(false);
+			if (this.shutdownStarted)
+				return;
 
-			DateTime updateStartTime = DateTime.Now;
-			Update();
-
-			if (this.mix.IsRunning)
-				this.mix.ContinueRun(DateTime.Now - updateStartTime);
-
-			else
-			{
-				this.running = false;
-				SetSteppingState(SteppingState.Idle);
-			}
+			this.execution.StepPerformed(RefreshMachineView);
+			if (!this.execution.Busy)
+				UpdateExecutionControls();
 		}
 
 		private void OpenProgramMenuItem_Click(object sender, EventArgs e)
@@ -183,7 +161,6 @@ namespace MixGui
 				catch (Exception ex)
 				{
 					MessageBox.Show(this, "Unable to open program file: " + ex.Message, "Error opening file", MessageBoxButtons.OK, MessageBoxIcon.Hand);
-					return;
 				}
 			}
 
@@ -192,33 +169,36 @@ namespace MixGui
 
 		private void PreferencesMenuItem_Click(object sender, EventArgs e)
 		{
-			this.preferencesForm ??= new PreferencesForm(this.configuration, this.mix.Devices, this.defaultDirectory);
-
-			var teletypeWasOnTop = DisableTeletypeOnTop();
-
-			if (this.preferencesForm.ShowDialog(this) == DialogResult.OK)
+			var pending = this.configuration.CopyForEditing();
+			using var dialog = new PreferencesForm(pending, this.mix.Devices, this.defaultDirectory)
 			{
-				GuiSettings.ColorProfilingCounts = this.configuration.ColorProfilingCounts;
-				UpdateLayout();
-				UpdateDeviceConfig();
-				this.deviceEditor.UpdateSettings();
-				CardDeckExporter.LoaderCards = this.configuration.LoaderCards;
-			}
+				BeforeSave = this.deviceEditor.SavePendingChanges
+			};
+			var teletypeWasOnTop = DisableTeletypeOnTop();
+			try
+			{
+				if (dialog.ShowDialog(this) != DialogResult.OK)
+					return;
 
-			this.teletype.TopMost |= teletypeWasOnTop;
+				this.configuration = pending;
+				RuntimeSettings.UpdatePreferences(pending, this.mix.Devices);
+				this.deviceEditor.UpdateSettings();
+				UpdateLayout();
+			}
+			finally
+			{
+				this.teletype.TopMost |= teletypeWasOnTop;
+			}
 		}
 
 		private void ResetItem_Click(object sender, EventArgs e)
 		{
-			this.memoryTabControl.SelectedIndex = 0;
-
 			this.mix.Reset();
-			this.symbolListView.Reset();
+			SetMainSymbols([]);
 			this.mainMemoryEditor.ClearBreakpoints();
-			this.mainMemoryEditor.Symbols = null;
 			LoadControlProgram();
 
-			this.mix.FloatingPointModule.FullMemory.Reset();
+			this.mix.FloatingPointModule?.ClearProgram();
 			ApplyFloatingPointSettings();
 
 			if (this.floatingPointMemoryEditor != null)
@@ -227,9 +207,10 @@ namespace MixGui
 				this.floatingPointMemoryEditor.Symbols = this.mix.FloatingPointModule.Symbols;
 			}
 
-			Update();
+			RefreshMachineView();
 
-			this.mainMemoryEditor.ClearHistory();
+			foreach (var editor in MemoryEditors)
+				editor.ClearHistory();
 		}
 
 		private void ResetTicksButton_Click(object sender, EventArgs e)
@@ -240,8 +221,8 @@ namespace MixGui
 
 		private void StepItem_Click(object sender, EventArgs e)
 		{
-			SetSteppingState(SteppingState.Stepping);
-			this.mix.StartStep();
+			this.execution.Step();
+			UpdateExecutionControls();
 		}
 
 		private void Teletype_VisibleChanged(object sender, EventArgs e)
@@ -252,12 +233,28 @@ namespace MixGui
 
 		private void TickItem_Click(object sender, EventArgs e)
 		{
-			this.mix.Tick();
-			Update();
+			this.execution.Tick();
+			RefreshMachineView();
 		}
 
-		private void This_FormClosing(object sender, FormClosingEventArgs e)
+		private bool shutdownStarted;
+		private bool shutdownCompleted;
+
+		private async void This_FormClosing(object sender, FormClosingEventArgs e)
 		{
+			if (this.shutdownCompleted || e.Cancel)
+				return;
+
+			e.Cancel = true;
+			if (this.shutdownStarted)
+				return;
+
+			if (!this.deviceEditor.SavePendingChanges())
+				return;
+
+			this.shutdownStarted = true;
+			this.deviceEditor.Enabled = false;
+			Enabled = false;
 			this.configuration.MainWindowState = WindowState;
 			this.configuration.DeviceEditorWindowLocation = this.deviceEditor.Location;
 			this.configuration.DeviceEditorWindowSize = this.deviceEditor.Size;
@@ -270,9 +267,18 @@ namespace MixGui
 
 			try
 			{
-				this.configuration.Save(this.defaultDirectory);
+				this.configuration.SaveOnExit(this.defaultDirectory);
 			}
-			catch (Exception) { }
+			catch (Exception error)
+			{
+				MessageBox.Show(this, error.Message, "Unable to save settings", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+			}
+
+			// Keep the UI thread available to service outstanding synchronous device callbacks.
+			await Task.Yield();
+			await Task.Run(this.mix.Dispose);
+			this.shutdownCompleted = true;
+			Close();
 		}
 
 		private void This_LocationChanged(object sender, EventArgs e)
@@ -289,20 +295,20 @@ namespace MixGui
 
 		private void This_ResizeBegin(object sender, EventArgs e)
 		{
-			foreach (MemoryEditor editor in this.memoryEditors.Where(editor => editor != null))
+			foreach (MemoryEditor editor in MemoryEditors)
 				editor.ResizeInProgress = true;
 		}
 
 		private void This_ResizeEnd(object sender, EventArgs e)
 		{
-			foreach (MemoryEditor editor in this.memoryEditors.Where(editor => editor != null))
+			foreach (MemoryEditor editor in MemoryEditors)
 				editor.ResizeInProgress = false;
 		}
 
 		private void ClearBreakpointsItem_Click(object sender, EventArgs e)
 		{
-			foreach (MemoryEditor editor in this.memoryEditors)
-				editor?.ClearBreakpoints();
+			foreach (MemoryEditor editor in MemoryEditors)
+				editor.ClearBreakpoints();
 		}
 
 		private void DeviceEditorItem_Click(object sender, EventArgs e)
@@ -315,13 +321,7 @@ namespace MixGui
 		}
 
 		private void GoItem_Click(object sender, EventArgs e)
-		{
-			if (this.steppingState == SteppingState.Idle)
-			{
-				this.mix.PrepareLoader();
-				SwitchRunningState();
-			}
-		}
+			=> StartRun(prepareLoader: true);
 
 		private void MemoryTabControl_Selecting(object sender, TabControlCancelEventArgs e)
 		{
@@ -340,7 +340,8 @@ namespace MixGui
 			this.floatingPointMemoryEditor.Anchor = this.mainMemoryEditor.Anchor;
 			this.floatingPointMemoryEditor.MarkedAddress = this.mix.FloatingPointModule.ProgramCounter;
 			this.floatingPointMemoryEditor.FirstVisibleAddress = this.floatingPointMemoryEditor.MarkedAddress;
-			this.floatingPointMemoryEditor.IndexedAddressCalculatorCallback = CalculateIndexedAddress;
+			this.floatingPointMemoryEditor.IndexedAddressCalculatorCallback = (address, index) =>
+				InstructionHelpers.GetValidIndexedAddress(this.mix.FloatingPointModule, address, index, false);
 			this.floatingPointMemoryEditor.Location = this.mainMemoryEditor.Location;
 			this.floatingPointMemoryEditor.Size = this.floatingPointMemoryTab.Size;
 			this.floatingPointMemoryEditor.Name = "mFloatingPointMemoryEditor";
@@ -348,21 +349,15 @@ namespace MixGui
 			this.floatingPointMemoryEditor.ResizeInProgress = this.mainMemoryEditor.ResizeInProgress;
 			this.floatingPointMemoryEditor.Symbols = this.mix.FloatingPointModule.Symbols;
 			this.floatingPointMemoryEditor.TabIndex = 0;
-			this.floatingPointMemoryEditor.AddressSelected += FloatingPointMemoryEditor_AddressSelected;
+			this.floatingPointMemoryEditor.AddressSelected += MemoryEditor_addressSelected;
 
 			this.floatingPointMemoryTab.ResumeLayout(true);
 
-			this.memoryEditors[FloatingPointMemoryEditorIndex] = this.floatingPointMemoryEditor;
 			this.mix.FloatingPointModule.BreakpointManager = this.floatingPointMemoryEditor;
 		}
 
 		private void MemoryTabControl_SelectedIndexChanged(object sender, EventArgs e)
-		{
-			MemoryEditor editor = ActiveMemoryEditor;
-			this.symbolListView.Symbols = editor.Symbols;
-			this.symbolListView.MemoryMinIndex = editor.Memory.MinWordIndex;
-			this.symbolListView.MemoryMaxIndex = editor.Memory.MaxWordIndex;
-		}
+			=> RefreshSymbols();
 
 		private void FindMenuItem_Click(object sender, EventArgs e)
 		{
@@ -389,40 +384,37 @@ namespace MixGui
 
 		private void ProfilingEnabledMenuItem_CheckedChanged(object sender, EventArgs e)
 		{
-			ExecutionSettings.ProfilingEnabled = this.profilingEnabledMenuItem.Checked;
-			this.configuration.ProfilingEnabled = ExecutionSettings.ProfilingEnabled;
-
-			this.profilingShowTickCountsMenuItem.Enabled = ExecutionSettings.ProfilingEnabled;
-			this.profilingResetCountsMenuItem.Enabled = ExecutionSettings.ProfilingEnabled;
-
-			foreach (MemoryEditor editor in this.memoryEditors)
-				editor?.UpdateLayout();
+			this.configuration.ProfilingEnabled = this.profilingEnabledMenuItem.Checked;
+			UpdateProfilingControls();
+			UpdateMemoryDisplay();
 		}
 
 		private void ProfilingShowTickCountsMenuItem_CheckedChanged(object sender, EventArgs e)
 		{
-			GuiSettings.ShowProfilingInfo = this.profilingShowTickCountsMenuItem.Checked ? GuiSettings.ProfilingInfoType.Tick : GuiSettings.ProfilingInfoType.Execution;
-			this.configuration.ShowProfilingInfo = GuiSettings.ShowProfilingInfo;
+			this.configuration.ShowProfilingInfo = this.profilingShowTickCountsMenuItem.Checked
+				? GuiSettings.ProfilingInfoType.Tick
+				: GuiSettings.ProfilingInfoType.Execution;
+			UpdateMemoryDisplay();
+		}
 
-			foreach (MemoryEditor editor in this.memoryEditors)
-				editor?.UpdateLayout();
+		private void ShowSourceInlineMenuItem_CheckedChanged(object sender, EventArgs e)
+		{
+			this.configuration.ShowSourceInline = this.showSourceInlineMenuItem.Checked;
+			UpdateMemoryDisplay();
+		}
+
+		private void UpdateMemoryDisplay()
+		{
+			RuntimeSettings.ApplyDisplayOptions(this.configuration);
+			foreach (MemoryEditor editor in MemoryEditors)
+				editor.UpdateLayout();
 		}
 
 		private void ProfilingResetCountsMenuItem_Click(object sender, EventArgs e)
 		{
 			this.mix.ResetProfilingCounts();
-			foreach (MemoryEditor editor in this.memoryEditors)
-				editor?.Update();
+			foreach (MemoryEditor editor in MemoryEditors)
+				editor.Update();
 		}
-		private void ShowSourceInlineMenuItem_CheckedChanged(object sender, EventArgs e)
-		{
-			GuiSettings.ShowSourceInline = this.showSourceInlineMenuItem.Checked;
-			this.configuration.ShowSourceInline = GuiSettings.ShowSourceInline;
-
-			foreach (MemoryEditor editor in this.memoryEditors)
-				editor?.UpdateLayout();
-		}
-
-
 	}
 }

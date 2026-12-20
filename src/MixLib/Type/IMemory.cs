@@ -13,6 +13,9 @@ namespace MixLib.Type
 
 		MemoryFullWord GetRealWord(int index);
 
+		// Read existing storage without materializing an empty word.
+		MemoryFullWord GetStoredWord(int index) => this[index] as MemoryFullWord;
+
 		void ResetRealWord(int index);
 
 		void ClearRealWordSourceLine(int index);

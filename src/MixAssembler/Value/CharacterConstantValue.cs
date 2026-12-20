@@ -7,20 +7,14 @@ namespace MixAssembler.Value
 		[System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0060:Remove unused parameter", Justification = "Delegate interface")]
 		public static IValue ParseValue(string text, int sectionCharIndex, ParsingStatus status)
 		{
-			if (text.Length >= 1 && text[0] == '"')
+			if (text.StartsWith('"'))
 			{
-				int length = text.Length - 1;
-
-				// a character constant can (but is not required to) end with a double quote
-				if (text[length] == '"')
-					length--;
-
-				text = text.Substring(1, length);
+				text = text[1..];
+				if (text.EndsWith('"'))
+					text = text[..^1];
 			}
 
-			// if the character constant is shorter than the number of bytes in a full word, we pad it at the right with spaces
-			if (text.Length < FullWord.ByteCount)
-				text += new string(' ', FullWord.ByteCount - text.Length);
+			text = text.PadRight(FullWord.ByteCount);
 
 			var word = new FullWord();
 

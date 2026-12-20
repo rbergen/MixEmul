@@ -2,10 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <OutputType>WinExe</OutputType>
-    <StartupObject>MixGui.MixForm</StartupObject>
-    <ApplicationIcon>..\..\img\MixFormIcon.ico</ApplicationIcon>
+    <StartupObject>MixGui.Program</StartupObject>
     <RootNamespace>MixGui</RootNamespace>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <UseWindowsForms>true</UseWindowsForms>
     <ImportWindowsDesktopTargets>true</ImportWindowsDesktopTargets>
     <GenerateManifests>true</GenerateManifests>
@@ -14,9 +12,6 @@
   <ItemGroup>
     <None Remove="docs\.gitignore" />
     <None Remove="samples\.gitignore" />
-  </ItemGroup>
-  <ItemGroup>
-    <Compile Include="..\SolutionInfo.cs" Link="Properties\SolutionInfo.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MixAssembler\MixAssembler.csproj" />
@@ -32,25 +27,7 @@
     <None Include="..\..\docs\Changes.txt" Link="docs\Changes.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <Content Include="..\..\samples\99bottles.mixal" Link="samples\99bottles.mixal">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="..\..\samples\easter.mixal" Link="samples\easter.mixal">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="..\..\samples\echo.mixal" Link="samples\echo.mixal">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="..\..\samples\hello.mixal" Link="samples\hello.mixal">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="..\..\samples\loader.mixal" Link="samples\loader.mixal">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="..\..\samples\permutations.mixal" Link="samples\permutations.mixal">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="..\..\samples\primes.mixal" Link="samples\primes.mixal">
+    <Content Include="..\..\samples\*.mixal" Link="samples\%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

@@ -1,5 +1,5 @@
 ﻿using System;
-using System.Collections;
+using System.Collections.Concurrent;
 using MixLib.Device.Settings;
 using MixLib.Device.Step;
 using MixLib.Type;
@@ -16,8 +16,8 @@ namespace MixLib.Device
 
 		private const int MyRecordWordCount = 14;
 
-		private Queue inputBuffer;
-		private Queue outputBuffer;
+		private readonly ConcurrentQueue<string> inputBuffer = new();
+		private readonly ConcurrentQueue<string> outputBuffer = new();
 
 		public event EventHandler InputRequired;
 		public event EventHandler OutputAdded;
@@ -41,155 +41,75 @@ namespace MixLib.Device
 			=> this.inputBuffer.Enqueue(line);
 
 		public string GetOutputLine()
-			=> this.outputBuffer.Count > 0 ? (string)this.outputBuffer.Dequeue() : null;
-
-		private void This_InputRequired(object sender, EventArgs e)
-			=> InputRequired?.Invoke(this, e);
-
-		private void This_OutputAdded(object sender, EventArgs e)
-			=> OutputAdded?.Invoke(this, e);
-
-		protected override DeviceStep.Instance GetCurrentStepInstance()
-		{
-			if (CurrentStep is ReadLineStep readLineStep)
-			{
-				var instance = (ReadLineStep.Instance)readLineStep.CreateInstance();
-				instance.InputRequired += This_InputRequired;
-
-				return instance;
-			}
-
-			if (CurrentStep is WriteLineStep writeLineStep)
-			{
-				var instance = (WriteLineStep.Instance)writeLineStep.CreateInstance();
-				instance.OutputAdded += This_OutputAdded;
-
-				return instance;
-			}
-
-			return base.GetCurrentStepInstance();
-		}
+			=> this.outputBuffer.TryDequeue(out var line) ? line : null;
 
 		public sealed override void UpdateSettings()
 		{
-			var tickCount = DeviceSettings.GetTickCount(DeviceSettings.TeletypeInitialization);
+			int tickCount = DeviceSettings.GetTickCount(DeviceSettings.TeletypeInitialization);
+			FirstInputDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(tickCount, InitializationDescription),
+				new ReadLineStep(this),
+				new WriteToMemoryStep(false, MyRecordWordCount));
 
-			this.inputBuffer = Queue.Synchronized(new Queue());
-			this.outputBuffer = Queue.Synchronized(new Queue());
-
-			DeviceStep nextStep = new NoOpStep(tickCount, InitializationDescription);
-			FirstInputDeviceStep = nextStep;
-			nextStep.NextStep = new ReadLineStep(this.inputBuffer);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new WriteToMemoryStep(false, MyRecordWordCount)
-			{
-				NextStep = null
-			};
-
-			nextStep = new NoOpStep(tickCount, InitializationDescription);
-			FirstOutputDeviceStep = nextStep;
-			nextStep.NextStep = new ReadFromMemoryStep(false, MyRecordWordCount);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new WriteLineStep(this.outputBuffer)
-			{
-				NextStep = null
-			};
-
-			FirstIocDeviceStep = null;
+			FirstOutputDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(tickCount, InitializationDescription),
+				new ReadFromMemoryStep(false, MyRecordWordCount),
+				new WriteLineStep(this));
 		}
 
-		private class ReadLineStep(Queue inputBuffer) : DeviceStep
+		private void RequestInput() => InputRequired?.Invoke(this, EventArgs.Empty);
+
+		private void PublishOutput(string line)
 		{
-			public override string StatusDescription
-				=> ReadingDescription;
+			this.outputBuffer.Enqueue(line);
+			OutputAdded?.Invoke(this, EventArgs.Empty);
+		}
 
-			public override DeviceStep.Instance CreateInstance()
-				=> new Instance(inputBuffer);
+		private sealed class ReadLineStep(TeletypeDevice device) : DeviceStep
+		{
+			public override string StatusDescription => ReadingDescription;
+			public override DeviceStep.Instance CreateInstance() => new Instance(device);
 
-			public new class Instance(Queue inputBuffer) : DeviceStep.Instance
+			private new sealed class Instance(TeletypeDevice device) : DeviceStep.Instance
 			{
-				private MixByte[] readBytes;
+				private MixByte[] bytes;
 
-				public event EventHandler InputRequired;
-
-				public override object OutputForNextStep => this.readBytes;
+				public override object OutputForNextStep => this.bytes;
 
 				public override bool Tick()
 				{
-					if (inputBuffer.Count == 0)
+					if (!device.inputBuffer.TryDequeue(out var line))
 					{
-						InputRequired(this, new EventArgs());
+						device.RequestInput();
 						return false;
 					}
 
-					string stringToRead = (inputBuffer.Count == 0) ? string.Empty : ((string)inputBuffer.Dequeue());
-					this.readBytes = new MixByte[FullWord.ByteCount * MyRecordWordCount];
-
-					var bytesToReadCount = Math.Min(stringToRead.Length, this.readBytes.Length);
-					int index = 0;
-
-					while (index < bytesToReadCount)
-					{
-						this.readBytes[index] = stringToRead[index];
-						index++;
-					}
-
-					while (index < this.readBytes.Length)
-					{
-						this.readBytes[index] = 0;
-						index++;
-					}
-
+					this.bytes = TextReadStep.ProcessReadText(line, FullWord.ByteCount * MyRecordWordCount);
 					return true;
 				}
 			}
 		}
 
-		private class WriteLineStep(Queue outputBuffer) : DeviceStep
+		private sealed class WriteLineStep(TeletypeDevice device) : DeviceStep
 		{
-			public override string StatusDescription
-				=> WritingDescription;
+			public override string StatusDescription => WritingDescription;
+			public override DeviceStep.Instance CreateInstance() => new Instance(device);
 
-			public override DeviceStep.Instance CreateInstance()
-				=> new Instance(outputBuffer);
-
-			public new class Instance(Queue outputBuffer) : DeviceStep.Instance
+			private new sealed class Instance(TeletypeDevice device) : DeviceStep.Instance
 			{
-				private MixByte[] writeBytes;
-
-				public event EventHandler OutputAdded;
-
-				public override bool Tick()
-				{
-					if (this.writeBytes == null)
-						return true;
-
-					char[] charsToWrite = new char[MyRecordWordCount * FullWord.ByteCount];
-					var bytesToWriteCount = Math.Min(charsToWrite.Length, this.writeBytes.Length);
-					int index = 0;
-
-					while (index < bytesToWriteCount)
-					{
-						charsToWrite[index] = this.writeBytes[index];
-						index++;
-					}
-
-					while (index < charsToWrite.Length)
-					{
-						charsToWrite[index] = ' ';
-						index++;
-					}
-
-					outputBuffer.Enqueue(new string(charsToWrite).TrimEnd([]));
-
-					OutputAdded(this, new EventArgs());
-
-					return true;
-				}
+				private MixByte[] bytes;
 
 				public override object InputFromPreviousStep
 				{
-					set => this.writeBytes = (MixByte[])value;
+					set => this.bytes = (MixByte[])value;
+				}
+
+				public override bool Tick()
+				{
+					if (this.bytes != null)
+						device.PublishOutput(new MixByteCollection(this.bytes).ToString(true));
+
+					return true;
 				}
 			}
 		}

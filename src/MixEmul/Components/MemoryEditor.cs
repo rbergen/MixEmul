@@ -10,6 +10,7 @@ using MixGui.Settings;
 using MixGui.Utils;
 using MixLib;
 using MixLib.Misc;
+using MixLib.Settings;
 using MixLib.Type;
 
 namespace MixGui.Components
@@ -22,7 +23,7 @@ namespace MixGui.Components
 		private LongValueTextBox firstAddressTextBox;
 		private int markedAddress;
 		private IMemory memory;
-		private readonly Label noMemoryLabel;
+		private Label noMemoryLabel;
 		private bool readOnly;
 		private Label setClipboardLabel;
 		private ToolTip toolTip;
@@ -50,17 +51,20 @@ namespace MixGui.Components
 
 			this.breakpoints = SortedList.Synchronized([]);
 
-			this.noMemoryLabel = new Label
+			Name = "MemoryEditor";
+			if (memory == null)
 			{
-				Location = new Point(0, 0),
-				Name = "mNoMemoryLabel",
-				Size = new Size(120, 16),
-				TabIndex = 0,
-				Text = "No memory connected",
-				TextAlign = ContentAlignment.MiddleCenter
-			};
-
-			Memory = memory;
+				this.noMemoryLabel = new Label
+				{
+					Dock = DockStyle.Fill,
+					Name = "mNoMemoryLabel",
+					Text = "No memory connected",
+					TextAlign = ContentAlignment.MiddleCenter
+				};
+				Controls.Add(this.noMemoryLabel);
+			}
+			else
+				Memory = memory;
 		}
 
 		public ICollection Breakpoints
@@ -76,10 +80,10 @@ namespace MixGui.Components
 			=> MakeAddressVisible(address, true);
 
 		public bool IsAddressVisible(int address)
-			=> this.wordEditorList.IsIndexVisible(address);
+			=> this.wordEditorList?.IsIndexVisible(address) == true;
 
 		public void ClearHistory()
-			=> this.addressHistorySelector.Clear();
+			=> this.addressHistorySelector?.Clear();
 
 		protected virtual void OnAddressSelected(AddressSelectedEventArgs args)
 			=> AddressSelected?.Invoke(this, args);
@@ -88,7 +92,7 @@ namespace MixGui.Components
 			=> MakeAddressVisible(args.SelectedAddress);
 
 		private void AddressDoubleClick(object sender, EventArgs e)
-			=> OnAddressSelected(new AddressSelectedEventArgs(((MemoryWordEditor)sender).MemoryWord.Index));
+			=> OnAddressSelected(new AddressSelectedEventArgs(((MemoryWordEditor)sender).Address));
 
 		private void MemoryEditor_SizeChanged(object sender, EventArgs e)
 			=> SetUpDownButtonStates(NavigationDirection.None);
@@ -113,6 +117,7 @@ namespace MixGui.Components
 		{
 			var editor = new MemoryWordEditor(address >= this.memory.MinWordIndex ? this.memory[address] : new MemoryFullWord(address))
 			{
+				Address = address,
 				GetMaxProfilingCount = GetMaxProfilingCount,
 				MemoryMinIndex = this.memory.MinWordIndex,
 				MemoryMaxIndex = this.memory.MaxWordIndex,
@@ -134,11 +139,14 @@ namespace MixGui.Components
 		{
 			var memoryEditor = (MemoryWordEditor)editor;
 
-			if (address == memoryEditor.MemoryWord.Index && address >= this.memory.MinWordIndex && memoryEditor.MemoryWord.Equals(this.memory[address]))
+			if (address == memoryEditor.Address && address >= this.memory.MinWordIndex && memoryEditor.MemoryWord.Equals(this.memory[address]))
 				memoryEditor.Update();
 
 			else
+			{
 				memoryEditor.MemoryWord = address >= this.memory.MinWordIndex ? this.memory[address] : new MemoryFullWord(address);
+				memoryEditor.Address = address;
+			}
 
 			memoryEditor.BreakPointChecked = this.breakpoints.Contains(address);
 			memoryEditor.Marked = this.markedAddress == address;
@@ -150,10 +158,10 @@ namespace MixGui.Components
 				return;
 
 			var editor = (MemoryWordEditor)sender;
-			int memoryAddress = editor.MemoryWord.Index;
+			int memoryAddress = editor.Address;
 
 			if (editor.BreakPointChecked)
-				this.breakpoints.Add(memoryAddress, memoryAddress);
+				this.breakpoints[memoryAddress] = memoryAddress;
 
 			else
 				this.breakpoints.Remove(memoryAddress);
@@ -162,6 +170,8 @@ namespace MixGui.Components
 		public void ClearBreakpoints()
 		{
 			this.breakpoints.Clear();
+			if (this.wordEditorList == null)
+				return;
 			foreach (MemoryWordEditor editor in this.wordEditorList.Cast<MemoryWordEditor>())
 				editor.BreakPointChecked = false;
 		}
@@ -169,16 +179,8 @@ namespace MixGui.Components
 		private void InitializeComponent()
 		{
 			SuspendLayout();
-			Controls.Clear();
-
-			if (this.memory == null)
-			{
-				Controls.Add(this.noMemoryLabel);
-				this.noMemoryLabel.Size = Size;
-
-				ResumeLayout(false);
-				return;
-			}
+			this.noMemoryLabel?.Dispose();
+			this.noMemoryLabel = null;
 
 			this.firstAddressPanel = new Panel();
 			this.firstAddressLabel = new Label();
@@ -275,7 +277,7 @@ namespace MixGui.Components
 
 			Controls.Add(this.wordEditorList);
 			Controls.Add(this.firstAddressPanel);
-			Name = "MemoryEditor";
+			this.firstAddressTextBox.LongValue = this.wordEditorList.FirstVisibleIndex;
 			SizeChanged += MemoryEditor_SizeChanged;
 
 			this.firstAddressPanel.ResumeLayout(false);
@@ -363,6 +365,7 @@ namespace MixGui.Components
 			{
 				viewInfo.SelectedIndex = viewInfo.FirstVisibleIndex + selectedEditorIndex;
 				viewInfo.FocusedField = this.wordEditorList[selectedEditorIndex].FocusedField;
+				viewInfo.CaretIndex = this.wordEditorList[selectedEditorIndex].CaretIndex;
 			}
 
 			return viewInfo;
@@ -370,25 +373,15 @@ namespace MixGui.Components
 
 		private void MAddressHistorySelector_ItemSelected(object sender, ItemSelectedEventArgs<EditorListViewInfo> e)
 		{
-			EditorListViewInfo viewInfo = e.SelectedItem;
-
-			if (!viewInfo.SelectedIndex.HasValue)
-			{
-				this.wordEditorList.FirstVisibleIndex = viewInfo.FirstVisibleIndex;
+			var view = e.SelectedItem;
+			this.wordEditorList.FirstVisibleIndex = view.FirstVisibleIndex;
+			if (view.SelectedIndex is not int address)
 				return;
-			}
 
-			int selectedIndex = viewInfo.SelectedIndex.Value;
-
-			if (selectedIndex < viewInfo.FirstVisibleIndex + this.wordEditorList.VisibleEditorCount)
-			{
-				this.wordEditorList.FirstVisibleIndex = viewInfo.FirstVisibleIndex;
-				this.wordEditorList[viewInfo.SelectedIndex.Value - viewInfo.FirstVisibleIndex].Focus(viewInfo.FocusedField, null);
-			}
-			else
-			{
-				this.wordEditorList.MakeIndexVisible(selectedIndex);
-			}
+			// A resize can change the first address of the last page.
+			this.wordEditorList.MakeIndexVisible(address);
+			if (IsAddressVisible(address))
+				this.wordEditorList[address - FirstVisibleAddress].Focus(view.FocusedField, view.CaretIndex);
 		}
 
 		private void MWordEditorList_FirstVisibleIndexChanged(EditorList<IWordEditor> sender, WordEditorList.FirstVisibleIndexChangedEventArgs args)
@@ -404,6 +397,9 @@ namespace MixGui.Components
 
 		public void MakeAddressVisible(int address, bool trackChange)
 		{
+			if (this.memory == null || address < this.memory.MinWordIndex || address > this.memory.MaxWordIndex)
+				return;
+
 			if (!trackChange)
 			{
 				this.wordEditorList.MakeIndexVisible(address);
@@ -425,16 +421,10 @@ namespace MixGui.Components
 
 		private void FirstAddressTextBox_ValueChanged(LongValueTextBox source, LongValueTextBox.ValueChangedEventArgs args)
 		{
-			var oldViewInfo = new EditorListViewInfo { FirstVisibleIndex = this.wordEditorList.FirstVisibleIndex };
-			int selectedEditorIndex = this.wordEditorList.ActiveEditorIndex;
-
-			if (selectedEditorIndex >= 0)
-			{
-				oldViewInfo.SelectedIndex = oldViewInfo.FirstVisibleIndex + selectedEditorIndex;
-				oldViewInfo.FocusedField = this.wordEditorList[selectedEditorIndex].FocusedField;
-			}
-
-			this.wordEditorList.FirstVisibleIndex = (int)args.NewValue;
+			var oldViewInfo = GetCurrentListViewInfo();
+			FirstVisibleAddress = (int)args.NewValue;
+			// When already on the last page, clamping does not raise FirstVisibleIndexChanged.
+			source.LongValue = FirstVisibleAddress;
 
 			this.addressHistorySelector.AddItem(oldViewInfo, new EditorListViewInfo { FirstVisibleIndex = this.wordEditorList.FirstVisibleIndex });
 		}
@@ -466,10 +456,23 @@ namespace MixGui.Components
 			}
 		}
 
+		private void RefreshProfilingMaximum()
+		{
+			if (!ExecutionSettings.ProfilingEnabled || !GuiSettings.ColorProfilingCounts)
+				return;
+
+			var type = GuiSettings.ShowProfilingInfo;
+			this.profilingMaxCounts[(int)type] = type == GuiSettings.ProfilingInfoType.Tick
+				? this.memory.MaxProfilingTickCount
+				: this.memory.MaxProfilingExecutionCount;
+		}
+
 		public new void Update()
 		{
-			this.profilingMaxCounts[(int)GuiSettings.ProfilingInfoType.Execution] = this.memory.MaxProfilingExecutionCount;
-			this.profilingMaxCounts[(int)GuiSettings.ProfilingInfoType.Tick] = this.memory.MaxProfilingTickCount;
+			if (this.memory == null)
+				return;
+
+			RefreshProfilingMaximum();
 			this.wordEditorList.Update();
 			SetUpDownButtonStates(NavigationDirection.None);
 
@@ -478,6 +481,10 @@ namespace MixGui.Components
 
 		public void UpdateLayout()
 		{
+			if (this.memory == null)
+				return;
+
+			RefreshProfilingMaximum();
 			SuspendLayout();
 
 			this.firstAddressTextBox.UpdateLayout();
@@ -506,14 +513,13 @@ namespace MixGui.Components
 
 			if (activeEditor != null)
 			{
-				options.SearchFromWordIndex = ((IMemoryFullWord)activeEditor.WordValue).Index;
+				options.SearchFromWordIndex = this.wordEditorList.FirstVisibleIndex + activeEditorIndex;
 				options.SearchFromField = activeEditor.FocusedField ?? FieldTypes.None;
 				options.SearchFromFieldIndex = options.SearchFromField != FieldTypes.None ? activeEditor.CaretIndex ?? 0 : 0;
 			}
 			else
 			{
-				if (this.wordEditorList.FirstVisibleIndex > options.SearchFromWordIndex || this.wordEditorList.FirstVisibleIndex + this.wordEditorList.VisibleEditorCount <= options.SearchFromWordIndex)
-					options.SearchFromWordIndex = this.wordEditorList.FirstVisibleIndex;
+				options.SearchFromWordIndex = this.wordEditorList.FirstVisibleIndex;
 
 				options.SearchFromField = FieldTypes.None;
 				options.SearchFromFieldIndex = 0;
@@ -552,6 +558,9 @@ namespace MixGui.Components
 
 		private void SetAddressMarkIfVisible(bool mark)
 		{
+			if (this.wordEditorList == null)
+				return;
+
 			int firstVisibleIndex = this.wordEditorList.FirstVisibleIndex;
 
 			if (this.markedAddress >= firstVisibleIndex && this.markedAddress < firstVisibleIndex + this.wordEditorList.EditorCount)
@@ -568,9 +577,8 @@ namespace MixGui.Components
 					return;
 
 				this.memory = value;
+				RefreshProfilingMaximum();
 				InitializeComponent();
-				this.profilingMaxCounts[(int)GuiSettings.ProfilingInfoType.Execution] = this.memory.MaxProfilingExecutionCount;
-				this.profilingMaxCounts[(int)GuiSettings.ProfilingInfoType.Tick] = this.memory.MaxProfilingTickCount;
 			}
 		}
 
@@ -616,9 +624,16 @@ namespace MixGui.Components
 				FirstVisibleAddress = this.nextDataIndex.Value;
 		}
 
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing)
+				this.saveExportFileDialog?.Dispose();
+			base.Dispose(disposing);
+		}
+
 		private void ExportButton_Click(object sender, EventArgs args)
 		{
-			var exportDialog = new MemoryExportDialog
+			using var exportDialog = new MemoryExportDialog
 			{
 				MinMemoryIndex = this.memory.MinWordIndex,
 				MaxMemoryIndex = this.memory.MaxWordIndex,

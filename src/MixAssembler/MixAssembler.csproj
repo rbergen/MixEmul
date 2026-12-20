@@ -1,15 +1,4 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net10.0-windows7.0</TargetFramework>
-    <OutputType>Library</OutputType>
-    <StartupObject>
-    </StartupObject>
-    <ApplicationIcon>..\..\img\MixFormIcon.ico</ApplicationIcon>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-  </PropertyGroup>
-  <ItemGroup>
-    <Compile Include="..\SolutionInfo.cs" Link="Properties\SolutionInfo.cs" />
-  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MixLib\MixLib.csproj" />
   </ItemGroup>

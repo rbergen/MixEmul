@@ -11,19 +11,7 @@ namespace MixAssembler.Value
 		public long Magnitude { get; set; }
 		public Word.Signs Sign { get; set; }
 
-		public NumberValue(long value)
-		{
-			if (value < 0)
-			{
-				Sign = Word.Signs.Negative;
-				value = -value;
-			}
-			else
-				Sign = Word.Signs.Positive;
-
-			Magnitude = value;
-
-		}
+		public NumberValue(long value) : this(value.GetSign(), value.GetMagnitude()) { }
 
 		public NumberValue(Word.Signs sign, long magnitude)
 		{

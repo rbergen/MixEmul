@@ -2,6 +2,13 @@
 {
 	public static class ExtensionMethods
 	{
+		public static void CopyValueFrom(this IWord destination, IWord source)
+		{
+			// A numeric conversion cannot distinguish positive and negative zero.
+			destination.Magnitude = source.Magnitude;
+			destination.Sign = source.Sign;
+		}
+
 		public static long ApplyTo(this Word.Signs sign, long magnitude)
 			=> sign == Word.Signs.Negative ? -magnitude : magnitude;
 

@@ -1,6 +1,5 @@
 ﻿using System;
 using System.IO;
-using System.Text;
 using MixLib.Device.Settings;
 using MixLib.Device.Step;
 using MixLib.Events;
@@ -18,7 +17,6 @@ namespace MixLib.Device
 		private const string NextPageDescription = "Skipping to next page";
 		private const int MyRecordWordCount = 24;
 		public const int BytesPerRecord = MyRecordWordCount * FullWord.ByteCount;
-
 
 		public PrinterDevice(int id)
 			: base(id, FileNamePrefix)
@@ -40,62 +38,18 @@ namespace MixLib.Device
 		{
 			var tickCount = DeviceSettings.GetTickCount(DeviceSettings.PrinterInitialization);
 
-			FirstInputDeviceStep = null;
+			FirstOutputDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(tickCount, InitializationDescription),
+				new ReadFromMemoryStep(false, MyRecordWordCount),
+				OpenStreamStep.Writer(OpeningDescription),
+				new TextWriteStep(MyRecordWordCount),
+				new CloseStreamStep());
 
-			DeviceStep nextStep = new NoOpStep(tickCount, InitializationDescription);
-			FirstOutputDeviceStep = nextStep;
-			nextStep.NextStep = new ReadFromMemoryStep(false, MyRecordWordCount);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new OpenStreamStep();
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new TextWriteStep(MyRecordWordCount);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new CloseStreamStep
-			{
-				NextStep = null
-			};
-
-			nextStep = new NoOpStep(tickCount, InitializationDescription);
-			FirstIocDeviceStep = nextStep;
-			nextStep.NextStep = new OpenStreamStep();
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new PageForwardStep();
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new CloseStreamStep
-			{
-				NextStep = null
-			};
-		}
-
-		private class OpenStreamStep : StreamStep
-		{
-			public override string StatusDescription
-				=> OpeningDescription;
-
-			public override StreamStep.Instance CreateStreamInstance(StreamStatus streamStatus)
-				=> new Instance(streamStatus);
-
-			private new class Instance(StreamStatus streamStatus) : StreamStep.Instance(streamStatus)
-			{
-				public override bool Tick()
-				{
-					try
-					{
-						var stream = new FileStream(StreamStatus.FileName, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
-
-						if (!StreamStatus.PositionSet)
-							stream.Position = stream.Length;
-
-						StreamStatus.Stream = stream;
-					}
-					catch (Exception exception)
-					{
-						OnReportingEvent(new ReportingEventArgs(Severity.Error, "exception while opening file " + StreamStatus.FileName + ": " + exception.Message));
-					}
-
-					return true;
-				}
-			}
+			FirstIocDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(tickCount, InitializationDescription),
+				OpenStreamStep.Writer(OpeningDescription),
+				new PageForwardStep(),
+				new CloseStreamStep());
 		}
 
 		private class PageForwardStep : StreamStep
@@ -113,7 +67,7 @@ namespace MixLib.Device
 
 					try
 					{
-						var writer = new StreamWriter(StreamStatus.Stream, Encoding.ASCII);
+						using var writer = new StreamWriter(StreamStatus.Stream, leaveOpen: true);
 						writer.WriteLine();
 						writer.WriteLine("===================== PAGE BREAK ===================== PAGE BREAK ===================== PAGE BREAK =====================");
 						writer.WriteLine();

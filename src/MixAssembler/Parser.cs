@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using System.Linq;
 using MixAssembler.Finding;
 using MixAssembler.Instruction;
 using MixAssembler.Symbol;
@@ -20,16 +19,10 @@ namespace MixAssembler
 		public const int MinLocLength = 8;
 		public const int MinOpLength = 4;
 
-		private const int LocFieldIndex = 0;
-		private const int OpFieldIndex = 1;
-		private const int AddressFieldIndex = 2;
-		private const int CommentFieldIndex = 3;
-
-		private static readonly InstructionSet instructionSet = new();
 		private static readonly LoaderInstructions loaderInstructions = new();
 
 		private static bool IsCommentLine(string sourceLine)
-			=> sourceLine.Trim().Length == 0 || sourceLine[0] == '*';
+			=> string.IsNullOrWhiteSpace(sourceLine) || sourceLine[0] == '*';
 
 		/// <summary>
 		/// This method parses an "in-memory" instruction. That is: an instruction without a location field. 
@@ -38,34 +31,11 @@ namespace MixAssembler
 			// add an empty location field, then parse as usual.
 			=> ParseLine(" " + instructionLine, status);
 
-		private static int FindFirstNonWhiteSpace(string sourceLine, int searchBeyondIndex)
-		{
-			for (int i = searchBeyondIndex + 1; i < sourceLine.Length; i++)
-			{
-				if (!char.IsWhiteSpace(sourceLine, i))
-					return i;
-			}
-
-			return -1;
-		}
-
-		private static int FindFirstWhiteSpace(string sourceLine, int searchBeyondIndex)
-		{
-			for (int i = searchBeyondIndex + 1; i < sourceLine.Length; i++)
-			{
-				if (char.IsWhiteSpace(sourceLine, i))
-					return i;
-			}
-
-			return -1;
-		}
-
 		/// <summary>
 		/// This method is used to handle instructions targeted at the assembler itself. 
 		/// </summary>
-		private static bool HandleAssemblyInstruction(string opField, string addressField, SymbolBase symbol, ParsingStatus status)
+		private static bool HandleAssemblyInstruction(string opField, string addressField, SymbolBase symbol, IInstructionParameters instructionParameters, ParsingStatus status)
 		{
-			IValue expression;
 			status.LineSection = LineSection.AddressField;
 			switch (opField)
 			{
@@ -73,30 +43,16 @@ namespace MixAssembler
 					if (symbol == null)
 						return true;
 
-					// set value of the instruction symbol (first field) to the value of the expression that is in the address field
-					expression = WValue.ParseValue(addressField, 0, status);
-
-					if (!expression.IsValueDefined(status.LocationCounter))
-					{
-						status.ReportParsingError(0, addressField.Length, "expression value is undefined");
-						return true;
-					}
-
-					symbol.SetValue(expression.GetSign(status.LocationCounter), expression.GetMagnitude(status.LocationCounter));
+					var expression = status.ParseOperand(addressField, 0, "value", WValue.ParseValue);
+					if (expression != null)
+						symbol.SetValue(expression.GetSign(status.LocationCounter), expression.GetMagnitude(status.LocationCounter));
 
 					return true;
 
 				case "ORIG":
-					// set the location counter to the value of the expression that is in the address field
-					expression = WValue.ParseValue(addressField, 0, status);
-
-					if (!expression.IsValueDefined(status.LocationCounter))
-					{
-						status.ReportParsingError(0, addressField.Length, "expression value is undefined");
-						return true;
-					}
-
-					status.LocationCounter = (int)expression.GetValue(status.LocationCounter);
+					// The loader parameters already contain the parsed W-value.
+					if (instructionParameters is LoaderInstructionParameters parameters)
+						status.LocationCounter = (int)parameters.Value.GetValue(status.LocationCounter);
 
 					return true;
 
@@ -125,7 +81,7 @@ namespace MixAssembler
 				return;
 			}
 
-			instruction = instructionSet[opField];
+			instruction = InstructionSet.Instance[opField];
 
 			if (instruction != null)
 			{
@@ -140,32 +96,31 @@ namespace MixAssembler
 			if (IsCommentLine(sourceLine))
 				return new ParsedSourceLine(status.LineNumber, sourceLine);
 
-			var lineFields = SplitLine(sourceLine);
-			lineFields[LocFieldIndex] = lineFields[LocFieldIndex].ToUpper();
-			lineFields[OpFieldIndex] = lineFields[OpFieldIndex].ToUpper();
-			lineFields[AddressFieldIndex] = lineFields[AddressFieldIndex].ToUpper();
+			var (location, operation, address, comment) = SplitLine(sourceLine);
 
-			if (lineFields[OpFieldIndex] == string.Empty)
+			if (operation == string.Empty)
 			{
 				status.ReportParsingError(LineSection.LocationField, 0, sourceLine.Length, "op and address fields are missing");
 
-				return new ParsedSourceLine(status.LineNumber, lineFields[0], string.Empty, string.Empty, string.Empty, null, null);
+				return new ParsedSourceLine(status.LineNumber, location, string.Empty, string.Empty, string.Empty, null, null);
 			}
 
-			var symbol = ParseLocField(lineFields[LocFieldIndex], status);
-			// if the location field contains a symbol name, set its value to the location counter
-			symbol?.SetValue(status.LocationCounter);
+			int locationCounter = status.LocationCounter;
+			var symbol = ParseLocField(location, status);
+			// A local EQU defines one value, not a location followed by another definition.
+			if (symbol is not LocalSymbol || operation != "EQU")
+				symbol?.SetValue(status.LocationCounter);
 
-			GetMixOrLoaderInstructionAndParameters(lineFields[OpFieldIndex], lineFields[AddressFieldIndex], status, out InstructionBase instruction, out IInstructionParameters instructionParameters);
+			GetMixOrLoaderInstructionAndParameters(operation, address, status, out InstructionBase instruction, out IInstructionParameters instructionParameters);
 
 			// the following call must be made even if a MIX or loader instruction was found, as some loader instructions require the assembler to act, as well
-			var assemblyInstructionHandled = HandleAssemblyInstruction(lineFields[OpFieldIndex], lineFields[AddressFieldIndex], symbol, status);
+			var assemblyInstructionHandled = HandleAssemblyInstruction(operation, address, symbol, instructionParameters, status);
 
 			// if the line isn't a comment or a MIX or loader instruction, it must be an assembler instruction. If not, we don't know the mnemonic
 			if (instruction == null && !assemblyInstructionHandled)
-				status.ReportParsingError(LineSection.OpField, 0, lineFields[OpFieldIndex].Length, "operation mnemonic unknown");
+				status.ReportParsingError(LineSection.OpField, 0, operation.Length, "operation mnemonic unknown");
 
-			return new ParsedSourceLine(status.LineNumber, lineFields[LocFieldIndex], lineFields[OpFieldIndex], lineFields[AddressFieldIndex], lineFields[CommentFieldIndex], instruction, instructionParameters);
+			return new ParsedSourceLine(status.LineNumber, location, operation, address, comment, instruction, instructionParameters) { LocationCounter = locationCounter };
 		}
 
 		private static SymbolBase ParseLocField(string locField, ParsingStatus status)
@@ -200,95 +155,84 @@ namespace MixAssembler
 		public static PreInstruction[] ParseSource(string[] sourceLines, ParsingStatus status)
 		{
 			status.LocationCounter = 0;
-			int endLineNumber = -1;
-			var preInstructions = new List<PreInstruction>();
+			bool foundEnd = false;
+			var preInstructions = new List<PreInstruction>(sourceLines.Length);
 
 			for (int lineNumber = 0; lineNumber < sourceLines.Length; lineNumber++)
 			{
 				status.LineNumber = lineNumber;
+				string source = sourceLines[lineNumber];
+				if (foundEnd)
+				{
+					if (!IsCommentLine(source))
+						status.ReportParsingWarning(LineSection.CommentField, 0, source.Length, "END has been parsed; line will be treated as comment");
+					preInstructions.Add(new ParsedSourceLine(lineNumber, source));
+					continue;
+				}
 
-				if (endLineNumber != -1 && !IsCommentLine(sourceLines[lineNumber]))
+				var line = ParseLine(source, status);
+				if (line.OpField == "END")
 				{
-					status.ReportParsingWarning(LineSection.CommentField, 0, sourceLines[lineNumber].Length, "END has been parsed; line will be treated as comment");
-					preInstructions.Add(new ParsedSourceLine(lineNumber, sourceLines[lineNumber]));
+					foundEnd = true;
+					AppendGeneratedWords(status, preInstructions);
 				}
-				else
-				{
-					var parsedLine = ParseLine(sourceLines[lineNumber], status);
-					preInstructions.Add(parsedLine);
-					if (parsedLine.OpField == "END")
-						endLineNumber = preInstructions.Count - 1;
-				}
+
+				preInstructions.Add(line);
 			}
 
-			if (endLineNumber == -1)
-			{
+			if (!foundEnd)
 				status.Findings.Add(new AssemblyError(int.MinValue, LineSection.CommentField, 0, 0, new ParsingError("END operation is mandatory but not included")));
-				return [.. preInstructions];
-			}
-
-			// all symbols that are not yet defined at the end of the parsing process are treated as if "<symbolname> CON *" instructions were included just before the END instruction
-			foreach (SymbolBase symbol in status.Symbols.Where(symbol => !symbol.IsSymbolDefined))
-			{
-				symbol.SetValue(status.LocationCounter);
-
-				var parameters = new LoaderInstructionParameters(new NumberValue(symbol.MemoryWordSign, symbol.MemoryWordMagnitude), 0);
-				var instruction = new PreInstruction(loaderInstructions["CON"], parameters);
-
-				preInstructions.Insert(endLineNumber, instruction);
-				status.LocationCounter++;
-				endLineNumber++;
-			}
 
 			return [.. preInstructions];
 		}
 
-		private static string[] SplitLine(string sourceLine)
+		private static void AppendGeneratedWords(ParsingStatus status, List<PreInstruction> instructions)
 		{
-			int addressFieldEnd;
-			var searchBeyondIndex = FindFirstWhiteSpace(sourceLine, -1);
-
-			if (searchBeyondIndex == -1)
-				return [sourceLine, string.Empty, string.Empty, string.Empty];
-
-			var opFieldStart = FindFirstNonWhiteSpace(sourceLine, searchBeyondIndex);
-
-			if (opFieldStart == -1)
-				return [sourceLine[..searchBeyondIndex], string.Empty, string.Empty, string.Empty];
-
-			var opFieldEnd = FindFirstWhiteSpace(sourceLine, opFieldStart);
-
-			if (opFieldEnd == -1)
-				return [sourceLine[..searchBeyondIndex], sourceLine[opFieldStart..], string.Empty, string.Empty];
-
-			int opFieldLength = opFieldEnd - opFieldStart;
-			var addressFieldStart = FindFirstNonWhiteSpace(sourceLine, opFieldEnd);
-
-			if (addressFieldStart == -1)
-				return [sourceLine[..searchBeyondIndex], sourceLine.Substring(opFieldStart, opFieldLength), string.Empty, string.Empty];
-
-			if (sourceLine[addressFieldStart] == '"')
+			// Preserve symbol-table order. Literals carry their signed value, implicit variables start at zero.
+			foreach (SymbolBase symbol in status.Symbols)
 			{
-				addressFieldEnd = sourceLine.LastIndexOf('"');
-				if (addressFieldEnd == addressFieldStart || addressFieldEnd == sourceLine.Length - 1 || !char.IsWhiteSpace(sourceLine, addressFieldEnd + 1))
-					addressFieldEnd = -1;
+				if (symbol.IsSymbolDefined)
+					continue;
 
-				else
-					addressFieldEnd++;
+				int address = status.LocationCounter++;
+				symbol.SetValue(address);
+				var value = new NumberValue(symbol.MemoryWordSign, symbol.MemoryWordMagnitude);
+				instructions.Add(new PreInstruction(loaderInstructions["CON"], new LoaderInstructionParameters(value, 0))
+				{
+					LocationCounter = address
+				});
 			}
-			else
-				addressFieldEnd = FindFirstWhiteSpace(sourceLine, addressFieldStart);
+		}
 
-			if (addressFieldEnd == -1)
-				return [sourceLine[..searchBeyondIndex], sourceLine.Substring(opFieldStart, opFieldLength), sourceLine[addressFieldStart..], string.Empty];
+		private static (string Location, string Operation, string Address, string Comment) SplitLine(string sourceLine)
+		{
+			int position = 0;
 
-			int addressFieldLength = addressFieldEnd - addressFieldStart;
-			var commentFieldStart = FindFirstNonWhiteSpace(sourceLine, addressFieldEnd);
+			string ReadField(bool allowQuotes = false)
+			{
+				int start = position;
+				if (allowQuotes && position < sourceLine.Length && sourceLine[position] == '"')
+				{
+					// An ALF operand may extend to the end of the line without a closing quote.
+					int closing = sourceLine.IndexOf('"', position + 1);
+					position = closing < 0 ? sourceLine.Length : closing + 1;
+				}
 
-			if (commentFieldStart == -1)
-				return [sourceLine[..searchBeyondIndex], sourceLine.Substring(opFieldStart, opFieldLength), sourceLine.Substring(addressFieldStart, addressFieldLength), ""];
+				while (position < sourceLine.Length && !char.IsWhiteSpace(sourceLine[position]))
+					position++;
 
-			return [sourceLine[..searchBeyondIndex], sourceLine.Substring(opFieldStart, opFieldLength), sourceLine.Substring(addressFieldStart, addressFieldLength), sourceLine[commentFieldStart..]];
+				string field = sourceLine[start..position].ToUpperInvariant();
+				while (position < sourceLine.Length && char.IsWhiteSpace(sourceLine[position]))
+					position++;
+
+				return field;
+			}
+
+			// Leading whitespace denotes an empty location field.
+			string location = ReadField();
+			string operation = ReadField();
+			string address = ReadField(allowQuotes: true);
+			return (location, operation, address, sourceLine[position..]);
 		}
 	}
 }

@@ -20,12 +20,16 @@ namespace MixAssembler.Value
 			if (value != null)
 				return value;
 
+			int firstFinding = status.Findings.Count;
 			value = ValueSymbol.ParseValue(text, sectionCharIndex, status);
+			if (value == null || value.IsValueDefined(status.LocationCounter))
+				return value;
 
-			if (value != null && !value.IsValueDefined(status.LocationCounter))
+			// A malformed local reference already has a more specific diagnostic.
+			if (status.Findings.Count == firstFinding)
 				status.ReportParsingError(sectionCharIndex, text.Length, "symbol " + text + " not defined");
 
-			return value;
+			return null;
 		}
 	}
 }

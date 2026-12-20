@@ -3,7 +3,8 @@ namespace MixLib.Misc
 {
 	public class LogLine(string moduleName, Severity severity, int address, string title, string message)
 	{
-		public const int NoAddress = -1;
+		// Negative addresses, including -1, are valid in control mode.
+		public const int NoAddress = int.MinValue;
 		public int Address => address;
 		public string Message => message;
 		public Severity Severity => severity;

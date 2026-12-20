@@ -62,7 +62,7 @@ namespace MixLib.Type
 			=> ByteCount * MixByte.BitCount;
 
 		public long MaxMagnitude
-			=> (1 << BitCount) - 1;
+			=> BitCount >= 63 ? long.MaxValue : (1L << BitCount) - 1;
 
 		public override string ToString()
 			=> ToString(false);

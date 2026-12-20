@@ -12,10 +12,12 @@ namespace MixLib.Device
 		private const string ReadingDescription = "Reading from memory";
 		private const string WritingDescription = "Writing to memory";
 
+		private bool stepFailed;
 		private InOutputOperands currentOperands;
 		private DeviceStep.Instance currentStepInstance;
 
-		protected DeviceStep CurrentStep { get; private set; } = null;
+		private volatile DeviceStep currentStep;
+		protected DeviceStep CurrentStep => this.currentStep;
 		protected DeviceStep FirstInputDeviceStep { get; set; }
 		protected DeviceStep FirstIocDeviceStep { get; set; }
 		protected DeviceStep FirstOutputDeviceStep { get; set; }
@@ -31,8 +33,10 @@ namespace MixLib.Device
 		public bool Busy
 			=> CurrentStep != null;
 
+		internal virtual bool TransferBlocked => Busy;
+
 		public string StatusDescription
-			=> Busy ? CurrentStep.StatusDescription : IdleDescription;
+			=> CurrentStep?.StatusDescription ?? IdleDescription;
 
 		protected virtual DeviceStep.Instance GetCurrentStepInstance()
 			=> CurrentStep.CreateInstance();
@@ -41,42 +45,46 @@ namespace MixLib.Device
 			=> ShortName + ": " + Id;
 
 		protected virtual void OnReportingEvent(ReportingEventArgs args)
-			=> ReportingEvent?.Invoke(this, args);
+		{
+			if (args.Severity == Misc.Severity.Error)
+				this.stepFailed = true;
+
+			ReportingEvent?.Invoke(this, args);
+		}
 
 		private void StepInstance_Reporting(object sender, ReportingEventArgs args)
 			=> OnReportingEvent(args);
 
+		protected virtual void OnTransferFailed() { }
+
 		public virtual void Reset()
 		{
-			CurrentStep = null;
 			this.currentStepInstance = null;
+			this.currentStep = null;
 		}
 
 		public virtual void StartInput(IMemory memory, int value, int sector, InterruptQueueCallback callback)
 		{
-			if (!Busy && SupportsInput)
-			{
-				this.currentOperands = new InOutputOperands(memory, value, sector, callback);
-				CurrentStep = FirstInputDeviceStep;
-			}
+			if (SupportsInput)
+				StartTransfer(FirstInputDeviceStep, new InOutputOperands(memory, value, sector, callback));
 		}
 
 		public virtual void StartIoc(int value, int sector, InterruptQueueCallback callback)
-		{
-			if (!Busy)
-			{
-				this.currentOperands = new InOutputOperands(null, value, sector, callback);
-				CurrentStep = FirstIocDeviceStep;
-			}
-		}
+			=> StartTransfer(FirstIocDeviceStep, new InOutputOperands(null, value, sector, callback));
 
 		public virtual void StartOutput(IMemory memory, int value, int sector, InterruptQueueCallback callback)
 		{
-			if (!Busy && SupportsOutput)
-			{
-				this.currentOperands = new InOutputOperands(memory, value, sector, callback);
-				CurrentStep = FirstOutputDeviceStep;
-			}
+			if (SupportsOutput)
+				StartTransfer(FirstOutputDeviceStep, new InOutputOperands(memory, value, sector, callback));
+		}
+
+		protected virtual void StartTransfer(DeviceStep firstStep, InOutputOperands operands)
+		{
+			if (Busy || firstStep == null)
+				return;
+
+			this.currentOperands = operands;
+			this.currentStep = firstStep;
 		}
 
 		public void Tick()
@@ -94,20 +102,25 @@ namespace MixLib.Device
 			}
 
 			// Current step still busy? If so, we're done here
-			if (!this.currentStepInstance.Tick())
+			this.stepFailed = false;
+			if (!this.currentStepInstance.Tick() && !this.stepFailed)
 				return;
 
-			CurrentStep = CurrentStep.NextStep;
+			var next = this.stepFailed ? null : CurrentStep.NextStep;
+			if (this.stepFailed)
+				OnTransferFailed();
 
-			// Have we reached the end of the I/O step chain? If so, trigger interrupt and quit
-			if (CurrentStep == null)
+			if (next == null)
 			{
+				// Publish idle only after cleanup. Callbacks may start another transfer.
+				var callback = this.currentOperands.InterruptQueueCallback;
 				this.currentStepInstance = null;
-				this.currentOperands.InterruptQueueCallback?.Invoke(new Interrupt(Id));
-
+				this.currentStep = null;
+				callback?.Invoke(new Interrupt(Id));
 				return;
 			}
 
+			this.currentStep = next;
 			// Move on to next I/O step
 			var currentStepInstance = GetCurrentStepInstance();
 			currentStepInstance.Operands = this.currentOperands;
@@ -149,19 +162,22 @@ namespace MixLib.Device
 				{
 					int currentAddress = Operands.MValue + CurrentTick;
 
-					if (currentAddress <= Operands.Memory.MaxWordIndex)
+					int currentByte = mWordByteCount * CurrentTick;
+					if (currentAddress > Operands.Memory.MaxWordIndex)
 					{
-						int currentByte = mWordByteCount * CurrentTick;
-
+						// Keep the device record full length beyond the end of memory.
+						Array.Fill(mBytesForReading, new MixByte(), currentByte, mWordByteCount);
 						if (mIncludeSign)
-						{
-							mBytesForReading[currentByte] = Operands.Memory[currentAddress].Sign.ToChar();
-							currentByte++;
-						}
-
-						for (int index = 0; index < FullWord.ByteCount; index++)
-							mBytesForReading[currentByte + index] = Operands.Memory[currentAddress][index];
+							mBytesForReading[currentByte] = Word.Signs.Positive.ToChar();
+						return;
 					}
+
+					var word = Operands.Memory[currentAddress];
+					if (mIncludeSign)
+						mBytesForReading[currentByte++] = word.Sign.ToChar();
+
+					for (int index = 0; index < FullWord.ByteCount; index++)
+						mBytesForReading[currentByte + index] = word[index];
 				}
 			}
 		}
@@ -193,7 +209,7 @@ namespace MixLib.Device
 				{
 					int currentAddress = Operands.MValue + CurrentTick;
 
-					if (currentAddress >= Operands.Memory.MaxWordIndex)
+					if (currentAddress > Operands.Memory.MaxWordIndex)
 						return;
 
 					int currentByte = mWordByteCount * CurrentTick;
@@ -215,7 +231,7 @@ namespace MixLib.Device
 					set
 					{
 						var sourceArray = (MixByte[])value;
-						Array.Copy(sourceArray, mBytesForWriting, (sourceArray.Length > mBytesForWriting.Length) ? mBytesForWriting.Length : sourceArray.Length);
+						Array.Copy(sourceArray, mBytesForWriting, Math.Min(sourceArray.Length, mBytesForWriting.Length));
 					}
 				}
 			}

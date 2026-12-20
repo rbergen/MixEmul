@@ -1,8 +1,6 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Threading;
-using MixLib.Instruction;
 using MixLib.Utils;
 
 namespace MixLib.Type
@@ -15,9 +13,7 @@ namespace MixLib.Type
 		private const long DefaultLongValue = 0;
 		private static readonly FullWord defaultWord;
 
-		private MemoryFullWord realWord;
 		private readonly IMemory memory = memory;
-		private readonly Lock syncLock = new();
 
 		public int Index => index;
 
@@ -27,14 +23,7 @@ namespace MixLib.Type
 			defaultCharString = defaultWord.ToString(true);
 			defaultNonCharString = defaultWord.ToString(false);
 
-			var instruction = InstructionSet.Instance.GetInstruction(defaultWord[MixInstruction.OpcodeByte], new FieldSpec(defaultWord[MixInstruction.FieldSpecByte]));
-			if (instruction != null)
-			{
-				var instance = instruction.CreateInstance(defaultWord);
-
-				if (instance != null)
-					defaultInstructionString = new InstructionText(instance).InstanceText;
-			}
+			defaultInstructionString = InstructionSet.Instance.Decode(defaultWord)?.ToString();
 		}
 
 		public int BitCount
@@ -47,16 +36,16 @@ namespace MixLib.Type
 			=> ByteCount;
 
 		private FullWord ActiveWord
-			=> RealWordFetched ? this.realWord : defaultWord;
+			=> StoredWord ?? defaultWord;
 
 		public long MaxMagnitude
 			=> defaultWord.MaxMagnitude;
 
 		public long ProfilingTickCount
-			=> RealWordFetched ? this.realWord.ProfilingTickCount : 0;
+			=> StoredWord?.ProfilingTickCount ?? 0;
 
 		public long ProfilingExecutionCount
-			=> RealWordFetched ? this.realWord.ProfilingExecutionCount : 0;
+			=> StoredWord?.ProfilingExecutionCount ?? 0;
 
 		IEnumerator IEnumerable.GetEnumerator()
 			=> ((IEnumerable)ActiveWord).GetEnumerator();
@@ -68,7 +57,7 @@ namespace MixLib.Type
 			=> ActiveWord.MaxByteCount;
 
 		public bool IsEmpty
-			=> !RealWordFetched || this.realWord.IsEmpty;
+			=> ActiveWord.IsEmpty;
 
 		public MixByte[] ToArray()
 			=> [.. ActiveWord];
@@ -79,88 +68,37 @@ namespace MixLib.Type
 		public object Clone()
 			=> ActiveWord.Clone();
 
+		public override string ToString() => ToString(false);
+
 		public string ToString(bool asChars)
-			=> RealWordFetched ? this.realWord.ToString(asChars) : (asChars ? defaultCharString : defaultNonCharString);
+			=> StoredWord?.ToString(asChars) ?? (asChars ? defaultCharString : defaultNonCharString);
 
-		private void FetchRealWordIfNotFetched()
-		{
-			lock (syncLock)
-			{
-				if (this.realWord == null)
-					FetchRealWord();
-			}
-		}
+		internal virtual MemoryFullWord StoredWord => this.memory.GetStoredWord(Index);
 
-		private bool RealWordFetched
-		{
-			get
-			{
-				lock (syncLock)
-				{
-					return this.realWord != null;
-				}
-			}
-		}
-
-		private void FetchRealWord()
-			=> this.realWord = this.memory.GetRealWord(Index);
-
-		private bool FetchRealWordConditionally(Func<bool> condition)
-		{
-			lock (syncLock)
-			{
-				if (this.realWord == null)
-				{
-					if (!condition())
-						return false;
-
-					FetchRealWord();
-				}
-			}
-
-			return true;
-		}
+		private MemoryFullWord WritableWord(bool changesDefault = true)
+			=> StoredWord ?? (changesDefault ? this.memory.GetRealWord(Index) : null);
 
 		public string SourceLine
 		{
-			get => RealWordFetched ? this.realWord.SourceLine : null;
-			set
-			{
-				if (FetchRealWordConditionally(() => value != null))
-					this.realWord.SourceLine = value;
-			}
+			get => StoredWord?.SourceLine;
+			set => WritableWord(value != null)?.SourceLine = value;
 		}
 
 		public void Load(string text)
-		{
-			if (FetchRealWordConditionally(() => text != defaultCharString))
-				this.realWord.Load(text);
-		}
+			=> WritableWord(text != defaultCharString)?.Load(text);
 
-		public void InvertSign()
-		{
-			FetchRealWordIfNotFetched();
-			this.realWord.InvertSign();
-		}
+		public void InvertSign() => WritableWord().InvertSign();
 
 		public MixByte this[int index]
 		{
 			get => ActiveWord[index];
-			set
-			{
-				if (FetchRealWordConditionally(() => defaultWord[index].ByteValue != value.ByteValue))
-					this.realWord[index] = value;
-			}
+			set => WritableWord(defaultWord[index].ByteValue != (value?.ByteValue ?? 0))?[index] = value;
 		}
 
 		public long LongValue
 		{
 			get => ActiveWord.LongValue;
-			set
-			{
-				if (FetchRealWordConditionally(() => value != DefaultLongValue))
-					this.realWord.LongValue = value;
-			}
+			set => WritableWord(value != 0)?.LongValue = value;
 		}
 
 		public MixByte[] Magnitude
@@ -168,68 +106,23 @@ namespace MixLib.Type
 			get => ActiveWord.Magnitude;
 			set
 			{
-				if (FetchRealWordConditionally(VerifyDifferentMixBytes))
-					this.realWord.Magnitude = value;
-
-				bool VerifyDifferentMixBytes()
-				{
-					bool valueDifferent = false;
-					int thisStartIndex = 0;
-					int valueStartIndex = 0;
-
-					if (value.Length < FullWord.ByteCount)
-					{
-						thisStartIndex = FullWord.ByteCount - value.Length;
-						for (int i = 0; i < thisStartIndex; i++)
-						{
-							if (defaultWord[i].ByteValue != 0)
-							{
-								valueDifferent = true;
-								break;
-							}
-						}
-					}
-					else if (value.Length > FullWord.ByteCount)
-						valueStartIndex = value.Length - FullWord.ByteCount;
-
-					if (!valueDifferent)
-					{
-						while (thisStartIndex < FullWord.ByteCount)
-						{
-							if (defaultWord[thisStartIndex].ByteValue != value[valueStartIndex].ByteValue)
-							{
-								valueDifferent = true;
-								break;
-							}
-
-							thisStartIndex++;
-							valueStartIndex++;
-						}
-					}
-
-					return valueDifferent;
-				}
+				// Word keeps only the rightmost five bytes.
+				int start = Math.Max(0, value.Length - ByteCount);
+				bool nonZero = Array.FindIndex(value, start, b => b.ByteValue != 0) >= 0;
+				WritableWord(nonZero)?.Magnitude = value;
 			}
 		}
 
 		public long MagnitudeLongValue
 		{
 			get => ActiveWord.MagnitudeLongValue;
-			set
-			{
-				if (FetchRealWordConditionally(() => value != DefaultLongValue))
-					this.realWord.MagnitudeLongValue = value;
-			}
+			set => WritableWord(value != 0)?.MagnitudeLongValue = value;
 		}
 
 		public Word.Signs Sign
 		{
 			get => ActiveWord.Sign;
-			set
-			{
-				if (FetchRealWordConditionally(() => value != defaultWord.Sign))
-					this.realWord.Sign = value;
-			}
+			set => WritableWord(value != defaultWord.Sign)?.Sign = value;
 		}
 
 		public static SearchResult FindDefaultMatch(SearchParameters options, bool isStartIndex)
@@ -264,33 +157,14 @@ namespace MixLib.Type
 		}
 
 		public override bool Equals(object obj)
-			=> obj is VirtualMemoryFullWord other && other.Index == Index && other.memory == this.memory && other.realWord == this.realWord;
+			=> obj is VirtualMemoryFullWord other && other.Index == Index && other.memory == this.memory;
 
-		public override int GetHashCode()
-		{
-			var hashcode = Index.GetHashCode();
-
-			if (this.memory != null)
-				hashcode ^= this.memory.GetHashCode();
-
-			if (this.realWord != null)
-				hashcode ^= this.realWord.GetHashCode();
-
-			return hashcode;
-		}
+		public override int GetHashCode() => HashCode.Combine(this.memory, Index);
 
 		public void IncreaseProfilingTickCount(int ticks)
-		{
-			FetchRealWordIfNotFetched();
-
-			this.realWord.IncreaseProfilingTickCount(ticks);
-		}
+			=> WritableWord().IncreaseProfilingTickCount(ticks);
 
 		public void IncreaseProfilingExecutionCount()
-		{
-			FetchRealWordIfNotFetched();
-
-			this.realWord.IncreaseProfilingExecutionCount();
-		}
+			=> WritableWord().IncreaseProfilingExecutionCount();
 	}
 }

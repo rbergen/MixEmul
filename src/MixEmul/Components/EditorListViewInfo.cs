@@ -7,6 +7,7 @@ namespace MixGui.Components
 	{
 		public int FirstVisibleIndex { get; set; }
 		public int? SelectedIndex { get; set; }
+		public int? CaretIndex { get; set; }
 		public FieldTypes? FocusedField { get; set; }
 
 		public bool Equals(EditorListViewInfo other)

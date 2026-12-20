@@ -1,9 +1,5 @@
-﻿using System;
-using System.IO;
-using MixLib.Device.Settings;
+﻿using MixLib.Device.Settings;
 using MixLib.Device.Step;
-using MixLib.Events;
-using MixLib.Misc;
 using MixLib.Type;
 
 namespace MixLib.Device
@@ -34,53 +30,13 @@ namespace MixLib.Device
 
 		public sealed override void UpdateSettings()
 		{
-			FirstInputDeviceStep = null;
 
-			DeviceStep nextStep = new NoOpStep(DeviceSettings.GetTickCount(DeviceSettings.CardWriterInitialization), InitializationDescription);
-			FirstOutputDeviceStep = nextStep;
-			nextStep.NextStep = new ReadFromMemoryStep(false, MyRecordWordCount);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new OpenStreamStep();
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new TextWriteStep(MyRecordWordCount);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new CloseStreamStep
-			{
-				NextStep = null
-			};
-
-			FirstIocDeviceStep = null;
-		}
-
-		private class OpenStreamStep : StreamStep
-		{
-			public override StreamStep.Instance CreateStreamInstance(StreamStatus streamStatus)
-				=> new Instance(streamStatus);
-
-			public override string StatusDescription
-				=> OpeningDescription;
-
-			private new class Instance(StreamStatus streamStatus) : StreamStep.Instance(streamStatus)
-			{
-				public override bool Tick()
-				{
-					try
-					{
-						var stream = new FileStream(StreamStatus.FileName, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
-
-						if (!StreamStatus.PositionSet)
-							stream.Position = stream.Length;
-
-						StreamStatus.Stream = stream;
-					}
-					catch (Exception exception)
-					{
-						OnReportingEvent(new ReportingEventArgs(Severity.Error, "exception while opening file " + StreamStatus.FileName + ": " + exception.Message));
-					}
-
-					return true;
-				}
-			}
+			FirstOutputDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(DeviceSettings.GetTickCount(DeviceSettings.CardWriterInitialization), InitializationDescription),
+				new ReadFromMemoryStep(false, MyRecordWordCount),
+				OpenStreamStep.Writer(OpeningDescription),
+				new TextWriteStep(MyRecordWordCount),
+				new CloseStreamStep());
 		}
 	}
 }

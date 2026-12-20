@@ -1,5 +1,7 @@
-﻿using MixLib.Instruction;
+﻿using System.Collections.Generic;
+using MixLib.Instruction;
 using MixLib.Misc;
+using MixLib.Settings;
 using MixLib.Type;
 
 namespace MixLib.Modules
@@ -22,8 +24,11 @@ namespace MixLib.Modules
 		protected bool IsBreakpointSet(int address)
 			=> BreakpointManager != null && BreakpointManager.IsBreakpointSet(address);
 
-		private void ReportLoadError(int locationCounter, string message)
-			=> AddLogLine(new LogLine(ModuleName, Severity.Error, locationCounter, "Loader error", message));
+		private bool RejectLoad(int location, string message)
+		{
+			AddLogLine(new LogLine(ModuleName, Severity.Error, location, "Loader error", message));
+			return false;
+		}
 
 		public abstract void ResetProfilingCounts();
 
@@ -35,107 +40,162 @@ namespace MixLib.Modules
 
 		public abstract void AddLogLine(LogLine line);
 
+		internal MiscInstructions.MoveStatus PendingMove { get; set; }
+
+		internal virtual void ClearInstructionState()
+			=> PendingMove = null;
+
+		internal bool CompletedWithoutAdvance { get; set; }
+
 		public int ProgramCounter
 		{
 			get => mProgramCounter;
 			set
 			{
+				value = System.Math.Clamp(value, Memory.MinWordIndex, Memory.MaxWordIndex);
 				if (mProgramCounter == value)
 					return;
 
-				if (value < Memory.MinWordIndex)
-					value = Memory.MinWordIndex;
-
-				else if (value > Memory.MaxWordIndex)
-					value = Memory.MaxWordIndex;
-
 				mProgramCounter = value;
+				OnProgramCounterChanged();
 			}
 		}
 
-		private int LoadInstructionInstance(LoaderInstruction.Instance instance, int locationCounter)
-		{
-			FullMemory[locationCounter].SourceLine = instance.SourceLine;
+		internal virtual void OnProgramCounterChanged()
+			=> PendingMove = null;
 
-			switch (((LoaderInstruction)instance.Instruction).Operation)
-			{
-				case LoaderInstruction.Operations.SetLocationCounter:
-					var desiredLC = (int)instance.Value.LongValue;
-					if (desiredLC >= FullMemory.MinWordIndex && desiredLC <= FullMemory.MaxWordIndex)
-						return desiredLC;
-
-					ReportLoadError(locationCounter, message: string.Format("Attempt to set location counter to invalid value {0}", desiredLC));
-
-					return locationCounter;
-
-				case LoaderInstruction.Operations.SetMemoryWord:
-					FullMemory[locationCounter].MagnitudeLongValue = instance.Value.MagnitudeLongValue;
-					FullMemory[locationCounter].Sign = instance.Value.Sign;
-
-					return locationCounter + 1;
-
-				case LoaderInstruction.Operations.SetProgramCounter:
-					var desiredPC = (int)instance.Value.LongValue;
-					if (desiredPC < 0 && Mode != RunMode.Control)
-					{
-						AddLogLine(new LogLine(ModuleName, Severity.Info, "Mode switch", "Attempting to switch to Control mode to set program counter to negative value"));
-						Mode = RunMode.Control;
-					}
-
-					if (desiredPC >= Memory.MinWordIndex && desiredPC <= Memory.MaxWordIndex)
-					{
-						ProgramCounter = desiredPC;
-						return locationCounter;
-					}
-
-					ReportLoadError(locationCounter, $"Attempt to set program counter to invalid value {desiredPC}");
-
-					return locationCounter;
-			}
-
-			return locationCounter;
-		}
-
-		private int LoadInstructionInstance(MixInstruction.Instance instance, int locationCounter)
-		{
-			var validationErrors = instance.Validate();
-			if (validationErrors != null)
-				ReportLoadInstanceErrors(locationCounter, validationErrors);
-
-			FullMemory[locationCounter].MagnitudeLongValue = instance.InstructionWord.MagnitudeLongValue;
-			FullMemory[locationCounter].Sign = instance.InstructionWord.Sign;
-			FullMemory[locationCounter].SourceLine = instance.SourceLine;
-
-			return locationCounter + 1;
-		}
+		protected virtual void PrepareProgramMemory()
+			=> FullMemory.ClearSourceLines();
 
 		public virtual bool LoadInstructionInstances(InstructionInstanceBase[] instances, SymbolCollection symbols)
 		{
-			Memory.ClearSourceLines();
+			// Validate the entire layout before replacing any part of the current program.
+			var writes = new List<(int Address, IFullWord Word, string Source)>(instances.Length);
+			int location = 0;
+			int? entryPoint = null;
+
+			// MIX can load control memory. A module's register storage is outside its program view.
+			bool IsProgramAddress(int address) => address >= FullMemory.MinWordIndex && address <= Memory.MaxWordIndex;
+
+			foreach (var instance in instances)
+			{
+				IFullWord word;
+				switch (instance)
+				{
+					case LoaderInstruction.Instance directive:
+						var operation = ((LoaderInstruction)directive.Instruction).Operation;
+						int address = (int)directive.Value.LongValue;
+						if (operation == LoaderInstruction.Operations.SetMemoryWord)
+						{
+							word = directive.Value;
+							break;
+						}
+
+						if (!IsProgramAddress(address))
+							return RejectLoad(location, $"Invalid {directive.Instruction.Mnemonic} address {address}");
+
+						if (operation == LoaderInstruction.Operations.SetLocationCounter)
+							location = address;
+						else
+							entryPoint = address;
+						continue;
+
+					case MixInstruction.Instance instruction:
+						var errors = instruction.Validate();
+						if (errors != null)
+							ReportLoadInstanceErrors(location, errors);
+
+						word = instruction.InstructionWord;
+						break;
+
+					default:
+						continue;
+				}
+
+				if (!IsProgramAddress(location))
+					return RejectLoad(location, "Location counter overflow");
+
+				writes.Add((location++, word, instance.SourceLine));
+			}
+
+			ClearInstructionState();
+			PrepareProgramMemory();
 			ResetProfilingCounts();
 
-			int locationCounter = 0;
-
-			foreach (InstructionInstanceBase instance in instances)
+			foreach (var (address, word, source) in writes)
 			{
-				if (instance is MixInstruction.Instance mixInstance)
-					locationCounter = LoadInstructionInstance(mixInstance, locationCounter);
+				var destination = FullMemory[address];
+				destination.MagnitudeLongValue = word.MagnitudeLongValue;
+				destination.Sign = word.Sign;
+				destination.SourceLine = source;
+			}
 
-				else if (instance is LoaderInstruction.Instance loaderInstance)
-					locationCounter = LoadInstructionInstance(loaderInstance, locationCounter);
-
-				if (locationCounter > FullMemory.MaxWordIndex)
+			if (entryPoint is int start)
+			{
+				if (start < 0 && Mode != RunMode.Control)
 				{
-					ReportLoadError(FullMemory.MaxWordIndex, "Location counter overflow; loading aborted");
-					Status = RunStatus.Idle;
-
-					return false;
+					AddLogLine(new LogLine(ModuleName, Severity.Info, "Mode switch", "Switching to Control mode for a negative entry point"));
+					Mode = RunMode.Control;
 				}
+
+				ProgramCounter = start;
 			}
 
 			AddLogLine(new LogLine(ModuleName, Severity.Info, "Loader info", "Program loaded"));
 			Status = RunStatus.Idle;
+			return true;
+		}
 
+		protected MixInstruction.Instance DecodeInstruction(IMemoryFullWord word)
+		{
+			// A running MOVE can overwrite its own opcode before the final tick.
+			if (PendingMove != null)
+				return PendingMove.Instruction;
+
+			var instance = InstructionSet.Instance.Decode(word);
+			if (instance == null)
+			{
+				ReportInvalidInstruction("Opcode (and field) do not encode an instruction");
+				return null;
+			}
+
+			var errors = instance.Validate();
+			if (errors == null)
+				return instance;
+
+			ReportInvalidInstruction(errors);
+			return null;
+		}
+
+		protected void ExecuteInstruction(MixInstruction.Instance instance, IMemoryFullWord instructionWord)
+		{
+			bool advance = instance.ExecuteValidated(this);
+			if (!advance && !CompletedWithoutAdvance)
+				return;
+
+			if (ExecutionSettings.ProfilingEnabled)
+				instructionWord.IncreaseProfilingExecutionCount();
+
+			if (advance)
+			{
+				if (ProgramCounter == Memory.MaxWordIndex)
+				{
+					ReportRuntimeError("Program counter overflow");
+					return;
+				}
+
+				ProgramCounter++;
+			}
+
+			StopAtBreakpoint();
+		}
+
+		protected bool StopAtBreakpoint()
+		{
+			if (Status != RunStatus.Running || !IsBreakpointSet(ProgramCounter))
+				return false;
+
+			ReportBreakpointReached();
 			return true;
 		}
 

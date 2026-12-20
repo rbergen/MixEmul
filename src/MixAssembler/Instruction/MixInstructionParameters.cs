@@ -1,4 +1,5 @@
-﻿using System;
+﻿using MixLib;
+using System;
 using MixAssembler.Value;
 using MixLib.Instruction;
 using MixLib.Type;
@@ -27,7 +28,7 @@ namespace MixAssembler.Instruction
 				return false;
 			}
 
-			if (!address.IsValueDefined(status.LocationCounter))
+			if (!field.IsValueDefined(status.LocationCounter))
 			{
 				status.ReportParsingError(LineSection.AddressField, fieldPartCharIndex, textLength - fieldPartCharIndex, "field value undefined");
 				return false;
@@ -50,32 +51,39 @@ namespace MixAssembler.Instruction
 			if (!AreValuesDefined(status))
 				return null;
 
-			var addressMagnitude = address.GetMagnitude(status.LocationCounter);
-			var word = new Word(MixInstruction.AddressByteCount);
-			if (addressMagnitude > word.MaxMagnitude)
+			const int maxAddress = (1 << (MixInstruction.AddressByteCount * MixByte.BitCount)) - 1;
+			long magnitude = address.GetMagnitude(status.LocationCounter);
+			if (magnitude is < 0 or > maxAddress)
 			{
-				status.ReportError(LineSection.AddressField, 0, indexPartCharIndex, new Finding.ParsingError("address value " + addressMagnitude + " invalid", (int)-word.MaxMagnitude, (int)word.MaxMagnitude));
+				status.ReportParsingError(LineSection.AddressField, 0, indexPartCharIndex,
+					$"address value {address.GetValue(status.LocationCounter)} invalid", -maxAddress, maxAddress);
 				return null;
 			}
 
-			word.MagnitudeLongValue = addressMagnitude;
+			long indexValue = index.GetValue(status.LocationCounter);
+			if (!status.ValidateOperandByte(indexValue, indexPartCharIndex, fieldPartCharIndex - indexPartCharIndex, "index"))
+				return null;
+
 			var fieldSpecValue = GetFieldSpecValue(status, mixInstruction);
 			if (fieldSpecValue == null)
 				return null;
 
 			var instructionWord = new FullWord
 			{
-				Sign = address.GetSign(status.LocationCounter)
+				Sign = address.GetSign(status.LocationCounter),
+				[0] = (int)(magnitude >> MixByte.BitCount),
+				[1] = (int)(magnitude & MixByte.MaxValue),
+				[MixInstruction.IndexByte] = (int)indexValue,
+				[MixInstruction.FieldSpecByte] = fieldSpecValue,
+				[MixInstruction.OpcodeByte] = mixInstruction.Opcode
 			};
 
-			for (int i = 0; i < word.ByteCount; i++)
-				instructionWord[i] = word[i];
-
-			instructionWord[MixInstruction.IndexByte] = (int)index.GetValue(status.LocationCounter);
-			instructionWord[MixInstruction.FieldSpecByte] = fieldSpecValue;
-			instructionWord[MixInstruction.OpcodeByte] = mixInstruction.Opcode;
-
-			var instance = mixInstruction.CreateInstance(instructionWord);
+			// A fixed field can select a different operation, e.g. ADD(6) encodes FADD.
+			// Preserve caller-supplied templates outside the standard instruction set.
+			var set = InstructionSet.Instance;
+			var instance = ReferenceEquals(set[mixInstruction.Mnemonic], mixInstruction)
+				? set.Decode(instructionWord)
+				: mixInstruction.CreateInstance(instructionWord);
 			ReportInstanceErrors(status, instance);
 
 			return instance;
@@ -85,23 +93,26 @@ namespace MixAssembler.Instruction
 		{
 			var fieldValue = field.GetValue(status.LocationCounter);
 
+			if (fieldValue != FPartValue.Default && !status.ValidateOperandByte(fieldValue, fieldPartCharIndex, textLength - fieldPartCharIndex, "field"))
+				return null;
+
 			switch (mixInstruction.MetaFieldSpec.Presence)
 			{
 				case MetaFieldSpec.Presences.Forbidden:
-					if (fieldValue == long.MinValue)
+					if (fieldValue == FPartValue.Default)
 						return mixInstruction.FieldSpec.MixByteValue;
 
 					status.ReportParsingError(LineSection.AddressField, fieldPartCharIndex, textLength - fieldPartCharIndex, "fieldspec forbidden for this instruction");
 					return null;
 
 				case MetaFieldSpec.Presences.Optional:
-					if (fieldValue == long.MinValue)
+					if (fieldValue == FPartValue.Default)
 						return mixInstruction.MetaFieldSpec.DefaultFieldSpec.MixByteValue;
 
 					return (int)fieldValue;
 
 				case MetaFieldSpec.Presences.Mandatory:
-					if (fieldValue != long.MinValue)
+					if (fieldValue != FPartValue.Default)
 						return (int)fieldValue;
 
 					status.ReportParsingError(LineSection.AddressField, fieldPartCharIndex, textLength - fieldPartCharIndex, "fieldspec mandatory for this instruction");
@@ -119,35 +130,39 @@ namespace MixAssembler.Instruction
 		/// <returns></returns>
 		public static IInstructionParameters ParseAddressField(string addressField, ParsingStatus status)
 		{
-			var indexCharIndex = addressField.IndexOf(',');
-			var sectionCharIndex = addressField.IndexOf('(', Math.Max(indexCharIndex, 0));
+			// A literal contains a W-value with its own commas and field specifications.
+			int suffixStart = 0;
+			if (addressField.StartsWith('='))
+			{
+				int closing = addressField.IndexOf('=', 1);
+				if (closing < 0)
+				{
+					status.ReportParsingError(0, addressField.Length, "unterminated literal constant");
+					return null;
+				}
 
-			if (sectionCharIndex == -1)
+				suffixStart = closing + 1;
+			}
+
+			int sectionCharIndex = addressField.IndexOf(FPartValue.TagCharacter, suffixStart);
+			if (sectionCharIndex < 0)
 				sectionCharIndex = addressField.Length;
 
-			if (indexCharIndex == -1)
+			int indexCharIndex = addressField.IndexOf(IPartValue.TagCharacter, suffixStart, sectionCharIndex - suffixStart);
+			if (indexCharIndex < 0)
 				indexCharIndex = sectionCharIndex;
 
-			var address = APartValue.ParseValue(addressField[..indexCharIndex], 0, status);
+			var address = status.ParseOperand(addressField[..indexCharIndex], 0, "address", APartValue.ParseValue);
 			if (address == null)
-			{
-				status.ReportParsingError(0, indexCharIndex, "unable to parse address");
 				return null;
-			}
 
-			var index = IPartValue.ParseValue(addressField[indexCharIndex..sectionCharIndex], indexCharIndex, status);
+			var index = status.ParseOperand(addressField[indexCharIndex..sectionCharIndex], indexCharIndex, "index", IPartValue.ParseValue);
 			if (index == null)
-			{
-				status.ReportParsingError(indexCharIndex, sectionCharIndex - indexCharIndex, "unable to parse index");
 				return null;
-			}
 
-			var field = FPartValue.ParseValue(addressField[sectionCharIndex..], sectionCharIndex, status);
+			var field = status.ParseOperand(addressField[sectionCharIndex..], sectionCharIndex, "field", FPartValue.ParseValue);
 			if (field == null)
-			{
-				status.ReportParsingError(sectionCharIndex, addressField.Length - sectionCharIndex, "unable to parse field");
 				return null;
-			}
 
 			return new MixInstructionParameters(address, indexCharIndex, index, sectionCharIndex, field, addressField.Length);
 		}
@@ -159,30 +174,16 @@ namespace MixAssembler.Instruction
 			if (errorArray == null)
 				return;
 
-			int causeStartIndex = 0;
-			int causeLength = 0;
-
 			foreach (InstanceValidationError error in errorArray)
 			{
-				switch (error.Source)
+				var (start, end) = error.Source switch
 				{
-					case InstanceValidationError.Sources.Address:
-						causeStartIndex = 0;
-						causeLength = indexPartCharIndex;
-						break;
-
-					case InstanceValidationError.Sources.Index:
-						causeStartIndex = indexPartCharIndex;
-						causeLength = fieldPartCharIndex - indexPartCharIndex;
-						break;
-
-					case InstanceValidationError.Sources.FieldSpec:
-						causeStartIndex = fieldPartCharIndex;
-						causeLength = textLength - fieldPartCharIndex;
-						break;
-				}
-
-				status.ReportError(LineSection.AddressField, causeStartIndex, causeLength, error);
+					InstanceValidationError.Sources.Address => (0, indexPartCharIndex),
+					InstanceValidationError.Sources.Index => (indexPartCharIndex, fieldPartCharIndex),
+					InstanceValidationError.Sources.FieldSpec => (fieldPartCharIndex, textLength),
+					_ => (0, textLength)
+				};
+				status.ReportError(LineSection.AddressField, start, end - start, error);
 			}
 		}
 	}

@@ -1,4 +1,7 @@
 ﻿using System;
+using System.IO;
+using System.Text;
+using System.Threading;
 using MixLib.Events;
 using MixLib.Misc;
 
@@ -8,29 +11,23 @@ namespace MixLib.Device
 	{
 		private string fileName;
 		private long position;
-		private System.IO.Stream stream;
+		private Stream stream;
+
+		internal Encoding TextEncoding { get; set; }
 
 		public bool PositionSet { get; private set; }
 
 		public event ReportingEventHandler ReportingEvent;
 
-		public StreamStatus()
-			=> Reset();
-
-		private void OnReportingEvent(ReportingEventArgs args)
-			=> ReportingEvent?.Invoke(this, args);
-
 		public void CloseStream()
-		{
-			this.stream?.Close();
-			this.stream = null;
-		}
+			=> Interlocked.Exchange(ref this.stream, null)?.Dispose();
 
 		public void Reset()
 		{
 			CloseStream();
 			this.position = 0L;
 			PositionSet = false;
+			TextEncoding = null;
 		}
 
 		public void UpdatePosition()
@@ -40,12 +37,12 @@ namespace MixLib.Device
 
 			try
 			{
-				Position = this.stream.Position;
+				this.position = this.stream.Position;
 				PositionSet = true;
 			}
 			catch (Exception exception)
 			{
-				OnReportingEvent(new ReportingEventArgs(Severity.Error, "exception while getting position in file " + FileName + ":" + exception.Message));
+				ReportPositionError("reading", exception);
 			}
 		}
 
@@ -57,46 +54,64 @@ namespace MixLib.Device
 				if (this.stream != null)
 					throw new InvalidOperationException("can't change filename on open stream. Open stream must first be closed.");
 
-				this.fileName = value;
+				if (this.fileName != value)
+				{
+					Reset();
+					this.fileName = value;
+				}
 			}
 		}
+
+		private void ReportPositionError(string operation, Exception exception)
+			=> ReportingEvent?.Invoke(this, new ReportingEventArgs(Severity.Error,
+				$"Error {operation} position in file {FileName}: {exception.Message}"));
 
 		public long Position
 		{
 			get => this.position;
 			set
 			{
-				this.position = value;
-				PositionSet = true;
-
-				if (this.stream == null)
-					return;
-
 				try
 				{
-					this.stream.Position = this.position;
+					if (this.stream != null)
+						this.stream.Position = value;
+
+					this.position = value;
+					PositionSet = true;
 				}
 				catch (Exception exception)
 				{
-					OnReportingEvent(new ReportingEventArgs(Severity.Error, "exception while opening file " + FileName + ":" + exception.Message));
+					ReportPositionError("setting", exception);
 				}
 			}
 		}
 
-		public System.IO.Stream Stream
+		public Stream Stream
 		{
 			get => this.stream;
 			set
 			{
 				if (this.stream != null)
-					throw new InvalidOperationException("can't replace open stream. Open stream must first be closed.");
+					throw new InvalidOperationException("Close the current stream before replacing it.");
 
-				this.stream = value ?? throw new ArgumentNullException(nameof(value), "stream may not be set to null");
+				ArgumentNullException.ThrowIfNull(value);
+				try
+				{
+					if (PositionSet)
+						value.Position = this.position;
+					else
+					{
+						this.position = value.Position;
+						PositionSet = true;
+					}
 
-				if (PositionSet)
-					this.stream.Position = Position;
-
-				UpdatePosition();
+					this.stream = value;
+				}
+				catch
+				{
+					value.Dispose();
+					throw;
+				}
 			}
 		}
 	}

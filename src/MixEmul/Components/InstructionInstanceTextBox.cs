@@ -210,7 +210,7 @@ namespace MixGui.Components
 		{
 			this.editMode = false;
 
-			var instance = Assembler.Assemble(Text, MemoryAddress, out ParsedSourceLine line, Symbols, out AssemblyFindingCollection findings);
+			var (instance, line, findings) = Assembler.AssembleInstruction(Text, MemoryAddress, Symbols);
 
 			if (instance != null && instance is not MixInstruction.Instance)
 			{
@@ -238,15 +238,15 @@ namespace MixGui.Components
 				this.updating = false;
 			}
 
-			if (instance == null)
+			if (instance is not MixInstruction.Instance instruction)
 				return false;
 
-			var oldValue = new FullWord(this.instructionWord.LongValue);
-			this.instructionWord.LongValue = ((MixInstruction.Instance)instance).InstructionWord.LongValue;
+			var oldValue = (IWord)this.instructionWord.Clone();
+			this.instructionWord.CopyValueFrom(instruction.InstructionWord);
 
 			Update();
 
-			OnValueChanged(new WordEditorValueChangedEventArgs(oldValue, new FullWord(this.instructionWord.LongValue)));
+			OnValueChanged(new WordEditorValueChangedEventArgs(oldValue, (IWord)this.instructionWord.Clone()));
 
 			return true;
 		}
@@ -306,6 +306,16 @@ namespace MixGui.Components
 			this.editMode = true;
 		}
 
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing)
+			{
+				ToolTip = null;
+				this.contextMenu?.Dispose();
+			}
+			base.Dispose(disposing);
+		}
+
 		private void ShowNonInstruction(string text)
 		{
 			this.noInstructionRendered = true;
@@ -316,7 +326,8 @@ namespace MixGui.Components
 			SuspendLayout();
 			base.Text = text;
 			Select(0, TextLength);
-			SelectionFont = new Font(Font.Name, Font.Size, FontStyle.Italic, Font.Unit, Font.GdiCharSet);
+			using var italic = new Font(Font, FontStyle.Italic);
+			SelectionFont = italic;
 
 			ForeColor = this.immutableTextColor;
 			SelectionLength = 0;
@@ -348,7 +359,7 @@ namespace MixGui.Components
 
 		private void This_LostFocus(object sender, EventArgs e)
 		{
-			if (this.editMode && AssembleInstruction(false))
+			if (!ReadOnly && this.editMode && AssembleInstruction(false))
 				return;
 
 			this.editMode = false;
@@ -357,7 +368,12 @@ namespace MixGui.Components
 
 		private void This_ReadOnlyChanged(object sender, EventArgs e)
 		{
-			if (Focused)
+			if (ReadOnly && this.editMode)
+			{
+				this.editMode = false;
+				Update();
+			}
+			else if (Focused)
 				CheckContentsEditable();
 		}
 
@@ -433,15 +449,14 @@ namespace MixGui.Components
 
 			this.lastRenderedMagnitude = this.instructionWord.MagnitudeLongValue;
 			this.lastRenderedSign = this.instructionWord.Sign;
-			var instruction = InstructionSet.Instance.GetInstruction(this.instructionWord[MixInstruction.OpcodeByte], new FieldSpec(this.instructionWord[MixInstruction.FieldSpecByte]));
+			var instance = InstructionSet.Instance.Decode(this.instructionWord);
 
-			if (instruction == null)
+			if (instance == null)
 			{
 				HandleNoInstruction(sourceCaption);
 				return;
 			}
 
-			var instance = instruction.CreateInstance(this.instructionWord);
 			var errors = instance.Validate();
 			var text = new InstructionText(instance);
 
@@ -553,6 +568,7 @@ namespace MixGui.Components
 			get => this.toolTip;
 			set
 			{
+				this.toolTip?.SetToolTip(this, null);
 				this.toolTip = value;
 				this.toolTip?.SetToolTip(this, this.caption);
 			}

@@ -33,7 +33,8 @@ namespace MixLib.Type
 
 			if ((!isStartIndex || options.SearchFromField <= FieldTypes.Value) && (options.SearchFields & FieldTypes.Value) == FieldTypes.Value)
 			{
-				index = LongValue.ToString().FindMatch(options, isStartIndex && options.SearchFromField == FieldTypes.Value ? options.SearchFromFieldIndex : 0);
+				string value = Sign.IsNegative() ? "-" + MagnitudeLongValue : MagnitudeLongValue.ToString();
+				index = value.FindMatch(options, isStartIndex && options.SearchFromField == FieldTypes.Value ? options.SearchFromFieldIndex : 0);
 
 				if (index >= 0)
 					return new SearchResult { Field = FieldTypes.Value, FieldIndex = index };
@@ -49,11 +50,7 @@ namespace MixLib.Type
 
 			if ((!isStartIndex || options.SearchFromField <= FieldTypes.Instruction) && (options.SearchFields & FieldTypes.Instruction) == FieldTypes.Instruction)
 			{
-				var instruction = InstructionSet.Instance.GetInstruction(this[MixInstruction.OpcodeByte], new FieldSpec(this[MixInstruction.FieldSpecByte]));
-				if (instruction == null)
-					return null;
-
-				var instance = instruction.CreateInstance(this);
+				var instance = InstructionSet.Instance.Decode(this);
 				if (instance == null)
 					return null;
 

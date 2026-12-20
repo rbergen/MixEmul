@@ -1,52 +1,32 @@
-﻿using MixLib.Modules;
+using MixLib.Modules;
 using MixLib.Type;
 
-namespace MixLib.Instruction
+namespace MixLib.Instruction;
+
+public static class StoreInstructions
 {
-	/// <summary>
-	/// Methods for performing MIX store instructions
-	/// </summary>
-	public static class StoreInstructions
+	private const byte StoreOpcodeBase = 24;
+	private const byte StoreJumpOpcode = 32;
+
+	public static bool StoreRegister(ModuleBase module, MixInstruction.Instance instance)
 	{
-		private const byte StoreOpcodeBase = 24;
-		private const byte STJ_Opcode = 32;
+		var destination = InstructionHelpers.GetMemoryOperand(module, instance);
+		if (destination == null)
+			return false;
 
-		/// <summary>
-		/// Method for performing STx instructions
-		/// </summary>
-		public static bool StoreRegister(ModuleBase module, MixInstruction.Instance instance)
-		{
-			var indexedAddress = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
-			if (indexedAddress != int.MinValue)
-			{
-				Register sourceRegister;
+		int opcode = instance.MixInstruction.Opcode;
+		var source = opcode == StoreJumpOpcode ? module.Registers.RJ : module.Registers[opcode - StoreOpcodeBase];
+		WordField.LoadFromRegister(instance.FieldSpec, source).ApplyToFullWord(destination);
+		return true;
+	}
 
-				if (instance.MixInstruction.Opcode == STJ_Opcode)
-					sourceRegister = module.Registers.RJ;
+	public static bool StoreZero(ModuleBase module, MixInstruction.Instance instance)
+	{
+		var destination = InstructionHelpers.GetMemoryOperand(module, instance);
+		if (destination == null)
+			return false;
 
-				else
-					sourceRegister = module.Registers[instance.MixInstruction.Opcode - StoreOpcodeBase];
-
-				WordField.LoadFromRegister(instance.FieldSpec, sourceRegister).ApplyToFullWord(module.Memory[indexedAddress]);
-			}
-
-			return true;
-		}
-
-		/// <summary>
-		/// Method for performing the STZ instruction
-		/// </summary>
-		public static bool StoreZero(ModuleBase module, MixInstruction.Instance instance)
-		{
-			var indexedAddress = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
-
-			if (indexedAddress != int.MinValue)
-			{
-				var word = new FullWord();
-				WordField.LoadFromFullWord(instance.FieldSpec, word).ApplyToFullWord(module.Memory[indexedAddress]);
-			}
-
-			return true;
-		}
+		WordField.Zero(instance.FieldSpec).ApplyToFullWord(destination);
+		return true;
 	}
 }

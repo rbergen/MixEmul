@@ -1,6 +1,5 @@
 ﻿using System;
 using MixLib.Modules;
-using MixLib.Modules.Settings;
 using MixLib.Type;
 
 namespace MixLib.Instruction
@@ -14,7 +13,6 @@ namespace MixLib.Instruction
 		private const int FCMP_Opcode = 56;
 		public const string FCMP_Mnemonic = "FCMP";
 
-		private static ExecutionStatus executionStatus;
 		private static readonly int[] prenormOpcodes = [FADD_Opcode, FSUB_Opcode, FMUL_Opcode, FDIV_Opcode];
 
 		public static bool DoFloatingPoint(ModuleBase module, MixInstruction.Instance instance)
@@ -32,26 +30,20 @@ namespace MixLib.Instruction
 				return false;
 			}
 
-			if (executionStatus != null && executionStatus.ProgramCounter != module.ProgramCounter)
-				executionStatus = null;
-
-			executionStatus ??= new ExecutionStatus(module.Mode, module.ProgramCounter, instance.Instruction.Mnemonic);
-
-			if (executionStatus.CurrentStep == ExecutionStatus.Step.Initialize && !InitializeInstruction(module, instance, floatingPointModule))
-				return false;
+			var executionStatus = floatingPointModule.PendingCall;
+			if (executionStatus == null)
+			{
+				executionStatus = new ExecutionStatus(module.Mode, instance);
+				if (!InitializeInstruction(module, instance, floatingPointModule, executionStatus))
+					return false;
+			}
 
 			executionStatus.OverflowDetected |= floatingPointModule.Tick();
 
 			switch (floatingPointModule.Status)
 			{
 				case ModuleBase.RunStatus.Idle:
-
-					var result = ProcessStep(module, floatingPointModule);
-
-					if (result.HasValue)
-						return result.Value;
-
-					break;
+					return ProcessStep(module, floatingPointModule, executionStatus);
 
 				case ModuleBase.RunStatus.BreakpointReached:
 					module.ReportBreakpointReached();
@@ -61,9 +53,7 @@ namespace MixLib.Instruction
 				case ModuleBase.RunStatus.InvalidInstruction:
 				case ModuleBase.RunStatus.RuntimeError:
 					module.ReportRuntimeError($"Floating point module failed to execute instruction {executionStatus.Mnemonic}");
-					module.Mode = executionStatus.Mode;
-
-					executionStatus = null;
+					floatingPointModule.RestoreCaller();
 
 					break;
 			}
@@ -71,7 +61,7 @@ namespace MixLib.Instruction
 			return false;
 		}
 
-		private static bool? ProcessStep(ModuleBase module, FloatingPointModule floatingPointModule)
+		private static bool ProcessStep(ModuleBase module, FloatingPointModule floatingPointModule, ExecutionStatus executionStatus)
 		{
 			switch (executionStatus.CurrentStep)
 			{
@@ -80,10 +70,7 @@ namespace MixLib.Instruction
 					executionStatus.CurrentStep = ExecutionStatus.Step.PrenormParameter;
 
 					if (floatingPointModule.PreparePrenorm(executionStatus.ParameterValue))
-					{
 						module.ReportBreakpointReached();
-						return false;
-					}
 
 					break;
 
@@ -92,39 +79,29 @@ namespace MixLib.Instruction
 					executionStatus.CurrentStep = ExecutionStatus.Step.ExecuteInstruction;
 
 					if (floatingPointModule.PrepareCall(executionStatus.Mnemonic, executionStatus.RAValue, executionStatus.ParameterValue))
-					{
 						module.ReportBreakpointReached();
-						return false;
-					}
 
 					break;
 
 				case ExecutionStatus.Step.ExecuteInstruction:
 					executionStatus.RAValue = floatingPointModule.Registers.RA.FullWordValue;
 					Registers.CompValues comparatorValue = floatingPointModule.Registers.CompareIndicator;
-					module.Registers.LoadFromMemory(floatingPointModule.FullMemory, ModuleSettings.FloatingPointMemoryWordCount);
+					floatingPointModule.RestoreCaller();
 					module.Registers.OverflowIndicator = executionStatus.OverflowDetected;
 
 					if (executionStatus.Mnemonic == FCMP_Mnemonic)
 						module.Registers.CompareIndicator = comparatorValue;
 
 					else
-					{
-						module.Registers.RA.Magnitude = executionStatus.RAValue.Magnitude;
-						module.Registers.RA.Sign = executionStatus.RAValue.Sign;
-					}
-
-					module.Mode = ModuleBase.RunMode.Normal;
-
-					executionStatus = null;
+						module.Registers.RA.CopyValueFrom(executionStatus.RAValue);
 
 					return true;
 			}
 
-			return null;
+			return false;
 		}
 
-		private static bool InitializeInstruction(ModuleBase module, MixInstruction.Instance instance, FloatingPointModule floatingPointModule)
+		private static bool InitializeInstruction(ModuleBase module, MixInstruction.Instance instance, FloatingPointModule floatingPointModule, ExecutionStatus executionStatus)
 		{
 			executionStatus.RAValue = module.Registers.RA.FullWordValue;
 
@@ -135,25 +112,18 @@ namespace MixLib.Instruction
 			{
 				var indexedAddress = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
 				if (indexedAddress == int.MinValue)
-				{
-					executionStatus = null;
 					return false;
-				}
 
 				executionStatus.ParameterValue = module.Memory[indexedAddress];
 			}
 
-			module.Registers.SaveToMemory(floatingPointModule.FullMemory, ModuleSettings.FloatingPointMemoryWordCount, 0);
-
 			if (!floatingPointModule.ValidateCall(executionStatus.Mnemonic))
 			{
 				module.ReportRuntimeError("Unable to initialize floating point module");
-				executionStatus = null;
-
 				return false;
 			}
 
-			module.Mode = ModuleBase.RunMode.Module;
+			floatingPointModule.BeginCall(executionStatus);
 
 			if (prenormInstruction)
 			{
@@ -181,19 +151,18 @@ namespace MixLib.Instruction
 			return true;
 		}
 
-		private class ExecutionStatus(ModuleBase.RunMode mode, int programCounter, string mnemonic)
+		internal sealed class ExecutionStatus(ModuleBase.RunMode mode, MixInstruction.Instance instance)
 		{
 			public ModuleBase.RunMode Mode => mode;
-			public string Mnemonic => mnemonic;
-			public int ProgramCounter => programCounter;
-			public Step CurrentStep { get; set; } = Step.Initialize;
+			public string Mnemonic { get; } = instance.Instruction.Mnemonic;
+			public long InstructionValue { get; } = instance.InstructionWord.LongValue;
+			public Step CurrentStep { get; set; }
 			public IFullWord ParameterValue { get; set; }
 			public IFullWord RAValue { get; set; }
 			public bool OverflowDetected { get; set; } = false;
 
 			public enum Step
 			{
-				Initialize,
 				PrenormRA,
 				PrenormParameter,
 				ExecuteInstruction

@@ -1,10 +1,47 @@
-﻿using MixLib.Modules;
+using MixLib.Modules;
+using MixLib.Type;
 
 namespace MixLib.Instruction
 {
 	public static class InstructionHelpers
 	{
 		public const int InvalidAddress = int.MinValue;
+
+		internal static IMemoryFullWord GetMemoryOperand(ModuleBase module, MixInstruction.Instance instance)
+		{
+			int address = GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
+			return address == InvalidAddress ? null : module.Memory[address];
+		}
+
+		internal static WordField ReadField(ModuleBase module, MixInstruction.Instance instance)
+		{
+			var word = GetMemoryOperand(module, instance);
+			return word == null ? null : WordField.LoadFromFullWord(instance.FieldSpec, word);
+		}
+
+		internal static bool AddToRegister(ModuleBase module, Register register, long value)
+			=> SetArithmeticResult(module, register, register.LongValue + value, register.Sign);
+
+		internal static bool SetArithmeticResult(ModuleBase module, Register register, long value, Word.Signs zeroSign)
+		{
+			long magnitude = value.GetMagnitude();
+			if (magnitude > register.MaxMagnitude)
+			{
+				if (register is IndexRegister)
+				{
+					module.ReportRuntimeError("Index register overflow");
+					return false;
+				}
+
+				module.ReportOverflow();
+				magnitude &= register.MaxMagnitude;
+			}
+
+			// Only exact zero uses the supplied sign. Overflow can also leave zero magnitude.
+			register.Sign = value == 0 ? zeroSign : value.GetSign();
+			register.MagnitudeLongValue = magnitude;
+			return true;
+		}
 
 		public static int GetValidIndexedAddress(ModuleBase module, int addressBase, int registerIndex)
 			=> GetValidIndexedAddress(module, addressBase, registerIndex, true);
@@ -35,28 +72,12 @@ namespace MixLib.Instruction
 
 		public static InstanceValidationError[] ValidateIndexAndFieldSpec(MixInstruction.Instance instance)
 		{
-			int index = 0;
-			InstanceValidationError[] errorArray = new InstanceValidationError[2];
+			var indexErrors = ValidateIndex(instance);
+			if (instance.FieldSpec.IsValid)
+				return indexErrors;
 
-			if (instance.Index > 6)
-			{
-				errorArray[index] = new InstanceValidationError(InstanceValidationError.Sources.Index, 0, 6);
-				index++;
-			}
-
-			if (!instance.FieldSpec.IsValid)
-			{
-				errorArray[index] = new InstanceValidationError(InstanceValidationError.Sources.FieldSpec, "valid fieldspec required");
-				index++;
-			}
-
-			if (index == 1)
-				return [errorArray[0]];
-
-			if (index == 2)
-				return errorArray;
-
-			return null;
+			var fieldError = new InstanceValidationError(InstanceValidationError.Sources.FieldSpec, "valid fieldspec required");
+			return indexErrors == null ? [fieldError] : [.. indexErrors, fieldError];
 		}
 	}
 }

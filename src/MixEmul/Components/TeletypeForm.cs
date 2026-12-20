@@ -43,29 +43,41 @@ namespace MixGui.Components
 			this.inputTextBox.Focus();
 		}
 
-		private delegate void addOutputTextDelegate(string textToAdd);
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing && this.teletypeDevice != null)
+			{
+				this.teletypeDevice.OutputAdded -= OutputAdded;
+				this.teletypeDevice = null;
+			}
+
+			base.Dispose(disposing);
+		}
 
 		public void AddOutputText(string textToAdd)
 		{
-			if (this.outputTextBox.InvokeRequired)
+			var output = this.outputTextBox;
+			if (output.InvokeRequired)
 			{
-				this.outputTextBox.Invoke(new addOutputTextDelegate(AddOutputText), textToAdd);
+				output.Invoke(() => AddOutputText(textToAdd));
 				return;
 			}
 
-			if (this.outputTextBox.TextLength > 0)
+			if (output.TextLength > 0)
 				textToAdd = Environment.NewLine + textToAdd;
 
-			int startIndex = 0;
+			if (output.TextLength + textToAdd.Length <= output.MaxLength)
+			{
+				output.AppendText(textToAdd);
+				return;
+			}
 
-			while (this.outputTextBox.TextLength + textToAdd.Length - startIndex > this.outputTextBox.MaxLength)
-				startIndex = this.outputTextBox.Text.IndexOf(Environment.NewLine, startIndex, StringComparison.Ordinal) + Environment.NewLine.Length;
-
-			if (startIndex > 0)
-				this.outputTextBox.Text = this.outputTextBox.Text[startIndex..] + textToAdd;
-
-			else
-				this.outputTextBox.AppendText(textToAdd);
+			// Drop whole lines first. A single oversized line can only fit as a suffix.
+			string history = output.Text + textToAdd;
+			int cutoff = history.Length - output.MaxLength;
+			int separator = history.IndexOf(Environment.NewLine, Math.Max(0, cutoff - Environment.NewLine.Length), StringComparison.Ordinal);
+			int start = separator < 0 ? cutoff : separator + Environment.NewLine.Length;
+			output.Text = history[start..];
 		}
 
 		private void This_FormClosing(object sender, FormClosingEventArgs e)
@@ -239,25 +251,25 @@ namespace MixGui.Components
 
 		private void OutputAdded(object sender, EventArgs e)
 		{
+			if (IsDisposed || Disposing)
+				return;
+
 			if (InvokeRequired)
 			{
-				Invoke(new EventHandler(OutputAdded));
+				Invoke(DrainOutput);
 				return;
 			}
 
-			string outputLine;
-			string textToAdd = string.Empty;
+			DrainOutput();
+		}
 
-			while ((outputLine = this.teletypeDevice.GetOutputLine()) != null)
-			{
-				if (textToAdd.Length != 0)
-				{
-					textToAdd += Environment.NewLine;
-				}
-				textToAdd += outputLine;
-			}
+		private void DrainOutput()
+		{
+			if (this.teletypeDevice == null)
+				return;
 
-			AddOutputText(textToAdd);
+			while (this.teletypeDevice.GetOutputLine() is string line)
+				AddOutputText(line);
 			this.toolStripStatusLabel.Text = "Received output from Mix";
 
 			if (Visible)

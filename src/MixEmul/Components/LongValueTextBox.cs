@@ -1,14 +1,18 @@
 ﻿using System;
 using System.ComponentModel;
 using System.Drawing;
+using System.Globalization;
 using System.Windows.Forms;
 using MixGui.Settings;
 using MixLib.Type;
 
 namespace MixGui.Components
 {
-	public class LongValueTextBox : TextBox, IEscapeConsumer, INavigableControl
+	public class LongValueTextBox : TextBox, IEscapeConsumer, INavigableControl, IPendingEdit
 	{
+		bool IPendingEdit.IsEditing => this.editMode && !ReadOnly;
+		void IPendingEdit.CommitEdit() => CheckAndUpdateValue(Text);
+
 		private Color editingTextColor;
 		private bool editMode;
 		private int lastCaretPos;
@@ -46,6 +50,7 @@ namespace MixGui.Components
 			KeyDown += This_KeyDown;
 			KeyPress += This_KeyPress;
 			Leave += This_Leave;
+			ReadOnlyChanged += This_ReadOnlyChanged;
 			TextChanged += This_TextChanged;
 			Enter += LongValueTextBox_Enter;
 			SetMinValue(minValue);
@@ -72,9 +77,24 @@ namespace MixGui.Components
 		private void This_Leave(object sender, EventArgs e)
 			=> CheckAndUpdateValue(Text);
 
+		private void This_ReadOnlyChanged(object sender, EventArgs e)
+		{
+			if (ReadOnly && this.editMode)
+				CheckAndUpdateValue(this.sign, this.magnitude, true);
+		}
+
+		internal void BindWord(IWord word, bool includeSign)
+		{
+			// Apply the new bounds and value together. Clamping the old display must not edit the new word.
+			SetMinValue(includeSign ? -word.MaxMagnitude : 0);
+			SetMaxValue(word.MaxMagnitude);
+			CheckAndUpdateMaxLength();
+			CheckAndUpdateValue(word.Sign, word.MagnitudeLongValue, true);
+		}
+
 		private void LongValueTextBox_Enter(object sender, EventArgs e)
 		{
-			if (ClearZero && this.magnitude == 0 && this.sign.IsPositive())
+			if (!ReadOnly && ClearZero && this.magnitude == 0 && this.sign.IsPositive())
 				base.Text = string.Empty;
 		}
 
@@ -119,35 +139,27 @@ namespace MixGui.Components
 
 		private void CheckAndUpdateValue(string newValue)
 		{
-			try
+			if (string.IsNullOrEmpty(newValue) || newValue == "-")
 			{
-				long magnitude = 0;
-				Word.Signs sign = Word.Signs.Positive;
-
-				if (newValue == string.Empty || newValue == "-")
-				{
-					if (MinValue > 0)
-						magnitude = MinValue;
-				}
-				else
-				{
-					int offset = 0;
-
-					if (newValue[0] == '-')
-					{
-						sign = Word.Signs.Negative;
-						offset = 1;
-					}
-
-					magnitude = long.Parse(newValue[offset..]);
-				}
-
-				CheckAndUpdateValue(sign, magnitude);
+				CheckAndUpdateValue(Word.Signs.Positive, Math.Max(0, MinValue));
+				return;
 			}
-			catch (FormatException)
+
+			if (!TryParseSignedMagnitude(newValue, out var sign, out var magnitude))
 			{
-				CheckAndUpdateValue(this.lastValidText);
+				CheckAndUpdateValue(this.sign, this.magnitude, true);
+				return;
 			}
+
+			CheckAndUpdateValue(sign, magnitude);
+		}
+
+		private static bool TryParseSignedMagnitude(string text, out Word.Signs sign, out long magnitude)
+		{
+			// Parse the sign separately because MIX distinguishes -0 from +0.
+			sign = text.StartsWith('-') ? Word.Signs.Negative : Word.Signs.Positive;
+			var digits = text.AsSpan(text.StartsWith('-') || text.StartsWith('+') ? 1 : 0);
+			return long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out magnitude);
 		}
 
 		private void CheckAndUpdateValue(Word.Signs newSign, long newMagnitude, bool suppressEvent)
@@ -233,6 +245,9 @@ namespace MixGui.Components
 
 		private void This_KeyPress(object sender, KeyPressEventArgs e)
 		{
+			if (ReadOnly)
+				return;
+
 			char keyChar = e.KeyChar;
 
 			switch ((Keys)keyChar)
@@ -309,21 +324,10 @@ namespace MixGui.Components
 			if (this.updating)
 				return;
 
-			bool textIsValid = true;
-
-			try
-			{
-				string text = Text;
-				if (text != string.Empty && (!SupportSign || text != "-"))
-				{
-					var num = long.Parse(text);
-					textIsValid = ((num >= MinValue) && (num <= MaxValue)) && (SupportSign || (num >= 0L));
-				}
-			}
-			catch (FormatException)
-			{
-				textIsValid = false;
-			}
+			string text = Text;
+			bool textIsValid = text.Length == 0 || (SupportSign && text == "-") ||
+				(TryParseSignedMagnitude(text, out var sign, out var magnitude) &&
+				(SupportSign || sign.IsPositive()) && sign.ApplyTo(magnitude) >= MinValue && sign.ApplyTo(magnitude) <= MaxValue);
 
 			if (!textIsValid)
 			{

@@ -4,7 +4,6 @@ using MixLib.Device.Settings;
 using MixLib.Device.Step;
 using MixLib.Events;
 using MixLib.Misc;
-using MixLib.Type;
 
 namespace MixLib.Device
 {
@@ -17,7 +16,7 @@ namespace MixLib.Device
 		private const string WindingDescription = "Winding tape";
 
 		public const int WordsPerRecord = 100;
-		private const int BytesPerRecord = WordsPerRecord * (FullWord.ByteCount + 1);
+		private const int BytesPerRecord = WordsPerRecord * BinaryRecord.BytesPerWord;
 
 		public TapeDevice(int id) : base(id, FileNamePrefix)
 			=> UpdateSettings();
@@ -40,72 +39,30 @@ namespace MixLib.Device
 		public static long CalculateRecordCount(FileStream stream)
 			=> stream.Length / BytesPerRecord;
 
+		private static FileStream OpenDeviceFile(string path)
+			=> OpenStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
+
 		public sealed override void UpdateSettings()
 		{
 			var tickCount = DeviceSettings.GetTickCount(DeviceSettings.TapeInitialization);
 
-			DeviceStep nextStep = new NoOpStep(tickCount, InitializationDescription);
-			FirstInputDeviceStep = nextStep;
-			nextStep.NextStep = new OpenStreamStep();
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new BinaryReadStep(WordsPerRecord);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new CloseStreamStep();
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new WriteToMemoryStep(true, WordsPerRecord)
-			{
-				NextStep = null
-			};
+			FirstInputDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(tickCount, InitializationDescription),
+				new OpenStreamStep(OpeningDescription, OpenDeviceFile, startAtEnd: true),
+				new BinaryReadStep(WordsPerRecord),
+				new CloseStreamStep(),
+				new WriteToMemoryStep(true, WordsPerRecord));
 
-			nextStep = new NoOpStep(tickCount, InitializationDescription);
-			FirstOutputDeviceStep = nextStep;
-			nextStep.NextStep = new ReadFromMemoryStep(true, WordsPerRecord);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new OpenStreamStep();
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new BinaryWriteStep(WordsPerRecord);
-			nextStep = nextStep.NextStep;
-			nextStep.NextStep = new CloseStreamStep
-			{
-				NextStep = null
-			};
+			FirstOutputDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(tickCount, InitializationDescription),
+				new ReadFromMemoryStep(true, WordsPerRecord),
+				new OpenStreamStep(OpeningDescription, OpenDeviceFile, startAtEnd: true),
+				new BinaryWriteStep(WordsPerRecord),
+				new CloseStreamStep());
 
-			nextStep = new NoOpStep(tickCount, InitializationDescription);
-			FirstIocDeviceStep = nextStep;
-			nextStep.NextStep = new SeekStep
-			{
-				NextStep = null
-			};
-		}
-
-		private class OpenStreamStep : StreamStep
-		{
-			public override string StatusDescription
-				=> OpeningDescription;
-
-			public override StreamStep.Instance CreateStreamInstance(StreamStatus streamStatus)
-				=> new Instance(streamStatus);
-
-			private new class Instance(StreamStatus streamStatus) : StreamStep.Instance(streamStatus)
-			{
-				public override bool Tick()
-				{
-					try
-					{
-						var stream = OpenStream(StreamStatus.FileName, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
-
-						if (!StreamStatus.PositionSet)
-							stream.Position = stream.Length;
-
-						StreamStatus.Stream = stream;
-					}
-					catch (Exception exception)
-					{
-						OnReportingEvent(new ReportingEventArgs(Severity.Error, "Exception while opening file " + StreamStatus.FileName + ": " + exception.Message));
-					}
-					return true;
-				}
-			}
+			FirstIocDeviceStep = DeviceStep.Sequence(
+				new NoOpStep(tickCount, InitializationDescription),
+				new SeekStep());
 		}
 
 		private class SeekStep : StreamStep
@@ -129,7 +86,7 @@ namespace MixLib.Device
 							InitiateStreamPosition();
 
 						this.ticksLeft = (Operands.MValue == 0
-							? (StreamStatus.Position / ((FullWord.ByteCount + 1) * WordsPerRecord))
+							? (StreamStatus.Position / BytesPerRecord)
 							: Math.Abs(Operands.MValue)) * DeviceSettings.GetTickCount(DeviceSettings.TapeRecordWind);
 					}
 
@@ -144,7 +101,7 @@ namespace MixLib.Device
 						return true;
 					}
 
-					long currentPosition = StreamStatus.Position + Operands.MValue * WordsPerRecord * (FullWord.ByteCount + 1);
+					long currentPosition = StreamStatus.Position + CalculateBytePosition(Operands.MValue);
 
 					if (currentPosition < 0L)
 						currentPosition = 0L;

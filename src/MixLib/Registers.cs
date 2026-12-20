@@ -79,75 +79,55 @@ namespace MixLib
 
 		public void SaveToMemory(IMemory memory, int firstAddress, int addressValue)
 		{
-			int i;
+			for (int i = 0; i < this.registers.Length; i++)
+				memory[firstAddress + i].CopyValueFrom(this.registers[i]);
 
-			for (i = 0; i < this.registers.Length; i++)
-			{
-				memory[firstAddress + i].Magnitude = this.registers[i].Magnitude;
-				memory[firstAddress + i].Sign = this.registers[i].Sign;
-			}
-
-			IFullWord composedWord = memory[firstAddress + i];
-			if (addressValue < 0)
-			{
-				composedWord.Sign = Word.Signs.Negative;
-				addressValue = -addressValue;
-			}
-			else
-				composedWord.Sign = Word.Signs.Positive;
-
-			composedWord[AddressByteIndex] = (addressValue >> MixByte.BitCount) & MixByte.MaxValue;
-			composedWord[AddressByteIndex + 1] = addressValue & MixByte.MaxValue;
-
-			FlagValues flags = FlagValues.None;
-
-			if (OverflowIndicator)
-				flags |= FlagValues.Overflow;
-
-			if (CompareIndicator == CompValues.Greater)
-				flags |= FlagValues.Greater;
-
-			else if (CompareIndicator == CompValues.Less)
-				flags |= FlagValues.Less;
-
-			composedWord[FlagsByteIndex] = (byte)flags;
-
-			composedWord[RJByteIndex] = RJ[0];
-			composedWord[RJByteIndex + 1] = RJ[1];
+			// The ninth word packs the signed address, indicators and rJ.
+			var status = memory[firstAddress + this.registers.Length];
+			int magnitude = addressValue.GetMagnitude();
+			status.Sign = addressValue < 0 ? Word.Signs.Negative : Word.Signs.Positive;
+			status[AddressByteIndex] = (magnitude >> MixByte.BitCount) & MixByte.MaxValue;
+			status[AddressByteIndex + 1] = magnitude & MixByte.MaxValue;
+			status[FlagsByteIndex] = (byte)PackFlags();
+			status[RJByteIndex] = RJ[0];
+			status[RJByteIndex + 1] = RJ[1];
 		}
 
 		public int LoadFromMemory(IMemory memory, int firstAddress)
 		{
-			int i;
+			for (int i = 0; i < this.registers.Length; i++)
+				this.registers[i].CopyValueFrom(memory[firstAddress + i]);
 
-			for (i = 0; i < this.registers.Length; i++)
+			var status = memory[firstAddress + this.registers.Length];
+			UnpackFlags((FlagValues)status[FlagsByteIndex].ByteValue);
+			RJ[0] = status[RJByteIndex];
+			RJ[1] = status[RJByteIndex + 1];
+
+			int magnitude = (status[AddressByteIndex].ByteValue << MixByte.BitCount) | status[AddressByteIndex + 1].ByteValue;
+			return status.Sign.IsNegative() ? -magnitude : magnitude;
+		}
+
+		private FlagValues PackFlags()
+		{
+			var comparison = CompareIndicator switch
 			{
-				this.registers[i].Magnitude = memory[firstAddress + i].Magnitude;
-				this.registers[i].Sign = memory[firstAddress + i].Sign;
-			}
+				CompValues.Less => FlagValues.Less,
+				CompValues.Greater => FlagValues.Greater,
+				_ => FlagValues.None
+			};
 
-			IFullWord composedWord = memory[firstAddress + i];
-			int addressValue = ((byte)composedWord[AddressByteIndex] << MixByte.BitCount) | (byte)composedWord[AddressByteIndex + 1];
+			return OverflowIndicator ? comparison | FlagValues.Overflow : comparison;
+		}
 
-			if (composedWord.Sign.IsNegative())
-				addressValue = addressValue.GetMagnitude();
-
-			var flags = (FlagValues)(byte)composedWord[FlagsByteIndex];
-			OverflowIndicator = (flags & FlagValues.Overflow) == FlagValues.Overflow;
-
-			if ((flags & FlagValues.Greater) == FlagValues.Greater)
-				CompareIndicator = CompValues.Greater;
-
-			else if ((flags & FlagValues.Less) == FlagValues.Less)
-				CompareIndicator = CompValues.Less;
-
-			else
-				CompareIndicator = CompValues.Equal;
-
-			RJ[0] = composedWord[RJByteIndex];
-			RJ[1] = composedWord[RJByteIndex + 1];
-
-			return addressValue;
+		private void UnpackFlags(FlagValues flags)
+		{
+			OverflowIndicator = (flags & FlagValues.Overflow) != 0;
+			CompareIndicator = flags switch
+			{
+				_ when (flags & FlagValues.Greater) != 0 => CompValues.Greater,
+				_ when (flags & FlagValues.Less) != 0 => CompValues.Less,
+				_ => CompValues.Equal
+			};
 		}
 
 		public void Reset()

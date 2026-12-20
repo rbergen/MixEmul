@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace MixLib.Type
 {
@@ -14,7 +14,8 @@ namespace MixLib.Type
 			: this(sourceMemory, sourceMemory.MinWordIndex, sourceMemory.MaxWordIndex, 0) { }
 
 		public MemoryView(IMemory sourceMemory, int indexOffset)
-			: this(sourceMemory, sourceMemory.MinWordIndex, sourceMemory.MaxWordIndex, indexOffset) { }
+			: this(sourceMemory, checked(sourceMemory.MinWordIndex - indexOffset),
+				checked(sourceMemory.MaxWordIndex - indexOffset), indexOffset) { }
 
 		public MemoryView(IMemory sourceMemory, int minIndex, int maxIndex, int indexOffset)
 		{
@@ -36,78 +37,77 @@ namespace MixLib.Type
 		public long MaxProfilingExecutionCount
 			=> SourceMemory.MaxProfilingExecutionCount;
 
+		public MemoryFullWord GetStoredWord(int index)
+			=> SourceMemory.GetStoredWord(TranslateIndex(index));
+
 		public MemoryFullWord GetRealWord(int index)
-			=> SourceMemory.GetRealWord(index + this.indexOffset);
+			=> SourceMemory.GetRealWord(TranslateIndex(index));
 
 		public void ResetRealWord(int index)
-			=> SourceMemory.ResetRealWord(index + this.indexOffset);
+			=> SourceMemory.ResetRealWord(TranslateIndex(index));
 
 		public void ClearRealWordSourceLine(int index)
-			=> SourceMemory.ClearRealWordSourceLine(index + this.indexOffset);
+			=> SourceMemory.ClearRealWordSourceLine(TranslateIndex(index));
+
+		private int TranslateIndex(int index)
+		{
+			if (index < this.minIndex || index > this.maxIndex)
+				throw new ArgumentOutOfRangeException(nameof(index), index, $"Address must be between {this.minIndex} and {this.maxIndex}, inclusive.");
+
+			return index + this.indexOffset;
+		}
 
 		private void ValidateParameters(int minIndex, int maxIndex, int offset)
 		{
-			if (minIndex + offset < SourceMemory.MinWordIndex)
+			if (minIndex > maxIndex)
+				throw new IndexOutOfRangeException("MinWordIndex must not exceed MaxWordIndex");
+
+			if ((long)minIndex + offset < SourceMemory.MinWordIndex)
 				throw new IndexOutOfRangeException("MinWordIndex + IndexOffset must be greater than or equal to the MinWordIndex of SourceMemory");
 
-			if (maxIndex + offset > SourceMemory.MaxWordIndex)
+			if ((long)maxIndex + offset > SourceMemory.MaxWordIndex)
 				throw new IndexOutOfRangeException("MaxWordIndex + IndexOffset must be less than or equal to the MaxWordIndex of SourceMemory");
 		}
 
 		public void ClearSourceLines()
 		{
-			for (int index = this.minIndex; index <= this.maxIndex; index++)
-				ClearRealWordSourceLine(index);
+			for (long index = this.minIndex; index <= this.maxIndex; index++)
+				ClearRealWordSourceLine((int)index);
 		}
 
 		public void Reset()
 		{
-			for (int index = this.minIndex; index <= this.maxIndex; index++)
-				ResetRealWord(index);
+			for (long index = this.minIndex; index <= this.maxIndex; index++)
+				ResetRealWord((int)index);
 		}
 
 		public SearchResult FindMatch(SearchParameters options)
 		{
-			if (options.SearchFromWordIndex < this.minIndex || options.SearchFromWordIndex > this.maxIndex)
+			int start = options.SearchFromWordIndex ?? MinWordIndex;
+			if (start < MinWordIndex || start > MaxWordIndex)
 				return null;
 
-			var filteredOptions = new SearchParameters
+			// Wrap at the view boundary, which may differ from the source boundary.
+			int sourceStart = TranslateIndex(start);
+			var result = SourceMemory.FindMatch(options.FromAddress(sourceStart, keepCaret: true));
+			if (result == null || result.WordIndex > TranslateIndex(MaxWordIndex))
 			{
-				SearchText = options.SearchText,
-				SearchFields = options.SearchFields,
-				MatchWholeWord = options.MatchWholeWord,
-				WrapSearch = options.WrapSearch,
-				IncludeOriginalSource = options.IncludeOriginalSource,
-				SearchFromWordIndex = options.SearchFromWordIndex + this.indexOffset,
-				SearchFromField = options.SearchFromField,
-				SearchFromFieldIndex = options.SearchFromFieldIndex
-			};
+				if (!options.WrapSearch)
+					return null;
 
-			var result = SourceMemory.FindMatch(filteredOptions);
+				result = SourceMemory.FindMatch(options.FromAddress(TranslateIndex(MinWordIndex), keepCaret: false));
+				if (result == null || result.WordIndex > sourceStart)
+					return null;
+			}
 
-			if (result == null)
-				return null;
-
-			result.WordIndex -= this.indexOffset;
-
-			if (result.WordIndex >= this.minIndex && result.WordIndex <= this.maxIndex)
-				return result;
-
-			if (!options.WrapSearch || options.SearchFromWordIndex == this.minIndex)
-				return null;
-
-			filteredOptions.SearchFromWordIndex = this.minIndex + this.indexOffset;
-			filteredOptions.WrapSearch = false;
-
-			result = SourceMemory.FindMatch(filteredOptions);
-
-			return result != null && (result.WordIndex -= this.indexOffset) < options.SearchFromWordIndex ? result : null;
+			result.WordIndex -= IndexOffset;
+			return result;
 		}
 
 		public IMemoryFullWord this[int index]
 		{
-			get => SourceMemory[index + this.indexOffset];
-			set => SourceMemory[index + this.indexOffset] = value;
+			get => SourceMemory[TranslateIndex(index)];
+			set => SourceMemory[TranslateIndex(index)] = value;
 		}
 
 		public int MinWordIndex

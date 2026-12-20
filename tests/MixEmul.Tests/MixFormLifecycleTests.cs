@@ -1,0 +1,150 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using MixGui;
+using MixGui.Components;
+using MixGui.Settings;
+using MixLib.Device.Settings;
+using MixLib.Instruction;
+using MixLib.Modules.Settings;
+using Xunit;
+
+namespace MixEmul.Tests;
+
+[Collection("Runtime settings")]
+public class MixFormLifecycleTests
+{
+	private static Task WithForm(Action<MixForm> check) => UiThread.Run(() =>
+	{
+		string original = DeviceSettings.DefaultDeviceFilesDirectory;
+		string originalModule = ModuleSettings.FloatingPointProgramFile;
+		var directory = Directory.CreateTempSubdirectory("MixFormTests-");
+		try
+		{
+			ModuleSettings.FloatingPointProgramFile = Path.Combine(directory.FullName, "routine.mixal");
+			File.WriteAllLines(ModuleSettings.FloatingPointProgramFile, ["ACC CON 7", "PRENORM NOP", "FLOT NOP", "EXIT NOP", " END 0"]);
+			using var form = new MixForm(directory.FullName);
+			_ = form.Handle;
+			check(form);
+		}
+		finally
+		{
+			ModuleSettings.FloatingPointProgramFile = originalModule;
+			RuntimeSettings.Initialize(new Configuration(), original);
+			directory.Delete(true);
+		}
+	});
+
+	private static T Find<T>(Control parent, string name) where T : Control
+		=> Assert.IsAssignableFrom<T>(Assert.Single(parent.Controls.Find(name, true)));
+
+	[Fact]
+	public Task ResetKeepsSymbolEditingConnectedToMainMemory() => WithForm(form =>
+	{
+		var symbols = Find<SymbolListView>(form, "mSymbolListView");
+		var main = Find<TabControl>(form, "mMemoryTabControl").TabPages[0].Controls.OfType<MemoryEditor>().Single();
+		var previous = main.Symbols;
+		Find<ToolStrip>(form, "mControlToolStrip").Items["mResetToolStripButton"].PerformClick();
+		Assert.NotNull(main.Symbols);
+		Assert.NotSame(previous, main.Symbols);
+		Assert.Same(main.Symbols, symbols.Symbols);
+	});
+
+	[Fact]
+	public Task BusyStateGuardsSymbolsAndProfilingUntilEditingResumes() => WithForm(form =>
+	{
+		var symbols = Find<SymbolListView>(form, "mSymbolListView");
+		var menu = Find<MenuStrip>(form, "mMainMenuStrip");
+		var profiling = menu.Items.Find("mProfilingEnabledMenuItem", true).Single();
+		var reset = menu.Items.Find("mProfilingResetCountsMenuItem", true).Single();
+		profiling.PerformClick();
+		Assert.True(reset.Enabled);
+		form.ReadOnly = true;
+		Assert.False(Find<Control>(symbols, "mSymbolNameTextBox").Enabled);
+		Assert.False(profiling.Enabled);
+		Assert.False(reset.Enabled);
+		form.ReadOnly = false;
+		Assert.True(Find<Control>(symbols, "mSymbolNameTextBox").Enabled);
+		Assert.True(profiling.Enabled);
+		Assert.True(reset.Enabled);
+		profiling.PerformClick();
+		form.ReadOnly = true;
+		form.ReadOnly = false;
+		Assert.False(reset.Enabled);
+	});
+
+	[Fact]
+	public Task FloatingEditorUsesModuleAddressBounds() => WithForm(form =>
+	{
+		var tabs = Find<TabControl>(form, "mMemoryTabControl");
+		_ = tabs.Handle;
+		tabs.SelectedIndex = 1;
+		var editor = Find<MemoryEditor>(tabs, "mFloatingPointMemoryEditor");
+		var symbols = Find<SymbolListView>(form, "mSymbolListView");
+		Assert.Same(editor.Symbols, symbols.Symbols);
+		Assert.Equal(editor.Memory.MinWordIndex, symbols.MemoryMinIndex);
+		Assert.Equal(editor.Memory.MaxWordIndex, symbols.MemoryMaxIndex);
+		int limit = ModuleSettings.FloatingPointMemoryWordCount;
+		Assert.Equal(limit - 1, editor.IndexedAddressCalculatorCallback(limit - 1, 0));
+		Assert.Equal(InstructionHelpers.InvalidAddress, editor.IndexedAddressCalculatorCallback(limit, 0));
+	});
+
+	[Fact]
+	public Task ResetFromFloatingTabReturnsToSharedMainSymbols() => WithForm(form =>
+	{
+		var tabs = Find<TabControl>(form, "mMemoryTabControl");
+		_ = tabs.Handle;
+		tabs.SelectedIndex = 1;
+		Find<ToolStrip>(form, "mControlToolStrip").Items["mResetToolStripButton"].PerformClick();
+		Assert.Equal(0, tabs.SelectedIndex);
+		var main = tabs.SelectedTab.Controls.OfType<MemoryEditor>().Single();
+		var symbols = Find<SymbolListView>(form, "mSymbolListView");
+		Assert.Same(main.Symbols, symbols.Symbols);
+		Assert.Equal(main.Memory.MinWordIndex, symbols.MemoryMinIndex);
+		Assert.Equal(main.Memory.MaxWordIndex, symbols.MemoryMaxIndex);
+	});
+
+	[Fact]
+	public Task SteppingKeepsEditorsLockedUntilTheWorkerCallback() => WithForm(form =>
+	{
+		var controls = Find<ToolStrip>(form, "mControlToolStrip");
+		var step = controls.Items["mStepToolStripButton"];
+		var tabs = Find<TabControl>(form, "mMemoryTabControl");
+		_ = tabs.Handle;
+		step.PerformClick();
+		bool locked = form.ReadOnly && !step.Enabled;
+		tabs.SelectedIndex = 1;
+		var editor = Find<MemoryEditor>(tabs, "mFloatingPointMemoryEditor");
+		bool newEditorLocked = editor.ReadOnly;
+		var timeout = Stopwatch.StartNew();
+		while (form.ReadOnly && timeout.Elapsed < TimeSpan.FromSeconds(3))
+			Application.DoEvents();
+
+		Assert.True(locked);
+		Assert.True(newEditorLocked);
+		Assert.False(form.ReadOnly);
+		Assert.False(editor.ReadOnly);
+		Assert.True(step.Enabled);
+	});
+
+	[Fact]
+	public Task FailedModuleReloadOnResetLeavesNoStaleSymbols() => WithForm(form =>
+	{
+		var tabs = Find<TabControl>(form, "mMemoryTabControl");
+		_ = tabs.Handle;
+		tabs.SelectedIndex = 1;
+		var editor = Find<MemoryEditor>(tabs, "mFloatingPointMemoryEditor");
+		Assert.NotNull(editor.Symbols["FLOT"]);
+		Assert.Equal(7, editor.Memory[0].LongValue);
+		File.WriteAllLines(ModuleSettings.FloatingPointProgramFile, [" BADOP", " END 0"]);
+		Find<ToolStrip>(form, "mControlToolStrip").Items["mResetToolStripButton"].PerformClick();
+		tabs.SelectedIndex = 1;
+
+		Assert.Equal(0, editor.Memory[0].LongValue);
+		Assert.Null(editor.Symbols?["FLOT"]);
+		Assert.Same(editor.Symbols, Find<SymbolListView>(form, "mSymbolListView").Symbols);
+	});
+}

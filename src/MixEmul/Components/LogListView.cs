@@ -9,10 +9,6 @@ namespace MixGui.Components
 {
 	public class LogListView : UserControl
 	{
-		private const int ModuleFieldIndex = 1;
-		private const int AddressFieldIndex = 2;
-		private const int NoAddress = -1;
-
 		private readonly ColumnHeader severityColumn = new();
 		private readonly ColumnHeader moduleColumn = new();
 		private readonly ColumnHeader addressColumn = new();
@@ -31,7 +27,7 @@ namespace MixGui.Components
 			this.severityColumn.Width = 70;
 
 			this.moduleColumn.Text = "Module";
-			this.severityColumn.Width = 70;
+			this.moduleColumn.Width = 100;
 
 			this.addressColumn.Text = "Address";
 			this.addressColumn.Width = 50;
@@ -78,10 +74,10 @@ namespace MixGui.Components
 			[
 				line.Severity.ToString(),
 				line.ModuleName ?? string.Empty,
-				(line.Address == -1) ? string.Empty : line.Address.ToString("D4"),
+				(line.Address == LogLine.NoAddress) ? string.Empty : line.Address.ToString("D4"),
 				line.Title ?? string.Empty,
 				line.Message ?? string.Empty
-			], (int)line.Severity));
+			], (int)line.Severity) { Tag = line });
 
 		protected virtual void OnAddressSelected(AddressSelectedEventArgs args)
 			=> AddressSelected?.Invoke(this, args);
@@ -105,44 +101,16 @@ namespace MixGui.Components
 		{
 			int selectedAddress = SelectedAddress;
 
-			if (selectedAddress != NoAddress)
+			if (selectedAddress != LogLine.NoAddress)
 				OnAddressSelected(new AddressSelectedEventArgs(selectedAddress));
 		}
 
-		public string SelectedModule
-		{
-			get
-			{
-				ListView.SelectedListViewItemCollection selectedItems = this.listView.SelectedItems;
+		private LogLine SelectedLine => this.listView.SelectedItems.Count == 0
+			? null : this.listView.SelectedItems[0].Tag as LogLine;
 
-				if (selectedItems.Count == 0)
-					return null;
+		public string SelectedModule => SelectedLine?.ModuleName;
 
-				string module = selectedItems[0].SubItems[ModuleFieldIndex].Text;
-
-				return string.IsNullOrEmpty(module) ? null : module;
-			}
-		}
-
-		public int SelectedAddress
-		{
-			get
-			{
-				ListView.SelectedListViewItemCollection selectedItems = this.listView.SelectedItems;
-
-				if (selectedItems.Count == 0 || selectedItems[0].SubItems[AddressFieldIndex].Text == string.Empty)
-					return NoAddress;
-
-				int address = NoAddress;
-				try
-				{
-					address = int.Parse(selectedItems[0].SubItems[AddressFieldIndex].Text);
-				}
-				catch (FormatException) { }
-
-				return address;
-			}
-		}
+		public int SelectedAddress => SelectedLine?.Address ?? LogLine.NoAddress;
 
 		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
 		public ImageList SeverityImageList

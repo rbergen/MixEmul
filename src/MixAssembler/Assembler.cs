@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using MixAssembler.Finding;
 using MixAssembler.Instruction;
@@ -14,19 +13,23 @@ namespace MixAssembler
 	{
 		public static InstructionInstanceBase[] Assemble(string[] sourceLines, out PreInstruction[] preInstructions, out SymbolCollection symbols, out AssemblyFindingCollection findings)
 		{
+			var result = Assemble(sourceLines);
+			preInstructions = result.PreInstructions;
+			symbols = result.Symbols;
+			findings = result.Findings;
+			return result.Instances;
+		}
+
+		public static AssemblyResult Assemble(string[] sourceLines)
+		{
 			var list = new List<InstructionInstanceBase>();
 			var status = new ParsingStatus();
 
-			preInstructions = Parser.ParseSource(sourceLines, status);
-			findings = status.Findings;
-			symbols = null;
+			var preInstructions = Parser.ParseSource(sourceLines, status);
 
 			// if errors were found during parsing, abort assembly
 			if (status.Findings.ContainsErrors)
-				return null;
-
-			status.LocationCounter = 0;
-			status.LineNumber = 0;
+				return new AssemblyResult(preInstructions, null, null, status.Findings);
 
 			// compose the instruction instances based on the preinstructions returned by the parser
 			foreach (PreInstruction instruction in preInstructions)
@@ -37,76 +40,51 @@ namespace MixAssembler
 				var parsedSourceLine = instruction as ParsedSourceLine;
 
 				status.LineNumber = parsedSourceLine != null ? parsedSourceLine.LineNumber : sourceLines.Length;
+				status.LocationCounter = instruction.LocationCounter;
 				var instructionInstance = instruction.CreateInstance(status);
 
 				if (parsedSourceLine != null && instructionInstance != null)
-				{
-					string sourceLineText = parsedSourceLine.LocationField + new string(' ', Math.Max(Parser.MinLocLength - parsedSourceLine.LocationField.Length, 0) + Parser.FieldSpacing);
-					sourceLineText += parsedSourceLine.OpField + new string(' ', Math.Max(Parser.MinOpLength - parsedSourceLine.OpField.Length, 0) + Parser.FieldSpacing);
-					sourceLineText += parsedSourceLine.AddressField + new string(' ', Math.Max(Parser.MinAddressLength - parsedSourceLine.AddressField.Length, 0) + Parser.FieldSpacing);
-					sourceLineText += parsedSourceLine.Comment;
+					instructionInstance.SourceLine = parsedSourceLine.Format();
 
-					instructionInstance.SourceLine = sourceLineText;
-				}
-
-				list.Add(instructionInstance);
-
-				if (instructionInstance != null && instructionInstance.Instruction is LoaderInstruction loaderInstruction)
-				{
-					if (loaderInstruction.Operation == LoaderInstruction.Operations.SetLocationCounter)
-					{
-						status.LocationCounter = (int)((LoaderInstruction.Instance)instructionInstance).Value.LongValue;
-						continue;
-					}
-
-					// in case the PC is set by this instruction instance, prevent the location counter from being increased
-					if (loaderInstruction.Operation == LoaderInstruction.Operations.SetProgramCounter)
-						continue;
-				}
-
-				status.LocationCounter++;
+				if (instructionInstance != null)
+					list.Add(instructionInstance);
 			}
 
 			// if errors were found during assembly, don't return the instruction instances: they would be useless anyway
 			if (status.Findings.ContainsErrors)
-				return null;
+				return new AssemblyResult(preInstructions, null, null, status.Findings);
 
-			symbols = [.. status.Symbols.Where(symbol => symbol is ValueSymbol)];
+			SymbolCollection symbols = [.. status.Symbols.Where(symbol => symbol is ValueSymbol)];
 
 			status.Findings.Add(new AssemblyInfo("assembly completed successfully", int.MinValue, LineSection.EntireLine, 0, 0));
-			return [.. list];
+			return new AssemblyResult(preInstructions, [.. list], symbols, status.Findings);
 		}
 
 		public static InstructionInstanceBase Assemble(string instructionLine, int locationCounter, out ParsedSourceLine parsedLine, SymbolCollection symbols, out AssemblyFindingCollection findings)
 		{
-			var status = new ParsingStatus(symbols)
+			var result = AssembleInstruction(instructionLine, locationCounter, symbols);
+			parsedLine = result.ParsedLine;
+			findings = result.Findings;
+			return result.Instance;
+		}
+
+		public static InstructionAssemblyResult AssembleInstruction(string instructionLine, int locationCounter, SymbolCollection symbols = null)
+		{
+			var status = new ParsingStatus { LocationCounter = locationCounter, ProgramSymbols = symbols };
+			var line = Parser.ParseInstructionLine(instructionLine, status);
+			var findings = status.Findings;
+			if (findings.ContainsErrors)
+				return new(null, line, findings);
+
+			if (!line.IsDefined)
 			{
-				LocationCounter = locationCounter,
-				LineNumber = 0
-			};
-
-			parsedLine = Parser.ParseInstructionLine(instructionLine, status);
-			findings = status.Findings;
-
-			// if errors were found while parsing, abort assembly
-			if (status.Findings.ContainsErrors)
-				return null;
-
-			if (!parsedLine.IsDefined)
-			{
-				status.Findings.Add(new AssemblyError(0, LineSection.EntireLine, 0, 0, new ValidationError("line is not an instruction")));
-				return null;
+				findings.Add(new AssemblyError(0, LineSection.EntireLine, 0, 0, new ValidationError("line is not an instruction")));
+				return new(null, line, findings);
 			}
 
-			status.LocationCounter = locationCounter;
-			status.LineNumber = 0;
-			var instructionInstance = parsedLine.CreateInstance(status);
-
-			// if errors were found while assembling, don't return the instruction instance: it would be useless anyway
-			if (status.Findings.ContainsErrors)
-				return null;
-
-			return instructionInstance;
+			status.LocationCounter = line.LocationCounter;
+			var instance = line.CreateInstance(status);
+			return new(findings.ContainsErrors ? null : instance, line, findings);
 		}
 	}
 }

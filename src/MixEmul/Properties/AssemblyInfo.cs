@@ -14,3 +14,5 @@ using System.Runtime.InteropServices;
 
 // The following GUID is for the ID of the typelib if this project is exposed to COM
 [assembly: Guid("69277658-da77-4e2d-9a48-a70acd6464e0")]
+
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("MixEmul.Tests")]

@@ -1,8 +1,10 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
 using MixLib.Instruction;
+using MixLib.IO;
 using MixLib.Type;
 
 namespace MixGui.Utils
@@ -32,22 +34,24 @@ namespace MixGui.Utils
 			set => loaderCards = value;
 		}
 
-		private static StreamWriter PrepareWriter(string filePath)
+		private static void WriteDeck(string filePath, Action<TextWriter> writeProgram)
 		{
-			var writer = new StreamWriter(filePath, false, Encoding.ASCII);
+			FileReplacement.Write(filePath, stream =>
+			{
+				using var writer = new StreamWriter(stream, Encoding.ASCII, leaveOpen: true);
+				foreach (string card in LoaderCards.Where(card => !string.IsNullOrWhiteSpace(card)))
+					writer.WriteLine(card);
 
-			foreach (string loaderCard in LoaderCards.Where(card => card != null && card.TrimEnd() != string.Empty))
-				writer.WriteLine(loaderCard);
-
-			return writer;
+				writeProgram(writer);
+			});
 		}
 
-
 		public static void ExportFullWords(string filePath, IList<IFullWord> wordsToWrite, int firstWordLocation, int programCounter)
+			=> WriteDeck(filePath, writer => WriteWords(writer, wordsToWrite, firstWordLocation, programCounter));
+
+		private static void WriteWords(TextWriter writer, IList<IFullWord> wordsToWrite, int firstWordLocation, int programCounter)
 		{
 			var words = new List<IFullWord>();
-
-			var writer = PrepareWriter(filePath);
 
 			foreach (IFullWord word in wordsToWrite)
 			{
@@ -65,16 +69,16 @@ namespace MixGui.Utils
 				writer.WriteLine(GetInformationLine(firstWordLocation, words));
 
 			writer.WriteLine(GetTransLine(programCounter));
-			writer.Close();
 		}
 
 		public static void ExportInstructions(string filePath, InstructionInstanceBase[] instances)
+			=> WriteDeck(filePath, writer => WriteInstructions(writer, instances));
+
+		private static void WriteInstructions(TextWriter writer, InstructionInstanceBase[] instances)
 		{
 			var words = new List<IFullWord>();
 			int firstWordLocation = 0;
 			int locationCounter = 0;
-
-			var writer = PrepareWriter(filePath);
 
 			foreach (InstructionInstanceBase instance in instances)
 			{
@@ -103,7 +107,6 @@ namespace MixGui.Utils
 									writer.WriteLine(GetInformationLine(firstWordLocation, words));
 
 								writer.WriteLine(GetTransLine((int)loaderInstance.Value.LongValue));
-								writer.Close();
 								return;
 						}
 						break;
@@ -121,6 +124,8 @@ namespace MixGui.Utils
 					firstWordLocation = locationCounter;
 				}
 			}
+
+			throw new InvalidDataException("A card deck requires an END instruction.");
 		}
 
 		private static string GetAddressText(int address)

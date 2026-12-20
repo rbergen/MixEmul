@@ -36,7 +36,7 @@ namespace MixLib.Type
 			=> LowBound == 0 && HighBound == FullWord.ByteCount + 1;
 
 		public static bool operator ==(FieldSpec one, FieldSpec two)
-			=> (((object)one) == null && ((object)two) == null) || one.Equals(two);
+			=> object.Equals(one, two);
 
 		public static bool operator !=(FieldSpec one, FieldSpec two)
 			=> !(one == two);

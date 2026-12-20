@@ -1,4 +1,5 @@
 ﻿using System.Collections;
+using System.Linq;
 using MixLib.Device;
 using MixLib.Events;
 
@@ -37,6 +38,7 @@ namespace MixLib
 			Teletype = new TeletypeDevice(19);
 			this.devices[19] = Teletype;
 			this.devices[20] = new PaperTapeDevice(20);
+			FileBasedDevice.Coordinate(this.devices.OfType<FileBasedDevice>().ToArray());
 
 			foreach (MixDevice device in this.devices)
 				device.ReportingEvent += Device_Reporting;
@@ -56,6 +58,13 @@ namespace MixLib
 
 		private void Device_Reporting(object sender, ReportingEventArgs args)
 			=> OnDeviceReportingEvent(new DeviceReportingEventArgs((MixDevice)sender, args.Severity, args.Message));
+
+		internal void CloseStreams()
+		{
+			foreach (var device in this.devices)
+				if (device is FileBasedDevice fileDevice)
+					fileDevice.CloseStream();
+		}
 
 		public void Reset()
 		{

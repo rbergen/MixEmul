@@ -18,6 +18,8 @@ namespace MixAssembler.Instruction
 	/// <param name="textLength">The length (character count) of the value in the source code it was parsed from</param>
 	public class LoaderInstructionParameters(IValue value, int textLength) : IInstructionParameters
 	{
+		internal IValue Value => value;
+
 		/// <summary>
 		/// Create a loader instruction instance with the parameters contained in this object.
 		/// </summary>
@@ -50,15 +52,9 @@ namespace MixAssembler.Instruction
 			if (instruction is not LoaderInstruction loaderInstruction)
 				throw new ArgumentException("instruction must be a LoaderInstruction", nameof(instruction));
 
-			IValue address = loaderInstruction.Alphanumeric ? CharacterConstantValue.ParseValue(addressField, 0, status) : WValue.ParseValue(addressField, 0, status);
-
-			if (address == null)
-			{
-				status.ReportParsingError(0, addressField.Length, "unable to parse value");
-				return null;
-			}
-
-			return new LoaderInstructionParameters(address, addressField.Length);
+			var address = status.ParseOperand(addressField, 0, "value",
+				loaderInstruction.Alphanumeric ? CharacterConstantValue.ParseValue : WValue.ParseValue);
+			return address == null ? null : new LoaderInstructionParameters(address, addressField.Length);
 		}
 	}
 }

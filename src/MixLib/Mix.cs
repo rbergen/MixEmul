@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Concurrent;
-using System.Collections.Generic;
 using System.Threading;
 using MixLib.Events;
 using MixLib.Instruction;
@@ -19,23 +18,29 @@ namespace MixLib
 		private const int MemoryMinIndex = -3999;
 		private const int MemoryMaxIndex = 3999;
 		private const int TimerMemoryAddress = -10;
+		private const int TimerIntervalTicks = 1000;
 
 		private readonly Devices devices = new();
 		private readonly Memory fullMemory = new(MemoryMinIndex, MemoryMaxIndex);
 		private readonly Registers registers = new();
 		private readonly MemoryView memory;
-		private readonly Queue<Interrupt> interruptQueue = new();
+		private readonly ConcurrentQueue<Interrupt> interruptQueue = new();
 
+		private int ticksUntilTimerUpdate = TimerIntervalTicks;
 		private int currentInstructionAddress;
 		private int currentInstructionTicksLeft;
 		private string currentInstructionMnemonic;
 		private readonly ConcurrentQueue<LogLine> log;
-		private bool runDetached;
-		private TimeSpan runSpan;
-		private readonly AutoResetEvent startStep;
+		private readonly ExecutionRunner runner;
+		private volatile bool runDetached;
+		private volatile bool shutdownRequested;
+
+		internal bool ShutdownRequested => this.shutdownRequested;
 		private RunStatus status;
 		private RunMode mode;
-		private bool interruptExecuted;
+		private bool deferInterrupt;
+		private readonly Lock synchronousStepLock = new();
+		private bool steppingSynchronously;
 		private readonly Lock syncLock = new();
 
 		public FloatingPointModule FloatingPointModule { get; private set; }
@@ -44,7 +49,12 @@ namespace MixLib
 		public event EventHandler LogLineAdded;
 		public event EventHandler StepPerformed;
 
-		public Mix()
+		public Mix() : this(true) { }
+
+		/// <summary>Creates a machine for caller-driven execution without a background thread.</summary>
+		public static Mix CreateSynchronous() => new(false);
+
+		private Mix(bool useWorker)
 		{
 			SetFloatingPointModuleEnabled(ModuleSettings.FloatingPointEnabled);
 
@@ -59,22 +69,12 @@ namespace MixLib
 
 			SetMemoryBounds();
 
-			this.currentInstructionAddress = int.MinValue;
-			this.currentInstructionMnemonic = null;
-			this.currentInstructionTicksLeft = int.MinValue;
-			this.interruptExecuted = false;
+			ClearInstructionState();
+			this.deferInterrupt = false;
 
 			BreakpointManager = null;
-			this.startStep = new AutoResetEvent(false);
-			this.runDetached = false;
-
-			var thread = new Thread(StepRunEntryPoint)
-			{
-				IsBackground = true,
-				Name = "Run thread"
-			};
-
-			thread.Start();
+			if (useWorker)
+				this.runner = new ExecutionRunner(this, () => StepPerformed?.Invoke(this, EventArgs.Empty));
 		}
 
 		public override Devices Devices
@@ -105,7 +105,7 @@ namespace MixLib
 			=> this.interruptQueue.Enqueue(interrupt);
 
 		public void ContinueRun()
-			=> ContinueRun(new TimeSpan(0L));
+			=> ContinueRun(TimeSpan.Zero);
 
 		public LogLine GetLogLine()
 			=> this.log.TryDequeue(out LogLine line) ? line : null;
@@ -119,7 +119,9 @@ namespace MixLib
 		private void SetMemoryBounds()
 		{
 			this.memory.IndexOffset = 0;
-			this.memory.MinWordIndex = Mode == RunMode.Control ? this.fullMemory.MinWordIndex : 0;
+			// Module ticks still fetch the calling instruction from the main machine.
+			var callerMode = Mode == RunMode.Module ? FloatingPointModule?.PendingCall?.Mode : Mode;
+			this.memory.MinWordIndex = callerMode == RunMode.Control ? this.fullMemory.MinWordIndex : 0;
 			this.memory.MaxWordIndex = this.fullMemory.MaxWordIndex;
 
 			if (ProgramCounter < this.memory.MinWordIndex)
@@ -132,7 +134,10 @@ namespace MixLib
 				FloatingPointModule = new FloatingPointModule(this);
 
 			else if (!enabled && FloatingPointModule != null)
+			{
+				FloatingPointModule.CancelCall();
 				FloatingPointModule = null;
+			}
 		}
 
 		public override void AddLogLine(LogLine line)
@@ -143,10 +148,7 @@ namespace MixLib
 		}
 
 		public void ContinueRun(TimeSpan runSpan)
-		{
-			this.runSpan = runSpan;
-			this.startStep.Set();
-		}
+			=> ScheduleExecution(null, runSpan);
 
 		public override void Halt(int code)
 		{
@@ -162,18 +164,34 @@ namespace MixLib
 			Status = RunStatus.Idle;
 		}
 
+		internal override void OnProgramCounterChanged()
+		{
+			base.OnProgramCounterChanged();
+			FloatingPointModule?.CancelCall();
+			this.currentInstructionTicksLeft = 0;
+		}
+
+		internal override void ClearInstructionState()
+		{
+			base.ClearInstructionState();
+			FloatingPointModule?.CancelCall();
+			this.currentInstructionAddress = int.MinValue;
+			this.currentInstructionMnemonic = null;
+			this.currentInstructionTicksLeft = 0;
+		}
+
 		public override void Reset()
 		{
+			FloatingPointModule?.ClearInstructionState();
+			ClearInstructionState();
 			this.fullMemory.Reset();
 			this.registers.Reset();
 			this.devices.Reset();
 
 			ProgramCounter = 0;
 			TickCounter = 0L;
-			this.currentInstructionAddress = int.MinValue;
-			this.currentInstructionMnemonic = null;
-			this.currentInstructionTicksLeft = int.MinValue;
-			this.interruptExecuted = false;
+			this.ticksUntilTimerUpdate = TimerIntervalTicks;
+			this.deferInterrupt = false;
 
 			this.interruptQueue.Clear();
 
@@ -183,59 +201,79 @@ namespace MixLib
 			Status = RunStatus.Idle;
 		}
 
+		/// <summary>Reset the displayed elapsed ticks without changing the interrupt timer.</summary>
 		public void ResetTickCounter()
 			=> TickCounter = 0L;
 
 		public void StartRun()
-		{
-			Status = RunStatus.Running;
-			this.runSpan = new TimeSpan(0L);
-			this.startStep.Set();
-		}
+			=> ScheduleExecution(RunStatus.Running, TimeSpan.Zero);
 
 		public void StartStep()
+			=> ScheduleExecution(RunStatus.Stepping, TimeSpan.Zero);
+
+		private void ScheduleExecution(RunStatus? status, TimeSpan runSpan)
 		{
-			Status = RunStatus.Stepping;
-			this.startStep.Set();
+			lock (syncLock)
+			{
+				ObjectDisposedException.ThrowIf(this.shutdownRequested, this);
+				if (this.runner == null)
+					throw new InvalidOperationException("Use StepInstruction on a synchronous machine.");
+
+				if (status.HasValue)
+					Status = status.Value;
+
+				this.runner.Schedule(runSpan);
+			}
 		}
 
-		private void StepRunEntryPoint()
+		/// <summary>Steps a synchronous machine on the calling thread. Returns its resulting status.</summary>
+		public RunStatus StepInstruction()
 		{
-			var stepStartTime = new DateTime();
-			bool suspendRun = true;
-
-			while (true)
+			lock (this.synchronousStepLock)
 			{
-				if (suspendRun)
+				ObjectDisposedException.ThrowIf(this.shutdownRequested, this);
+				if (this.runner != null || this.steppingSynchronously)
+					throw new InvalidOperationException("StepInstruction requires a synchronous machine outside an active step.");
+
+				this.steppingSynchronously = true;
+				try
 				{
-					this.startStep.WaitOne();
-					stepStartTime = DateTime.Now;
+					if (Status != RunStatus.Halted)
+						Status = RunStatus.Stepping;
+					ExecuteStep();
+					return Status;
 				}
-				else
-					this.startStep.Reset();
-
-				do Tick();
-				while ((this.currentInstructionAddress == ProgramCounter) && IsExecuting);
-
-				suspendRun = !IsRunning || (DateTime.Now - stepStartTime > this.runSpan && !RunDetached);
-
-				if (suspendRun)
-					StepPerformed?.Invoke(this, new EventArgs());
+				finally
+				{
+					this.steppingSynchronously = false;
+				}
 			}
+		}
+
+		internal void ExecuteStep()
+		{
+			do
+			{
+				if (this.shutdownRequested)
+					return;
+
+				Tick();
+			}
+			while (Status == RunStatus.Halted ||
+				(IsExecuting && !CompletedWithoutAdvance && this.currentInstructionAddress == ProgramCounter));
 		}
 
 		private void IncreaseTickCounter()
 		{
 			TickCounter++;
-			if (TickCounter % 1000 == 0)
+			if (--this.ticksUntilTimerUpdate == 0)
 			{
-				long timerValue = this.fullMemory[TimerMemoryAddress].LongValue;
-				if (timerValue > 0)
-				{
-					this.fullMemory[TimerMemoryAddress].LongValue = timerValue - 1;
-
+				this.ticksUntilTimerUpdate = TimerIntervalTicks;
+				var timer = this.fullMemory[TimerMemoryAddress];
+				long nextValue = timer.LongValue - 1;
+				timer.LongValue = nextValue;
+				if (nextValue == 0)
 					QueueInterrupt(new Interrupt(Interrupt.Types.Timer));
-				}
 			}
 
 			this.devices.Tick();
@@ -243,16 +281,13 @@ namespace MixLib
 
 		public void PrepareLoader()
 		{
-			var instruction = InstructionSet.Instance.GetInstruction(IOInstructions.INOpCode, new FieldSpec(Devices.CardReaderUnitCode));
-
 			var instructionWord = new FullWord
 			{
 				[MixInstruction.OpcodeByte] = IOInstructions.INOpCode,
 				[MixInstruction.FieldSpecByte] = Devices.CardReaderUnitCode
 			};
-			var instance = instruction.CreateInstance(instructionWord);
-
-			int ticksLeft = instruction.TickCount;
+			var instance = InstructionSet.Instance.Decode(instructionWord);
+			int ticksLeft = instance.MixInstruction.TickCount;
 			while (ticksLeft-- > 0)
 				IncreaseTickCounter();
 
@@ -271,7 +306,7 @@ namespace MixLib
 		}
 
 		public void SignalInterruptExecuted()
-			=> this.interruptExecuted = true;
+			=> this.deferInterrupt = true;
 
 		public override void ResetProfilingCounts()
 		{
@@ -279,18 +314,38 @@ namespace MixLib
 			FloatingPointModule?.ResetProfilingCounts();
 		}
 
+		private bool DispatchPendingInterrupt()
+		{
+			if (Mode != RunMode.Normal || this.currentInstructionTicksLeft != 0 || PendingMove != null ||
+				Status is not (RunStatus.Running or RunStatus.Stepping or RunStatus.Idle))
+				return false;
+
+			// INT protects the first normal instruction, even when the queue is empty.
+			if (this.deferInterrupt)
+			{
+				this.deferInterrupt = false;
+				return false;
+			}
+
+			if (!this.interruptQueue.TryDequeue(out var interrupt))
+				return false;
+
+			InterruptHandler.HandleInterrupt(this, interrupt);
+			return true;
+		}
+
 		public void Tick()
 		{
+			CompletedWithoutAdvance = false;
+			// A paused call can be replaced in the memory editor before execution resumes.
+			if (Mode == RunMode.Module && FloatingPointModule?.PendingCall is { } call &&
+				call.InstructionValue != Memory[ProgramCounter].LongValue)
+				FloatingPointModule.CancelCall();
+
 			if (Mode != RunMode.Module)
 			{
-				if (this.interruptQueue.Count > 0 && this.currentInstructionTicksLeft == 0 && Mode != RunMode.Control && (Status == RunStatus.Running || Status == RunStatus.Stepping || Status == RunStatus.Idle))
-				{
-					if (this.interruptExecuted)
-						this.interruptExecuted = false;
-
-					else
-						InterruptHandler.HandleInterrupt(this, this.interruptQueue.Dequeue());
-				}
+				if (DispatchPendingInterrupt() && StopAtBreakpoint())
+					return;
 
 				IncreaseTickCounter();
 
@@ -304,28 +359,16 @@ namespace MixLib
 			}
 
 			IMemoryFullWord instructionWord = Memory[ProgramCounter];
-			var instruction = InstructionSet.Instance.GetInstruction(instructionWord[MixInstruction.OpcodeByte], new FieldSpec(instructionWord[MixInstruction.FieldSpecByte]));
-
-			if (instruction == null)
+			var instance = DecodeInstruction(instructionWord);
+			if (instance == null)
 			{
-				ReportInvalidInstruction("Opcode (and field) do not encode an instruction");
 				if (Mode == RunMode.Module)
 					ResetMode();
 
 				return;
 			}
 
-			var instance = instruction.CreateInstance(instructionWord);
-			var errors = instance.Validate();
-			if (errors != null)
-			{
-				ReportInvalidInstruction(errors);
-				if (Mode == RunMode.Module)
-					ResetMode();
-
-				return;
-			}
-
+			var instruction = instance.MixInstruction;
 			if (this.currentInstructionAddress != ProgramCounter || this.currentInstructionMnemonic != instruction.Mnemonic || (this.currentInstructionTicksLeft <= 0 && Mode != RunMode.Module))
 			{
 				this.currentInstructionAddress = ProgramCounter;
@@ -344,36 +387,8 @@ namespace MixLib
 					instructionWord.IncreaseProfilingTickCount(1);
 			}
 
-			int programCounter;
-
 			if (Mode == RunMode.Module || this.currentInstructionTicksLeft == 0)
-			{
-				var increasePC = instance.Execute(this);
-
-				programCounter = ProgramCounter;
-
-				if (increasePC)
-					programCounter++;
-
-				if (ExecutionSettings.ProfilingEnabled && (Mode != RunMode.Module || increasePC))
-					instructionWord.IncreaseProfilingExecutionCount();
-			}
-			else
-			{
-				programCounter = ProgramCounter;
-			}
-
-			if (programCounter > this.memory.MaxWordIndex)
-			{
-				ProgramCounter = this.memory.MaxWordIndex;
-				ReportRuntimeError("Program counter overflow");
-			}
-			else
-			{
-				ProgramCounter = programCounter;
-				if (Status == RunStatus.Running && IsBreakpointSet(programCounter))
-					ReportBreakpointReached();
-			}
+				ExecuteInstruction(instance, instructionWord);
 		}
 
 		private void ResetMode()
@@ -381,20 +396,8 @@ namespace MixLib
 
 		public bool RunDetached
 		{
-			get
-			{
-				lock (syncLock)
-				{
-					return this.runDetached;
-				}
-			}
-			set
-			{
-				lock (syncLock)
-				{
-					this.runDetached = value;
-				}
-			}
+			get => this.runDetached;
+			set => this.runDetached = value;
 		}
 
 		public override RunMode Mode
@@ -404,6 +407,8 @@ namespace MixLib
 			{
 				if (this.mode != value)
 				{
+					if (this.mode == RunMode.Module)
+						FloatingPointModule?.CancelCall();
 					this.mode = value;
 
 					SetMemoryBounds();
@@ -442,22 +447,23 @@ namespace MixLib
 		}
 
 		#region IDisposable Support
-		private bool disposedValue;
-
 		protected virtual void Dispose(bool disposing)
 		{
-			if (!disposedValue)
+			if (!disposing)
+				return;
+
+			lock (syncLock)
+				this.shutdownRequested = true;
+
+			if (this.runner != null)
+				this.runner.WaitForShutdown();
+			else
 			{
-				if (disposing)
-					this.startStep?.Dispose();
-
-				disposedValue = true;
+				// Wait for an in-flight caller-driven step to observe shutdown.
+				lock (this.synchronousStepLock) { }
 			}
-		}
 
-		~Mix()
-		{
-			Dispose(false);
+			this.devices.CloseStreams();
 		}
 
 		public void Dispose()

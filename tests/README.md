@@ -29,7 +29,7 @@ Tests for the core MixLib library, including:
 - **Misc Tests** (`Misc/`)
   - `ValidationErrorTests.cs` - Tests for validation error messages and formatting
 
-**Total: 325 tests**
+- Execution, interrupts, device transfers and emulator lifetime
 
 ### MixAssembler.Tests
 Tests for the MixAssembler library, including:
@@ -40,7 +40,11 @@ Tests for the MixAssembler library, including:
 - **Value Tests** (`Value/`)
   - `NumberValueTests.cs` - Tests for numeric literal parsing and value operations
 
-**Total: 46 tests**
+- Program and interactive assembly, diagnostics and bundled MIXAL programs
+
+### MixEmul.Tests
+
+These tests exercise Windows Forms controls on dedicated STA threads without showing windows. They cover teletype output from a worker thread, history limits and event cleanup after disposal. Run them on Windows with the .NET 10 desktop runtime.
 
 ## Running Tests
 
@@ -53,6 +57,7 @@ dotnet test MixEmul.sln
 ```powershell
 dotnet test tests\MixLib.Tests\MixLib.Tests.csproj
 dotnet test tests\MixAssembler.Tests\MixAssembler.Tests.csproj
+dotnet test tests\MixEmul.Tests\MixEmul.Tests.csproj
 ```
 
 ### Run tests with detailed output:
@@ -86,10 +91,17 @@ The current test suite focuses on:
 - Type conversions and operators
 - Validation and error reporting
 - Extension methods for type manipulation
+- Instruction execution and device I/O
+- MIXAL parsing and assembly
+- Windows Forms event handling
 
-Future test additions could cover:
-- Instruction execution
-- Device I/O operations
-- Memory and register operations
-- Assembly parsing
-- Mix computer simulation
+## Optional Windows filesystem checks
+
+The default run skips two integration tests in `DeviceFilePublicationTests`. Run each only where the corresponding capability is available.
+
+- Set `MIXEMUL_TEST_SYMLINKS` to `1` on a machine that can create symbolic links in its temporary directory. The test uses a relative file link before and after the target exists.
+- Set `MIXEMUL_TEST_SHARE` to an existing, writable test directory on the filesystem being evaluated. The test creates a unique subdirectory, exercises replacement and recovery there, then removes that subdirectory. A local path exercises the harness only. Use a dedicated UNC test directory for SMB verification.
+
+Run `dotnet test tests/MixLib.Tests -c Release --filter FullyQualifiedName~DeviceFilePublicationTests` from the repository root. Clear the variables after testing.
+
+A successful storage run confirms normal replacement and retention of a competing file on that volume. It does not simulate loss of connectivity. The separate partial-replacement test checks the recovery message when the destination disappears.
