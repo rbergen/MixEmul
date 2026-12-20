@@ -1,4 +1,4 @@
-* Floating-point and bitwise extensions. A holds the first operand, [V] the second.
+* Floating-point and bitwise extensions. Binary operations use A and [V].
 * Arithmetic and conversions return A and OV. FCMP returns CI and OV.
 * I3 distinguishes preparation from final normalization. I4 starts at
 * zero on every call and remembers exponent overflow during preparation.
@@ -192,6 +192,65 @@ FCMP	JOV	OFLO
 3H	ENTA	0
 4H	CMPA	=0=
 	JMP	EXIT
+* @INSTRUCTION FSQRT 5 8 20 A A,OV
+* For fraction f and biased exponent e the value is f * 64^(e-36).
+* Normalize locally: e may go below zero before we halve it.
+FSQRT	STA	TEMP
+	LD1	TEMP(EXP)
+	INC1	Q+1
+	SLA	1
+	JAZ	EXIT
+	JAN	SQNEG
+SQNORM	CMPA	=0=(1:1)
+	JNE	SQEXP
+	SLA	1
+	DEC1	1
+	JMP	SQNORM
+SQNEG	LDA	TEMP
+	JMP	SETOV
+* Divide e+33 by 2. The quotient is the result exponent.
+* A remainder of one means e was even. Scale the fraction so that
+* the integer root of A:X has four significant MIX bytes.
+SQEXP	STA	FIRST
+	ENTX	0,1
+	ENTA	0
+	DIV	=2=
+	STA	TEMP(EXP)
+	LDA	FIRST
+	JXNZ	SQEVEN
+	SRA	1
+SQEVEN	ENTX	0
+	SRAX	2
+	STA	FIRST
+	STX	SQLOW
+* Integer Newton iteration from the upper bound 64^4.
+* Stop at g = floor(sqrt(N)) when floor(N/g) is at least g.
+	LDA	=16777216=
+SQSTEP	STA	ACC
+	LDA	FIRST
+	LDX	SQLOW
+	DIV	ACC
+	CMPA	ACC
+	JGE	SQROUND
+	ADD	ACC
+	SRAX	5
+	DIV	=2=
+	JMP	SQSTEP
+* Round up exactly when N > g*g + g. If the quotient is g+1,
+* the remainder in X decides. An exact half is impossible.
+SQROUND	SUB	ACC
+	JAZ	SQDOWN
+	DECA	1
+	JAP	SQUP
+	JXZ	SQDOWN
+SQUP	LDA	ACC
+	INCA	1
+	JMP	SQPACK
+SQDOWN	LDA	ACC
+SQPACK	STA	TEMP(2:5)
+	LDA	TEMP
+	JMP	EXIT
+SQLOW	CON	0
 * BITWISE ROUTINES
 * To use ordinary MIX arithmetic instead, replace this section through
 * END with the contents of bitwise-arithmetic.mixal.

@@ -3,7 +3,7 @@ namespace MixLib.Modules.Settings
 {
 	public static class ModuleSettings
 	{
-		public const int ExtensionMemoryWordCountDefault = 256;
+		public const int ExtensionMemoryWordCountDefault = 320;
 		public const bool ExtensionModuleEnabledDefault = true;
 		public const string ExtensionProgramFileDefault = "extensions.mixal";
 		public const string ControlProgramFileDefault = "control.mixal";

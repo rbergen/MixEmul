@@ -41,7 +41,7 @@ There is no general status word, continuation address, memory destination or dev
 
 `[V]` is a snapshot. For `MAX 198,2` with rI2 = 2, the host reads word 200 **before** initializing the working registers. The module need not request `I2`. It would have to request `I2` separately to inspect the register. Use the original caller's memory bounds, including negative addresses for a Control caller. Validate the index even without V. Without V, perform no memory lookup and do not reject an unused address merely because it lies outside memory.
 
-The module assembler accepts `[I]` and `[V]` as complete address parts on memory reads, with ordinary field selection and no indexing of the tokens. Their read-only addresses are −2 and −1 respectively. Neither consumes program space. The [module](../src/MixLib/Modules/ExtensionModule.cs) has a default 256-word program view and nine private save words beyond it.
+The module assembler accepts `[I]` and `[V]` as complete address parts on memory reads, with ordinary field selection and no indexing of the tokens. Their read-only addresses are −2 and −1 respectively. Neither consumes program space. The [module](../src/MixLib/Modules/ExtensionModule.cs) has a default 320-word program view and nine private save words beyond it.
 
 A shared routine can serve callers with different inputs. Resolve the token during assembly, then check access against the current call. A missing input must never expose an earlier call's value. Protect the underlying addresses for direct, indexed, `MOVE` and self-modified instructions too. Checking the spelling of `STA [V]` alone is insufficient. Neither special address can alias the caller's save area. Whether to trap a read of an undeclared slot or present a cleared word remains open. Trapping makes a faulty definition easier to diagnose.
 
@@ -114,7 +114,7 @@ The [exception paths](FloatingPoint.md#arithmetic-exceptions-and-faults) use rI4
 
 ## Bitwise operations in plain MIXAL
 
-**Implement these three predefined instructions before `FSQRT`.** Each takes A and V, returns A alone and works on the 30 magnitude bits. Preserve the sign of rA even when the magnitude becomes zero. Ignore the sign of V. The caller's overflow toggle and comparison indicator survive, although the routine uses overflow internally.
+Each of the three predefined bitwise instructions takes A and V, returns A alone and works on the 30 magnitude bits. Preserve the sign of rA even when the magnitude becomes zero. Ignore the sign of V. The caller's overflow toggle and comparison indicator survive, although the routine uses overflow internally.
 
 | Entry | C,F | Main ticks | Inputs | Outputs | Result bit |
 |---|---|---:|---|---|---|
@@ -292,9 +292,35 @@ The NAND listing occupies 24 instructions and three scratch words. The arithmeti
 
 [Integration tests](../tests/MixAssembler.Tests/BitwiseRoutineTests.cs) assemble the actual combined source with each implementation. They compare magnitudes and signs against bitwise results, check indexed operands and caller restoration, and interleave arithmetic and logical instructions. The [selection tests](../tests/MixLib.Tests/InstructionSetTests.cs) cover all 1,024 subsets of the ten predefined operations.
 
-## Next experiment after the bitwise family
+## FSQRT in MIXAL
 
-`FSQRT` at (5,8) could request A and return A,OV. Its MIXAL code could call local fraction and normalization routines, but executing the encoded `FDIV` from inside the implementation would be a nested extension call. For a test, convert 144 with `FLOT`, perform `FSQRT`, then `FIX`. Expect integer 12. Specify negative input, signed zero, rounding and timing before adopting the instruction. This is a feasibility example, not a new standard opcode.
+The [shipped program](../src/MixEmul/extensions.mixal) declares its own square root.
+
+~~~text
+* @INSTRUCTION FSQRT 5 8 20 A A,OV
+~~~
+
+With the shipped JSON, enable **Process instruction comments** and choose **Reload** before assembling this example. Save any work first because a changed instruction set resets the main machine.
+
+~~~text
+        ENTA    144
+        FLOT
+        FSQRT
+        FIX
+        HLT
+        END     0
+~~~
+
+After four steps rA holds 12 and the main clock has advanced 27 ticks. `FSQRT` costs 20 of those ticks regardless of how many iterations it takes. It reads only rA and replaces both rA and OV. A zero fraction returns signed zero with OV clear. A negative nonzero operand returns unchanged with OV set. Positive inputs return the nearest representable root with OV clear.
+
+### Following the calculation
+
+1. **Normalize.** Write the input as `f × 64^(e−36)`, where `f` is the four-byte fraction interpreted as an integer and `e` is the stored exponent. At `SQNORM` the routine shifts out leading zero bytes and decrements the exponent for each one. The adjusted exponent can be negative even though the root fits.
+2. **Scale.** At `SQEXP`, dividing `e+33` by two gives the result exponent, rounded down. The dividend for the root is `N = f × 64^4` for even `e` or `f × 64^3` for odd `e`. The two words `FIRST` and `SQLOW` hold N.
+3. **Iterate.** Stop at `SQSTEP` to watch integer Newton iteration. Starting from the upper bound `g = 64^4`, divide N by g with ordinary MIX `DIV`. While the quotient is smaller than g, replace g with the integer average of g and the quotient. The first estimate that no longer decreases is the integer part of the root.
+4. **Round.** At `SQROUND` the result rounds up exactly when `N > g² + g`. A quotient of g rounds down. A quotient of g+1 rounds up only if the remainder is nonzero. Any larger quotient rounds up. An exact tie would require the integer N to end in a quarter.
+
+The [square-root tests](../tests/MixAssembler.Tests/SquareRootTests.cs) check the rounded result against squared half-unit boundaries, including unnormalized inputs and both exponent parities.
 
 ## Compatibility checks before migration
 

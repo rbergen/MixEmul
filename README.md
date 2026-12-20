@@ -30,7 +30,7 @@ So again, trust me when I say that MixEmul is safe. Or don't trust me, and miss 
 
 Follow a program from MIXAL source to execution in the [architecture guide](docs/Architecture.md). Its [worked examples](docs/Architecture.md#choose-a-walkthrough) cover assembly, instruction timing, interrupts, devices and GUI synchronization. To see MIXAL implement floating-point arithmetic, [step through an addition](docs/FloatingPoint.md).
 
-Use **Tools → Instruction extensions** to [configure the instruction set](docs/InstructionExtensions.md#configuring-instructions-with-json). The supplied JSON enables the seven floating-point instructions. You can enable `AND`, `OR` and `XOR` individually. JSON changes take effect after restart. To develop an instruction without restarting, [declare it in a module comment](docs/InstructionExtensions.md#try-the-comment-workflow) and reload the module.
+Use **Tools → Instruction extensions** to [configure the instruction set](docs/InstructionExtensions.md#configuring-instructions-with-json). The supplied JSON enables the seven floating-point instructions. You can enable `AND`, `OR` and `XOR` individually. To try the supplied [square-root example](docs/ExtensionContract.md#fsqrt-in-mixal), enable **Process instruction comments** and click **Reload**. JSON changes take effect after restart. To develop an instruction without restarting, [declare it in a module comment](docs/InstructionExtensions.md#try-the-comment-workflow) and reload the module.
 
 ## Can I support the author?
 

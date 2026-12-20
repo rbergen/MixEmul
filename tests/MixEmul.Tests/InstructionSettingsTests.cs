@@ -407,13 +407,44 @@ public class InstructionSettingsTests : IDisposable
 	{
 		ModuleSettings.ExtensionProgramFile = Path.Combine(AppContext.BaseDirectory, "extensions.mixal");
 		Assert.Equal("extensions.mixal", ModuleSettings.ExtensionProgramFileDefault);
-		using var machine = this.settings.StartMachine(this.log.Add, discover: true);
+		using var machine = this.settings.StartMachine(this.log.Add);
+		Assert.Null(machine.Memory.Instructions["FSQRT"]);
 		Assert.NotNull(machine.ExtensionModule);
 		Assert.Empty(this.settings.Discovered);
 		foreach (string name in new[] { "FADD", "FSUB", "FMUL", "FDIV", "FLOT", "FIX", "FCMP" })
 			Assert.NotNull(machine.Memory.Instructions[name]);
 		foreach (string name in new[] { "AND", "OR", "XOR" })
 			Assert.Null(machine.Memory.Instructions[name]);
+	}
+
+	[Fact]
+	public void BundledSquareRootCanBeDiscoveredAndPersistedWithoutChangingTheCatalogue()
+	{
+		ModuleSettings.ExtensionProgramFile = Path.Combine(AppContext.BaseDirectory, "extensions.mixal");
+		using var first = this.settings.StartMachine(this.log.Add, discover: true);
+		var definition = Assert.Single(this.settings.Discovered).Definition;
+		Assert.Equal("FSQRT", definition.Mnemonic);
+		Assert.Equal((5, 8, 20), (definition.Opcode, definition.Field, definition.Ticks));
+		Assert.Equal(ExtensionResource.A, definition.Inputs);
+		Assert.Equal(ExtensionResource.A | ExtensionResource.OV, definition.Outputs);
+		Run(first);
+		var document = this.settings.OpenDocument();
+		this.settings.Save(document, InstructionConfiguration.Append(document.Text, [definition]));
+		using var next = this.settings.StartMachine(this.log.Add);
+		Assert.Empty(this.settings.Discovered);
+		Run(next);
+
+		static void Run(Mix machine)
+		{
+			var result = Assembler.Assemble([" ENTA 144", " FLOT", " FSQRT", " FIX", " END 0"], machine.Memory.Instructions);
+			Assert.True(machine.LoadInstructionInstances(result.Instances, result.Symbols));
+			for (int i = 0; i < 500 && machine.ProgramCounter < 4; i++)
+				machine.Tick();
+			Assert.Equal(4, machine.ProgramCounter);
+			Assert.Equal(12, machine.Registers.RA.LongValue);
+			Assert.Equal(27, machine.TickCounter);
+			Assert.False(machine.Registers.OverflowIndicator);
+		}
 	}
 
 	private sealed class EntryBreakpoint : IBreakpointManager

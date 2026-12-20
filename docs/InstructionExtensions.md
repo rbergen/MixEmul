@@ -76,7 +76,7 @@ Selecting only `FLOT` and `FIX` is legitimate. The image may still contain `FADD
 
 ## Developing and persisting an instruction
 
-The following JSON and module comments describe equivalent selections. This example assumes that you have written the `FSQRT` routine. For an example you can run immediately, try the [MAX routine](ExtensionContract.md).
+The following JSON and module comments describe equivalent selections. The [FSQRT routine](ExtensionContract.md#fsqrt-in-mixal) and its declaration already ship in `extensions.mixal`. The default JSON leaves it inactive.
 
 ```json
 {
@@ -113,9 +113,9 @@ Separate resources with commas without spaces. A dash means no resources in that
 
 ### Try the comment workflow
 
-1. In `extensions.mixal`, add `* @INSTRUCTION XOR` on its own line. The supplied module already contains the `XOR` routine. Leave its existing label in place.
+1. Use the supplied `extensions.mixal` unchanged to try `FSQRT`. To try `XOR` as well, add `* @INSTRUCTION XOR` on its own line.
 2. Open **Tools → Instruction extensions** and check **Process instruction comments**. Click the **instruction comments** link to view the format and copy examples without changing the setting. This option starts off and is saved with the GUI preferences on exit, independently of the JSON file. Click **Reload** on the right while idle. Reload preserves unsaved JSON edits. The switch is applied on the next module load. Accepting a changed instruction set resets the main machine, so save any work you need first.
-3. Assemble and run the [XOR example](#configuring-instructions-with-json). To try a custom operation instead, add the `MAX` comment and routine from the [worked example](ExtensionContract.md) before the module’s final `END`. Reuse its existing `EXIT` label.
+3. Assemble and run the [square-root example](ExtensionContract.md#fsqrt-in-mixal) or the [XOR example](#configuring-instructions-with-json). To try another custom operation, add the `MAX` comment and routine from the [worked example](ExtensionContract.md) before the module’s final `END`. Reuse its existing `EXIT` label.
 4. Open **Tools → Instruction extensions**. Check the accepted declarations you want to keep. Choose **Add to JSON**. Review the updated preview. This step validates the complete candidate and leaves the file untouched. If an entry conflicts with a pending JSON edit, resolve it before retrying.
 5. Choose **Save**, then restart MixEmul. Remove the persisted comments or turn discovery off. If discovery remains enabled and the comment is still present, the log reports a warning and JSON takes precedence. Leave the routine itself in the MIXAL file.
 
@@ -175,9 +175,9 @@ A reload starts from the **startup JSON snapshot**, then adds comments from the 
 
 1. **Completed.** The seven floating-point operations use the [general calling convention](FloatingPoint.md).
 2. **Completed.** The supplied module includes the NAND implementations of AND, OR and XOR. The [arithmetic alternative](../src/MixEmul/bitwise-arithmetic.mixal) replaces the bitwise section as a group. Both use the same calling convention.
-3. Develop `FSQRT` as a custom instruction. This tests the complete comment-to-JSON workflow and local reuse of arithmetic subroutines, without adding a predefined entry.
+3. **Completed.** The module declares `FSQRT` as a custom instruction. Its MIXAL routine uses integer division and the shared overflow return path.
 
-The default allocation is 256 words, enough for either combined listing, including its literals and scratch words. Explicitly configured limits still apply. If an older configuration specifies 200 words, restore the default or increase the limit before loading the combined module.
+The default allocation is 320 words, enough for either combined listing, including its literals and scratch words. Explicitly configured limits still apply. If an older configuration specifies 200 or 256 words, restore the default or increase the limit before loading the combined module.
 
 ## Migration and review
 

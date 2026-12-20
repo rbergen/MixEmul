@@ -4,7 +4,7 @@
 
 [Extension design](InstructionExtensions.md) · [Calling convention](ExtensionContract.md) · [Current execution](InstructionExecution.md)
 
-Every one of the 64 opcodes already has a meaning in MixEmul. An extension needs a particular combination of opcode C and field F. For example, **(5,8)** has no match today and could encode `FSQRT`. **(0,1)** already executes `NOP`, even though most listings spell it with the default field. The latter is unavailable.
+Every one of the 64 opcodes already has a meaning in MixEmul. An extension needs a particular combination of opcode C and field F. For example, **(5,8)** is free in the default configuration and encodes `FSQRT` when the supplied declaration is active. **(0,1)** already executes `NOP`, even though most listings spell it with the default field. The latter is unavailable.
 
 ## The complete space
 
@@ -66,7 +66,7 @@ Standard instructions are always present. All ten predefined extensions have fix
 | `OR` | 5,4 | Select independently by bare mnemonic |
 | `XOR` | 5,5 | Select independently by bare mnemonic |
 
-Reserve both names and pairs. Knuth assigns `XOR` (5,5) in volume 1, §2.5, exercise 28. The choices for `AND` and `OR` follow a historical interpreter convention, documented in the [comparative opcode table](https://esolangs.org/wiki/MIX_%28Knuth%29). They are MixEmul policy, not assignments attributed here to Knuth. None of the three ships in 0.6.0.0. Implement them as a family before experimenting with `FSQRT` at (5,8). The [arithmetic](ExtensionContract.md#bitwise-operations-in-plain-mixal) and [NAND](ExtensionContract.md#bitwise-operations-with-nand) implementations use identical main-machine encodings.
+Reserve both names and pairs. Knuth assigns `XOR` (5,5) in volume 1, §2.5, exercise 28. The choices for `AND` and `OR` follow a historical interpreter convention, documented in the [comparative opcode table](https://esolangs.org/wiki/MIX_%28Knuth%29). They are MixEmul policy, not assignments attributed here to Knuth. None of the three ships in 0.6.0.0. The custom `FSQRT` declaration uses (5,8) only when activated. The [arithmetic](ExtensionContract.md#bitwise-operations-in-plain-mixal) and [NAND](ExtensionContract.md#bitwise-operations-with-nand) implementations use identical main-machine encodings.
 
 ### Omission means absence
 
@@ -107,7 +107,7 @@ Check names independently of pairs. For example, `ADD` at (5,8) collides by name
 
 ### Source spelling and binary identity
 
-The [assembler](../src/MixAssembler/Instruction/MixInstructionParameters.cs) decodes a completed word again. Today `ADD 100(6)` yields `FADD 100`. With that selection absent, the same source must remain `ADD` with field 6. A proposed fixed-field `FSQRT` would use `FSQRT 0`, without an explicit field suffix. Resolve by the same definition in the listing, memory editor, execution engine and disassembler. Reassembling the displayed instruction must reproduce the same word, including negative zero.
+The [assembler](../src/MixAssembler/Instruction/MixInstructionParameters.cs) decodes a completed word again. Today `ADD 100(6)` yields `FADD 100`. With that selection absent, the same source must remain `ADD` with field 6. The custom fixed-field `FSQRT` uses `FSQRT 0`, without an explicit field suffix. Resolve by the same definition in the listing, memory editor, execution engine and disassembler. Reassembling the displayed instruction must reproduce the same word, including negative zero.
 
 ## Decoding inside the extension module
 
