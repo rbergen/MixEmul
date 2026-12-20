@@ -41,7 +41,7 @@ public class InstructionSettingsTests : IDisposable
 	public Task EditorOpensTheLocalFileForRepairWithoutOverwritingIt() => UiThread.Run(() =>
 	{
 		File.WriteAllText(this.settings.PathForSave, "broken JSON");
-		using var dialog = new InstructionSettingsForm(this.settings) { ShowInTaskbar = false, Opacity = 0 };
+		using var dialog = new InstructionSettingsForm(this.settings, new Configuration(), null) { ShowInTaskbar = false, Opacity = 0 };
 		dialog.Show();
 		Application.DoEvents();
 		var editor = Assert.Single(System.Linq.Enumerable.OfType<TextBox>(dialog.Controls));
@@ -72,12 +72,48 @@ public class InstructionSettingsTests : IDisposable
 	}
 
 	[Fact]
+	public Task DiscoveryPersistsSeparatelyAndReloadKeepsPendingJson() => UiThread.Run(() =>
+	{
+		this.settings.Save("""{"instructions":["FIX"]}""");
+		WriteModule("* @INSTRUCTION XOR");
+		using var machine = this.settings.StartMachine(this.log.Add);
+		var configuration = new Configuration();
+		using var dialog = new InstructionSettingsForm(this.settings, configuration,
+			_ => this.settings.Reload(machine, this.log.Add, configuration.DiscoverInstructionComments, () => true))
+			{ ShowInTaskbar = false, Opacity = 0 };
+		dialog.Show();
+		Application.DoEvents();
+		var discover = (CheckBox)dialog.Controls.Find("discoverInstructions", true).Single();
+		var reload = (Button)dialog.Controls.Find("reloadExtensions", true).Single();
+		var editor = dialog.Controls.OfType<TextBox>().Single();
+		var choices = dialog.Controls.OfType<CheckedListBox>().Single();
+		Assert.Same(discover.Parent, reload.Parent);
+		Assert.False(choices.Visible);
+		editor.Text = "unsaved draft";
+		discover.Checked = true;
+		configuration.Save(this.directory.FullName);
+		Assert.True(Configuration.Load(this.directory.FullName).DiscoverInstructionComments);
+		reload.PerformClick();
+		Assert.True(choices.Visible);
+		Assert.Single(choices.Items);
+		Assert.NotNull(machine.Memory.Instructions["XOR"]);
+		Assert.Equal("unsaved draft", editor.Text);
+
+		discover.Checked = false;
+		reload.PerformClick();
+		Assert.False(choices.Visible);
+		Assert.Null(machine.Memory.Instructions["XOR"]);
+		Assert.Equal("unsaved draft", editor.Text);
+		Assert.Equal("""{"instructions":["FIX"]}""", this.settings.Read());
+	});
+
+	[Fact]
 	public Task PersistCheckedDeclarationsThenRestartWithJsonPriority() => UiThread.Run(() =>
 	{
 		this.settings.Save("""{"instructions":["FIX"]}""");
 		WriteModule("* @INSTRUCTION XOR", "* @INSTRUCTION MAX 5 8 2 A,V A");
 		using var first = this.settings.StartMachine(this.log.Add, discover: true);
-		using var dialog = new InstructionSettingsForm(this.settings) { ShowInTaskbar = false, Opacity = 0 };
+		using var dialog = new InstructionSettingsForm(this.settings, new Configuration(), null) { ShowInTaskbar = false, Opacity = 0 };
 		dialog.Show();
 		Application.DoEvents();
 		var choices = Assert.Single(dialog.Controls.OfType<CheckedListBox>());

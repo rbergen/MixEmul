@@ -51,7 +51,7 @@ All ten predefined operations follow the same selection rules. The [supplied mod
 }
 ~~~
 
-Open **Tools → Instruction extensions** to edit the file. MixEmul looks beside `config.json` first. If that file is absent, it reads `instructions.json` beside the executable. The dialog shows where **Save** will write the file. **Open JSON** replaces the editor contents with another file for inspection or import. **Validate** checks the complete instruction set without writing it. **Save** validates again and replaces the file as a unit. Restart MixEmul to apply it. Reset retains the startup selection.
+Open **Tools → Instruction extensions** to edit the file. MixEmul looks beside `config.json` first. If that file is absent, it reads `instructions.json` beside the executable. The dialog shows where **Save JSON** will write the file. **Open JSON** replaces the editor contents with another file for inspection or import. **Validate** checks the complete instruction set without writing it. **Save JSON** validates again and replaces the file as a unit. Restart MixEmul to apply it. Reset retains the startup selection.
 
 To try XOR, append `"XOR"` to the array after `"FCMP"`, separated by a comma. Save and restart. The supplied module already contains the routine. Try this program and inspect rA after the second instruction. Its value should be −6.
 
@@ -110,10 +110,10 @@ Separate resources with commas without spaces. A dash means no resources in that
 ### Try the comment workflow
 
 1. In `floatingpoint.mixal`, add `* @INSTRUCTION XOR` on its own line. The supplied module already contains the `XOR` routine. Leave its existing label in place.
-2. Check **Tools → Discover instruction comments**. This option starts off and is saved with the GUI preferences on exit. Choose **Tools → Reload instruction module** while idle. The switch is applied on the next module load. Accepting a changed instruction set resets the main machine, so save any work you need first.
+2. Open **Tools → Instruction extensions** and check **Discover instruction comments**. This option starts off and is saved with the GUI preferences on exit, independently of the JSON file. Click **Reload module** beside the checkbox while idle. Reload preserves unsaved JSON edits. The switch is applied on the next module load. Accepting a changed instruction set resets the main machine, so save any work you need first.
 3. Assemble and run the [XOR example](#configuring-instructions-with-json). To try a custom operation instead, add the `MAX` comment and routine from the [worked example](ExtensionContract.md) before the module’s final `END`. Reuse its existing `EXIT` label.
 4. Open **Tools → Instruction extensions**. Check the accepted declarations you want to keep. Choose **Add checked module declarations to JSON**. Review the updated editor contents. This step validates the complete candidate and leaves the file untouched. If an entry conflicts with a pending JSON edit, resolve it before retrying.
-5. Choose **Save**, then restart MixEmul. Remove the persisted comments or turn discovery off. If discovery remains enabled and the comment is still present, the log reports a warning and JSON takes precedence. Leave the routine itself in the MIXAL file.
+5. Choose **Save JSON**, then restart MixEmul. Remove the persisted comments or turn discovery off. If discovery remains enabled and the comment is still present, the log reports a warning and JSON takes precedence. Leave the routine itself in the MIXAL file.
 
 Persisting a built-in must never expand it to a writable copy of its characteristics. Persisting a declaration does not copy the implementation or allocate a new encoding.
 

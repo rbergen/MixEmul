@@ -7,6 +7,7 @@ using MixGui.Settings;
 using MixLib.Device;
 using MixLib.Instruction;
 using MixLib.Misc;
+using MixLib.Modules;
 
 namespace MixGui
 {
@@ -169,7 +170,7 @@ namespace MixGui
 
 		private void InstructionSettings_Click(object sender, EventArgs e)
 		{
-			using var dialog = new InstructionSettingsForm(this.instructionSettings);
+			using var dialog = CreateInstructionSettingsForm();
 			dialog.ShowDialog(this);
 		}
 
@@ -197,22 +198,29 @@ namespace MixGui
 			}
 		}
 
-		private void ReloadExtensions_Click(object sender, EventArgs e)
+		private bool CanReloadExtensions => !ReadOnly && !this.execution.Busy &&
+			this.mix.FloatingPointModule != null && this.mix.Mode != ModuleBase.RunMode.Module;
+
+		internal InstructionSettingsForm CreateInstructionSettingsForm()
+			=> new(this.instructionSettings, this.configuration, CanReloadExtensions ? ReloadExtensions : null);
+
+		private bool ReloadExtensions(IWin32Window owner)
 		{
-			if (ReadOnly || this.execution.Busy)
-				return;
+			if (!CanReloadExtensions)
+				return false;
 
 			var previous = this.mix.Memory.Instructions;
-			if (!this.instructionSettings.Reload(this.mix, this.logListView.AddLogLine, this.discoverInstructions.Checked,
-				() => MessageBox.Show(this, "The instruction set has changed. Reset the machine and clear the main program? You will need to reassemble it.",
+			if (!this.instructionSettings.Reload(this.mix, this.logListView.AddLogLine, this.configuration.DiscoverInstructionComments,
+				() => MessageBox.Show(owner, "The instruction set has changed. Reset the machine and clear the main program? You will need to reassemble it.",
 					"Reload instruction module", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes))
-				return;
+				return false;
 
 			if (this.mix.Memory.Instructions != previous)
 				RefreshAfterReset();
 
 			RefreshModuleEditor();
 			RefreshMachineView();
+			return true;
 		}
 
 		private void ResetItem_Click(object sender, EventArgs e)
@@ -221,7 +229,7 @@ namespace MixGui
 			if (this.mix.FloatingPointModule is { } module)
 			{
 				module.ClearProgram();
-				this.instructionSettings.Reload(this.mix, this.logListView.AddLogLine, this.discoverInstructions.Checked, () => true);
+				this.instructionSettings.Reload(this.mix, this.logListView.AddLogLine, this.configuration.DiscoverInstructionComments, () => true);
 			}
 
 			RefreshAfterReset();
