@@ -22,7 +22,7 @@ namespace MixLib
 
 		public static InstructionSet Instance { get; } = new();
 
-		public static InstructionSet ExtensionModule { get; } = new(module: true, [], []);
+		public static InstructionSet ExtensionModule { get; } = new(module: true);
 
 		/// <summary>Build a main machine vocabulary with exactly the selected predefined extensions.</summary>
 		public static InstructionSet CreateMain(IEnumerable<string> selections)
@@ -32,16 +32,22 @@ namespace MixLib
 		{
 			ArgumentNullException.ThrowIfNull(selections);
 			ArgumentNullException.ThrowIfNull(custom);
-			return new InstructionSet(false, selections, custom);
+			var result = new InstructionSet(module: false);
+			foreach (var name in selections)
+				result.SelectPredefined(name);
+			foreach (var definition in custom)
+				result.AddCustom(definition);
+			return result;
 		}
 
 		// Library callers use the packaged defaults independently of the GUI's editable file.
 		public InstructionSet() : this(InstructionConfiguration.Defaults) { }
 
-		internal InstructionSet(InstructionConfiguration configuration)
-			: this(false, configuration.Selections, configuration.Custom) { }
+		internal InstructionSet(InstructionConfiguration configuration, Action<int, string> report = null)
+			: this(module: false)
+			=> configuration.Register(SelectPredefined, AddCustom, report);
 
-		private InstructionSet(bool module, IEnumerable<string> selections, IEnumerable<ExtensionDefinition> custom)
+		private InstructionSet(bool module)
 		{
 			var fullWord = new MetaFieldSpec(true, FullWordRegister.DefaultFieldSpec);
 			var indexWord = new MetaFieldSpec(true, IndexRegister.DefaultFieldSpec);
@@ -118,33 +124,31 @@ namespace MixLib
 			AddInstruction("IN", IOInstructions.INOpCode, ioMetaSpec, 1, IOInstructions.Input, IOInstructions.InstanceValid);
 			AddInstruction("OUT", 37, ioMetaSpec, 1, IOInstructions.Output, IOInstructions.InstanceValid);
 			AddInstruction("JRED", 38, ioMetaSpec, 1, IOInstructions.JumpIfReady, IOInstructions.InstanceValid);
+		}
 
-			// Omission leaves no entry. An existing general definition such as ADD can still match.
-			foreach (string name in selections)
-			{
-				if (name == null || !ExtensionDefinition.Predefined.TryGetValue(name, out var definition))
-					throw new ArgumentException($"Unknown predefined extension '{name}'.", nameof(selections));
-				if (this.mnemonicInstructionMap.ContainsKey(name))
-					throw new ArgumentException($"Duplicate extension '{name}'.", nameof(selections));
+		private void SelectPredefined(string name)
+		{
+			if (name == null || !ExtensionDefinition.Predefined.TryGetValue(name, out var definition))
+				throw new ArgumentException($"Unknown predefined extension '{name}'.");
+			if (this.mnemonicInstructionMap.ContainsKey(name))
+				throw new ArgumentException($"Duplicate extension '{name}'.");
+			RegisterExtension(definition);
+		}
 
-				RegisterExtension(definition);
-			}
+		private void AddCustom(ExtensionDefinition definition)
+		{
+			ArgumentNullException.ThrowIfNull(definition);
+			definition.Validate();
+			if (this[definition.Mnemonic] != null || FindInstruction((byte)definition.Opcode, (byte)definition.Field) != null)
+				throw new ArgumentException($"Instruction name or encoding already taken for {definition.Mnemonic}.");
+			RegisterExtension(definition);
+		}
 
-			foreach (var definition in custom)
-			{
-				ArgumentNullException.ThrowIfNull(definition);
-				definition.Validate();
-				if (this[definition.Mnemonic] != null || FindInstruction((byte)definition.Opcode, (byte)definition.Field) != null)
-					throw new ArgumentException($"Instruction name or encoding already taken for {definition.Mnemonic}.");
-				RegisterExtension(definition);
-			}
-
-			void RegisterExtension(ExtensionDefinition definition)
-			{
-				this.extensions.Add(definition.Mnemonic, definition);
-				AddInstruction(definition.Mnemonic, (byte)definition.Opcode, new FieldSpec(definition.Field), definition.Ticks,
-					definition.Execute, validateIndex);
-			}
+		private void RegisterExtension(ExtensionDefinition definition)
+		{
+			this.extensions.Add(definition.Mnemonic, definition);
+			AddInstruction(definition.Mnemonic, (byte)definition.Opcode, new FieldSpec(definition.Field), definition.Ticks,
+				definition.Execute, InstructionHelpers.ValidateIndex);
 		}
 
 		private void AddRegisterJumps(byte opcode, char register, bool fullWidth)

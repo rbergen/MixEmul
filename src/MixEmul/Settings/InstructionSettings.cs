@@ -15,15 +15,19 @@ internal sealed class InstructionSettings(string directory)
 {
 	public string PathForSave { get; } = Path.Combine(directory, InstructionConfiguration.FileName);
 
-	public string Read()
+	public string Read() => Read(out _);
+
+	public string Read(out string source)
 	{
+		source = PathForSave;
 		try
 		{
-			return ReadFile(PathForSave);
+			return ReadFile(source);
 		}
 		catch (FileNotFoundException)
 		{
-			return ReadFile(Path.Combine(AppContext.BaseDirectory, InstructionConfiguration.FileName));
+			source = Path.Combine(AppContext.BaseDirectory, InstructionConfiguration.FileName);
+			return ReadFile(source);
 		}
 	}
 

@@ -37,6 +37,9 @@ public class InstructionSettingsTests : IDisposable
 		this.directory.Delete(true);
 	}
 
+	private static T Find<T>(Control parent, string name) where T : Control
+		=> Assert.IsAssignableFrom<T>(Assert.Single(parent.Controls.Find(name, true)));
+
 	[Fact]
 	public Task EditorOpensTheLocalFileForRepairWithoutOverwritingIt() => UiThread.Run(() =>
 	{
@@ -44,11 +47,81 @@ public class InstructionSettingsTests : IDisposable
 		using var dialog = new InstructionSettingsForm(this.settings, new Configuration(), null) { ShowInTaskbar = false, Opacity = 0 };
 		dialog.Show();
 		Application.DoEvents();
-		var editor = Assert.Single(System.Linq.Enumerable.OfType<TextBox>(dialog.Controls));
+		var editor = Find<TextBox>(dialog, "jsonDraft");
+		Assert.False(Find<Button>(dialog, "saveJson").Enabled);
+		Assert.Single(Find<ListView>(dialog, "mFindingsListView").Items);
+		Find<Button>(dialog, "editJson").PerformClick();
 		Assert.Equal("broken JSON", editor.Text);
 		editor.Text = """{"instructions":[]}""";
 		dialog.Close();
 		Assert.Equal("broken JSON", this.settings.Read());
+	});
+
+	[Fact]
+	public Task PreviewValidatesFilesAndNavigatesMultipleErrors() => UiThread.Run(() =>
+	{
+		this.settings.Save("""{"instructions":["FIX"]}""");
+		using var dialog = new InstructionSettingsForm(this.settings, new Configuration(), null) { ShowInTaskbar = false, Opacity = 0 };
+		dialog.Show();
+		Application.DoEvents();
+		var path = Find<TextBox>(dialog, "configurationPath");
+		Assert.Equal(this.settings.PathForSave, path.Text);
+		Assert.True(path.ReadOnly);
+		Assert.Equal(BorderStyle.None, path.BorderStyle);
+		path.SelectAll();
+		Assert.Equal(path.Text, path.SelectedText);
+		var source = Find<InstructionJsonView>(dialog, "jsonSource");
+		var list = Find<ListView>(dialog, "mFindingsListView");
+		var save = Find<Button>(dialog, "saveJson");
+		Assert.True(save.Enabled);
+		dialog.ShowFile("import.json", """
+			{
+			  "instructions": [
+			    "FIX",
+			    "UNKNOWN",
+			    "FIX",
+			    {
+			      "mnemonic": "TEST",
+			      "opcode": 5,
+			      "field": 8,
+			      "ticks": 2,
+			      "inputs": ["A"],
+			      "outputs": ["V"]
+			    }
+			  ]
+			}
+			""");
+		Assert.Equal("import.json", Find<TextBox>(dialog, "sourcePath").Text);
+		Assert.False(save.Enabled);
+		Assert.Equal(3, list.Items.Count);
+		list.Items[2].Selected = true;
+		Application.DoEvents();
+		Assert.Equal("\"TEST\"", source.SelectedText);
+		Assert.Equal("7", list.Items[2].SubItems[1].Text);
+		Assert.True(source.SelectionFont.Underline);
+		Assert.Equal(GuiSettings.GetColor(GuiSettings.ErrorText).ToArgb(), source.SelectionColor.ToArgb());
+		var edit = Find<Button>(dialog, "editJson");
+		edit.PerformClick();
+		var draft = Find<TextBox>(dialog, "jsonDraft");
+		Assert.Equal("\"TEST\"", draft.SelectedText);
+		draft.Text = """{"instructions":["FIX"]}""";
+		Assert.False(save.Enabled);
+		edit.PerformClick();
+		Assert.True(save.Enabled);
+		Assert.Empty(list.Items);
+		int oldWidth = path.Width;
+		var split = dialog.Controls.OfType<SplitContainer>().Single();
+		split.SplitterDistance = 115;
+		dialog.Size = dialog.MinimumSize;
+		Application.DoEvents();
+		Assert.True(path.Width < oldWidth);
+		Assert.True(source.Height >= split.Panel1MinSize);
+		Assert.True(save.Visible);
+		dialog.ShowFile("invalid.json", "{\n  \"instructions\": [}");
+		Assert.False(save.Enabled);
+		Assert.Single(list.Items);
+		Assert.Equal("2", list.Items[0].SubItems[1].Text);
+
 	});
 
 	private void WriteModule(params string[] declarations)
@@ -85,8 +158,9 @@ public class InstructionSettingsTests : IDisposable
 		Application.DoEvents();
 		var discover = (CheckBox)dialog.Controls.Find("discoverInstructions", true).Single();
 		var reload = (Button)dialog.Controls.Find("reloadExtensions", true).Single();
-		var editor = dialog.Controls.OfType<TextBox>().Single();
-		var choices = dialog.Controls.OfType<CheckedListBox>().Single();
+		Find<Button>(dialog, "editJson").PerformClick();
+		var editor = Find<TextBox>(dialog, "jsonDraft");
+		var choices = Find<CheckedListBox>(dialog, "declarations");
 		Assert.Same(discover.Parent, reload.Parent);
 		Assert.False(choices.Visible);
 		editor.Text = "unsaved draft";
@@ -116,10 +190,10 @@ public class InstructionSettingsTests : IDisposable
 		using var dialog = new InstructionSettingsForm(this.settings, new Configuration(), null) { ShowInTaskbar = false, Opacity = 0 };
 		dialog.Show();
 		Application.DoEvents();
-		var choices = Assert.Single(dialog.Controls.OfType<CheckedListBox>());
+		var choices = Find<CheckedListBox>(dialog, "declarations");
 		choices.SetItemChecked(1, true);
-		Assert.Single(dialog.Controls.OfType<Button>()).PerformClick();
-		string pending = Assert.Single(dialog.Controls.OfType<TextBox>()).Text;
+		Find<Button>(dialog, "appendDeclarations").PerformClick();
+		string pending = Find<TextBox>(dialog, "jsonDraft").Text;
 		Assert.Null(InstructionConfiguration.Parse(pending)["XOR"]);
 		Assert.NotNull(InstructionConfiguration.Parse(pending)["MAX"]);
 		Assert.Null(InstructionConfiguration.Parse(this.settings.Read())["MAX"]);

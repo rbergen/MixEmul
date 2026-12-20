@@ -33,6 +33,7 @@ namespace MixGui.Components
 			mFindingsListView.Columns.AddRange([mSeverityColumn, mLineNumberColumn, mMessageColumn]);
 			mFindingsListView.FullRowSelect = true;
 			mFindingsListView.GridLines = true;
+			mFindingsListView.ShowItemToolTips = true;
 			mFindingsListView.Location = new Point(0, 0);
 			mFindingsListView.MultiSelect = false;
 			mFindingsListView.Name = "mFindingsListView";
@@ -56,7 +57,8 @@ namespace MixGui.Components
 		{
 			var item = new ListViewItem([finding.Severity.ToString(), (finding.LineNumber == int.MinValue) ? string.Empty : (finding.LineNumber + 1).ToString(), finding.Message], (int)finding.Severity)
 			{
-				Tag = finding
+				Tag = finding,
+				ToolTipText = finding.Message
 			};
 
 			mFindingsListView.Items.Add(item);

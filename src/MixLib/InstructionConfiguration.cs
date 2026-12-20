@@ -25,10 +25,7 @@ public sealed class InstructionConfiguration
 	private sealed record Document(JsonElement[] Instructions);
 	private sealed record CustomRecord(string Mnemonic, int Opcode, int Field, int Ticks, string[] Inputs, string[] Outputs);
 
-	private readonly List<string> selections = [];
-	private readonly List<ExtensionDefinition> custom = [];
-	internal IEnumerable<string> Selections => this.selections;
-	internal IEnumerable<ExtensionDefinition> Custom => this.custom;
+	private readonly JsonElement[] instructions;
 
 	internal static InstructionConfiguration Defaults { get; } = ReadDefaults();
 
@@ -45,25 +42,33 @@ public sealed class InstructionConfiguration
 		if (document?.Instructions == null)
 			throw new JsonException("Expected an object with an instructions array.");
 
-		for (int i = 0; i < document.Instructions.Length; i++)
+		this.instructions = document.Instructions;
+	}
+
+	// Both startup and preview use the same registration rules. Only preview continues after a bad entry.
+	internal void Register(Action<string> select, Action<ExtensionDefinition> add, Action<int, string> report)
+	{
+		for (int i = 0; i < this.instructions.Length; i++)
 		{
-			var item = document.Instructions[i];
+			var item = this.instructions[i];
 			try
 			{
 				if (item.ValueKind == JsonValueKind.String)
 				{
-					this.selections.Add(item.Deserialize<string>(Options));
+					select(item.Deserialize<string>(Options));
 					continue;
 				}
 
 				var record = item.Deserialize<CustomRecord>(Options)
 					?? throw new JsonException("Expected a predefined name or a complete instruction definition.");
-				this.custom.Add(new ExtensionDefinition(record.Mnemonic, record.Opcode, record.Field, record.Ticks,
+				add(new ExtensionDefinition(record.Mnemonic, record.Opcode, record.Field, record.Ticks,
 					Resources(record.Inputs, "inputs"), Resources(record.Outputs, "outputs")));
 			}
-			catch (JsonException error)
+			catch (Exception error) when (error is JsonException or ArgumentException)
 			{
-				throw new JsonException($"instructions[{i}] {error.Message}", error);
+				if (report == null)
+					throw new JsonException($"instructions[{i}] {error.Message}", error);
+				report(i, error.Message);
 			}
 		}
 	}
@@ -107,6 +112,13 @@ public sealed class InstructionConfiguration
 		static string[] Names(ExtensionResource resources)
 			=> Enum.GetValues<ExtensionResource>().Where(r => r != ExtensionResource.None && resources.HasFlag(r))
 				.Select(r => r.ToString()).ToArray();
+	}
+
+	/// <summary>Report independent instruction errors by array index. Invalid document syntax throws JsonException.</summary>
+	public static void ValidateEntries(string json, Action<int, string> report)
+	{
+		ArgumentNullException.ThrowIfNull(report);
+		_ = new InstructionSet(new InstructionConfiguration(json), report);
 	}
 
 	public static InstructionSet Parse(string json)

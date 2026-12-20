@@ -61,9 +61,16 @@ public sealed record ExtensionDefinition(string Mnemonic, int Opcode, int Field,
 			!Mnemonic.All(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c)) ||
 			(Mnemonic.Length == 2 && char.IsAsciiDigit(Mnemonic[0]) && Mnemonic[1] is 'H' or 'F' or 'B'))
 			throw new ArgumentException($"Invalid or reserved extension name or encoding for '{Mnemonic}'.");
-		if (Opcode is < 0 or > 63 || Field is < 0 or > 63 || Ticks <= 0 ||
-			(Inputs & ~(Writable | I | V)) != None || (Outputs & ~Writable) != None)
-			throw new ArgumentException($"Invalid instruction characteristics for '{Mnemonic}'.");
+		if (Opcode is < 0 or > 63)
+			throw new ArgumentException($"{Mnemonic} requires an opcode from 0 to 63.");
+		if (Field is < 0 or > 63)
+			throw new ArgumentException($"{Mnemonic} requires a field from 0 to 63.");
+		if (Ticks <= 0)
+			throw new ArgumentException($"{Mnemonic} requires a positive tick count.");
+		if ((Inputs & ~(Writable | I | V)) != None)
+			throw new ArgumentException($"{Mnemonic} has invalid inputs.");
+		if ((Outputs & ~Writable) != None)
+			throw new ArgumentException($"{Mnemonic} cannot return {Outputs & ~Writable} as output.");
 	}
 
 	internal bool Execute(ModuleBase caller, MixInstruction.Instance instance)

@@ -202,7 +202,7 @@ namespace MixGui
 			this.mix.FloatingPointModule != null && this.mix.Mode != ModuleBase.RunMode.Module;
 
 		internal InstructionSettingsForm CreateInstructionSettingsForm()
-			=> new(this.instructionSettings, this.configuration, CanReloadExtensions ? ReloadExtensions : null);
+			=> new(this.instructionSettings, this.configuration, CanReloadExtensions ? ReloadExtensions : null, this.severityImageList) { Icon = Icon };
 
 		private bool ReloadExtensions(IWin32Window owner)
 		{
