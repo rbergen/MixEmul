@@ -103,6 +103,26 @@ namespace MixGui.Settings
 			return copy;
 		}
 
+		internal static string ResolveDirectory(string workingDirectory, string applicationDirectory)
+		{
+			// Preserve portable setups and shortcuts that deliberately select a configuration.
+			if (File.Exists(Path.Combine(workingDirectory, FileName)) ||
+				Path.TrimEndingDirectorySeparator(workingDirectory) == Path.TrimEndingDirectorySeparator(applicationDirectory))
+				return workingDirectory;
+
+			try
+			{
+				using var probe = new FileStream(Path.Combine(workingDirectory, Path.GetRandomFileName()),
+					FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+				return workingDirectory;
+			}
+			catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+			{
+				// Launchers can supply a read-only working directory unrelated to the installation.
+				return applicationDirectory;
+			}
+		}
+
 		public static Configuration Load(string directory)
 		{
 			try

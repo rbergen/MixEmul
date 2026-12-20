@@ -36,7 +36,7 @@ namespace MixGui
 		private SearchDialog searchDialog;
 		private SearchParameters searchOptions;
 
-		public MixForm() : this(Environment.CurrentDirectory) { }
+		public MixForm() : this(Configuration.ResolveDirectory(Environment.CurrentDirectory, AppContext.BaseDirectory)) { }
 
 		internal MixForm(string defaultDirectory)
 		{

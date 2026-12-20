@@ -153,6 +153,21 @@ public sealed class PreferencesTests : IDisposable
 	});
 
 	[Fact]
+	public void LaunchDirectoryFallbackLeavesWritableAndConfiguredLocationsAlone()
+	{
+		string app = directory.CreateSubdirectory("app").FullName;
+		string working = Path.Combine(directory.FullName, "working");
+		Assert.Equal(app, Configuration.ResolveDirectory(working, app));
+		Directory.CreateDirectory(working);
+		Assert.Equal(working, Configuration.ResolveDirectory(working, app));
+		Assert.Empty(Directory.GetFiles(working));
+		string config = Path.Combine(working, "config.json");
+		File.WriteAllText(config, "{");
+		Assert.Equal(working, Configuration.ResolveDirectory(working, app));
+		Assert.Equal("{", File.ReadAllText(config));
+	}
+
+	[Fact]
 	public void FailedReplacementLeavesOldFileIntactAndCanBeRetried()
 	{
 		var settings = new Configuration { DeviceReloadInterval = 750 };
