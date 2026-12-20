@@ -464,6 +464,18 @@ namespace MixGui.Components
 			}
 		}
 
+		// A memory view can expose a word at a different address from its backing store.
+		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+		internal int Address
+		{
+			get => this.instructionTextBox.MemoryAddress;
+			set
+			{
+				this.instructionTextBox.MemoryAddress = value;
+				this.addressLabel.Text = value.ToString("+0000;-0000; 0000");
+			}
+		}
+
 		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
 		public IMemoryFullWord MemoryWord
 		{
@@ -471,18 +483,9 @@ namespace MixGui.Components
 			set
 			{
 				this.memoryWord = value ?? throw new ArgumentNullException(nameof(value), "MemoryWord may not be set to null");
-				var text = this.memoryWord.Index.ToString("D4");
-
-				if (this.memoryWord.Index == 0)
-					text = " " + text;
-
-				else if (this.memoryWord.Index > 0)
-					text = "+" + text;
-
-				this.addressLabel.Text = text;
-				this.instructionTextBox.MemoryAddress = this.memoryWord.Index;
-				this.fullWordEditor.WordValue = this.memoryWord;
-				this.instructionTextBox.InstructionWord = this.memoryWord;
+				Address = value.Index;
+				this.fullWordEditor.WordValue = value;
+				this.instructionTextBox.InstructionWord = value;
 				RefreshSourceLine();
 
 				if (this.profileLabel.Enabled)

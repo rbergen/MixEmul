@@ -68,8 +68,9 @@ namespace MixLib
 				return null;
 
 			var result = FindInRange(options, start, MaxWordIndex);
-			if (result == null && options.WrapSearch && start > MinWordIndex)
-				result = FindInRange(options, MinWordIndex, start - 1);
+			// Include the starting word on wrap to search the fields and text before the caret.
+			if (result == null && options.WrapSearch)
+				result = FindInRange(options.FromAddress(MinWordIndex, keepCaret: false), MinWordIndex, start);
 
 			return result;
 		}

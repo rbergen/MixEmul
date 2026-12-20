@@ -110,10 +110,8 @@ namespace MixGui.Components
 			int editorsToAddCount = (visibleEditorCount - this.editors.Count) + 1;
 			FirstVisibleIndex = this.firstVisibleIndex;
 
-			lock (this.editorsLock)
+			ReloadEditors(() =>
 			{
-				IsReloading = true;
-
 				for (int i = 0; i < this.editors.Count; i++)
 					this.editors[i].EditorControl.Visible = FirstVisibleIndex + i <= MaxIndex;
 
@@ -122,9 +120,7 @@ namespace MixGui.Components
 					for (int i = 0; i < editorsToAddCount; i++)
 						AddEditor(FirstVisibleIndex + this.editors.Count);
 				}
-
-				IsReloading = false;
-			}
+			});
 
 
 			if (visibleEditorCount == MaxEditorCount)
@@ -297,14 +293,14 @@ namespace MixGui.Components
 
 					this.indexScrollBar.Focus();
 					FirstVisibleIndex++;
-					this.editors[VisibleEditorCount - 1].Focus(editorField, index);
+					this.editors[Math.Max(0, VisibleEditorCount - 1)].Focus(editorField, index);
 
 					return;
 			}
 		}
 
 		private void MIndexScrollBar_Scroll(object sender, ScrollEventArgs e)
-			=> FirstVisibleIndex = this.indexScrollBar.Value;
+			=> FirstVisibleIndex = e.NewValue;
 
 		public void MakeIndexVisible(int index)
 		{
@@ -386,16 +382,33 @@ namespace MixGui.Components
 				this.sizeAdaptationPending = true;
 		}
 
-		public new void Update()
+		private void ReloadEditors(Action reload)
 		{
 			lock (this.editorsLock)
+			{
+				bool wasReloading = IsReloading;
+				IsReloading = true;
+				try
+				{
+					reload();
+				}
+				finally
+				{
+					IsReloading = wasReloading;
+				}
+			}
+		}
+
+		public new void Update()
+		{
+			ReloadEditors(() =>
 			{
 				for (int i = 0; i < this.editors.Count; i++)
 				{
 					int index = this.firstVisibleIndex + i;
 					this.loadEditor(this.editors[i], index <= this.maxIndex ? index : int.MinValue);
 				}
-			}
+			});
 
 			base.Update();
 		}
@@ -419,11 +432,11 @@ namespace MixGui.Components
 			get => this.firstVisibleIndex;
 			set
 			{
-				if (value < this.minIndex)
-					value = this.minIndex;
+				if (this.maxIndex < this.minIndex)
+					return;
 
-				if (value + VisibleEditorCount > this.maxIndex + 1)
-					value = this.maxIndex - VisibleEditorCount + 1;
+				int pageSize = Math.Max(1, VisibleEditorCount);
+				value = Math.Clamp(value, this.minIndex, this.maxIndex - (pageSize - 1));
 
 				if (value == this.firstVisibleIndex)
 					return;
@@ -435,10 +448,8 @@ namespace MixGui.Components
 
 				this.firstVisibleIndex = value;
 
-				lock (this.editorsLock)
+				ReloadEditors(() =>
 				{
-					IsReloading = true;
-
 					for (int i = 0; i < this.editors.Count; i++)
 					{
 						int index = this.firstVisibleIndex + i;
@@ -456,14 +467,12 @@ namespace MixGui.Components
 						if (selectedEditorIndex < 0)
 							selectedEditorIndex = 0;
 
-						else if (selectedEditorIndex >= VisibleEditorCount)
-							selectedEditorIndex = VisibleEditorCount - 1;
+						else if (selectedEditorIndex >= pageSize)
+							selectedEditorIndex = pageSize - 1;
 
 						this.editors[selectedEditorIndex].Focus(@field, caretIndex);
 					}
-
-					IsReloading = false;
-				}
+				});
 
 				this.indexScrollBar.Value = this.firstVisibleIndex;
 				OnFirstVisibleIndexChanged(new FirstVisibleIndexChangedEventArgs(this.firstVisibleIndex));

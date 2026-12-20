@@ -87,29 +87,16 @@ namespace MixLib.Type
 			if (start < MinWordIndex || start > MaxWordIndex)
 				return null;
 
-			var translated = new SearchParameters
-			{
-				SearchText = options.SearchText,
-				SearchFields = options.SearchFields,
-				MatchWholeWord = options.MatchWholeWord,
-				IncludeOriginalSource = options.IncludeOriginalSource,
-				SearchFromWordIndex = start + IndexOffset,
-				SearchFromField = options.SearchFromField,
-				SearchFromFieldIndex = options.SearchFromFieldIndex
-			};
-
 			// Wrap at the view boundary, which may differ from the source boundary.
-			var result = SourceMemory.FindMatch(translated);
-			if (result == null || result.WordIndex > MaxWordIndex + IndexOffset)
+			int sourceStart = TranslateIndex(start);
+			var result = SourceMemory.FindMatch(options.FromAddress(sourceStart, keepCaret: true));
+			if (result == null || result.WordIndex > TranslateIndex(MaxWordIndex))
 			{
-				if (!options.WrapSearch || start == MinWordIndex)
+				if (!options.WrapSearch)
 					return null;
 
-				translated.SearchFromWordIndex = MinWordIndex + IndexOffset;
-				translated.SearchFromField = FieldTypes.None;
-				translated.SearchFromFieldIndex = 0;
-				result = SourceMemory.FindMatch(translated);
-				if (result == null || result.WordIndex >= start + IndexOffset)
+				result = SourceMemory.FindMatch(options.FromAddress(TranslateIndex(MinWordIndex), keepCaret: false));
+				if (result == null || result.WordIndex > sourceStart)
 					return null;
 			}
 

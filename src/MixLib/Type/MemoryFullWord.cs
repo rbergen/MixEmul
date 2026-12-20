@@ -33,7 +33,8 @@ namespace MixLib.Type
 
 			if ((!isStartIndex || options.SearchFromField <= FieldTypes.Value) && (options.SearchFields & FieldTypes.Value) == FieldTypes.Value)
 			{
-				index = LongValue.ToString().FindMatch(options, isStartIndex && options.SearchFromField == FieldTypes.Value ? options.SearchFromFieldIndex : 0);
+				string value = Sign.IsNegative() ? "-" + MagnitudeLongValue : MagnitudeLongValue.ToString();
+				index = value.FindMatch(options, isStartIndex && options.SearchFromField == FieldTypes.Value ? options.SearchFromFieldIndex : 0);
 
 				if (index >= 0)
 					return new SearchResult { Field = FieldTypes.Value, FieldIndex = index };
