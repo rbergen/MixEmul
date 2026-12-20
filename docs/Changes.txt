@@ -12,6 +12,7 @@ x: Bugfix
 0.6.0.0 (2026-12-20)
 ! Device editors now preserve pending edits when a file changes externally. Resolve conflicting changes before saving.
 ! If you use MixLib directly, recompile code that uses LogLine.NoAddress. It changed from -1 to int.MinValue because -1 is a valid control-mode address.
+* Updated the user manual with new screenshots and examples and corrected the development history in section 1.7. Both Windows packages include the PDF in the docs folder.
 + Included all bundled MIXAL examples in published builds
 x Fixed MIXAL symbol allocation, literal handling, expression evaluation and operand validation
 x Corrected signed arithmetic, memory bounds, instruction timing, interrupt handling and profiling
