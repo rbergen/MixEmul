@@ -19,8 +19,8 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "docs", "docs", "{E76E698C-4638-42D5-9429-4FA45E7B53D3}"
 	ProjectSection(SolutionItems) = preProject
 		docs\Changes.txt = docs\Changes.txt
-		docs\MixEmul Documentation 0.4.0.docx = docs\MixEmul Documentation 0.4.0.docx
-		docs\MixEmul Documentation 0.4.0.pdf = docs\MixEmul Documentation 0.4.0.pdf
+		docs\MixEmul Documentation 0.6.0.0.docx = docs\MixEmul Documentation 0.6.0.0.docx
+		docs\MixEmul Documentation 0.6.0.0.pdf = docs\MixEmul Documentation 0.6.0.0.pdf
 	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
