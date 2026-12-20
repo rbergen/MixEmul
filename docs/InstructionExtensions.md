@@ -1,6 +1,6 @@
 # Instruction extensions for MixEmul
 
-**Design proposal · Baseline MixEmul 0.6.0.0 at f4f21d0**
+**Configuration and lifecycle · MixEmul 0.7.0.0**
 
 [Current architecture](Architecture.md) · [Encoding map](InstructionEncoding.md) · [Calling convention](ExtensionContract.md)
 
@@ -66,7 +66,7 @@ To try XOR, append `"XOR"` to the array after `"FCMP"`, separated by a comma. Sa
         END     0
 ~~~
 
-Removing the name and restarting disables XOR again. Keep the existing names you want when importing a file. The editor saves the full document. An empty array selects standard MIX alone.
+Removing the name and restarting disables XOR again. Keep the existing names you want when importing a file. The editor saves the full document. An empty array selects standard MIX alone when comment processing is off.
 
 For a custom operation, supply all six properties shown below. Use uppercase resource names and empty arrays for unused inputs or outputs. Only the listed properties are accepted. Duplicate names, encodings, properties and resources are errors. Opcode and field are integers from 0 to 63 and ticks must be positive. See the [encoding rules](InstructionEncoding.md) and [input and output contract](ExtensionContract.md). The editor validates definitions independently of the module source. At startup every selected name must have a matching entry in the assembled image, distinct from `EXIT`. A configuration or module failure leaves standard MIX available. Check the log, correct the files and restart.
 
@@ -142,11 +142,11 @@ flowchart TD
 
 **Comment policy.** Scan only when enabled and only during extension module assembly. Discover declarations before the regular two passes. The [ordinary parser](../src/MixAssembler/Parser.cs) continues to see comments. Process in source order. The first accepted claim wins. A later selection or declaration colliding by name or encoding with an existing instruction is ignored with a warning identifying the winner. Ignore the declaration alone, never the associated source lines. Duplicate MIXAL labels remain assembly errors.
 
-### Recommended handling of remaining cases
+### Load and reload behavior
 
-| Case | Proposed behaviour |
+| Case | Result |
 |---|---|
-| No JSON configured | Treat as an empty list so embedded development is possible. Distinguish an explicitly configured unreadable file, which is an error |
+| No local instructions.json | Read the file beside MixEmul.exe. If neither file is available, startup disables the module. To select no extensions, supply an empty instructions array and turn off comment processing |
 | Unknown bare name, malformed definition or invalid resource | Report an error. For JSON reject the complete candidate. For module source reject the attempted load |
 | Missing or out-of-range entry for a selected instruction | Reject the candidate image. Require a valid shared `EXIT`. Do not require unselected entry points |
 | Failed module reload | Retain the previous image, active definitions and loaded program together |
@@ -158,7 +158,7 @@ A reload starts from the **startup JSON snapshot**, then adds comments from the 
 
 **Reload versus Reset.** Reload retains the main program if the accepted definitions are identical, even if their source order changes. It clears the module’s address breakpoints and history. Declining a reset or failing to load the module leaves the working machine unchanged. An explicit GUI Reset always clears the main program and module image before reloading. A failed Reset can therefore leave module memory empty. Neither command reads pending JSON changes.
 
-## Where the design touches the code
+## Implementation guide
 
 | Component | Responsibility |
 |---|---|
@@ -171,11 +171,11 @@ A reload starts from the **startup JSON snapshot**, then adds comments from the 
 | [Module declarations](../src/MixLib/ModuleDeclarations.cs) | Parse declarations, track source lines and resolve claims against the startup instruction set |
 | [Instruction settings](../src/MixEmul/Settings/InstructionSettings.cs) | Keep the startup snapshot separate from the editor, and publish declarations only after a successful load |
 
-## Implementation order
+## Supplied routines
 
-1. **Completed.** The seven floating-point operations use the [general calling convention](FloatingPoint.md).
-2. **Completed.** The supplied module includes the NAND implementations of AND, OR and XOR. The [arithmetic alternative](../src/MixEmul/bitwise-arithmetic.mixal) replaces the bitwise section as a group. Both use the same calling convention.
-3. **Completed.** The module declares `FSQRT` as a custom instruction. Its MIXAL routine uses integer division and the shared overflow return path.
+1. The seven floating-point operations use the [general calling convention](FloatingPoint.md).
+2. The supplied module includes the NAND implementations of AND, OR and XOR. The [arithmetic alternative](../src/MixEmul/bitwise-arithmetic.mixal) replaces the bitwise section as a group. Both use the same calling convention.
+3. The module declares `FSQRT` as a custom instruction. Its MIXAL routine uses integer division and the shared overflow return path.
 
 The default allocation is 320 words, enough for either combined listing, including its literals and scratch words. Explicitly configured limits still apply. If an older configuration specifies 200 or 256 words, restore the default or increase the limit before loading the combined module.
 

@@ -1,6 +1,6 @@
 # Calling an instruction implemented in MIXAL
 
-**Design proposal · No change to MixEmul 0.6.0.0**
+**Calling convention · MixEmul 0.7.0.0**
 
 [Design and lifecycle](InstructionExtensions.md) · [Encoding map](InstructionEncoding.md) · [Floating-point example](FloatingPoint.md)
 
@@ -20,7 +20,7 @@ This standalone listing works with [comment discovery enabled](InstructionExtens
 
 ## What crosses the boundary
 
-The design requires explicit inputs and outputs. The following names and initialization rules are proposed. A declared output need not be an input. An input may be used as scratch without being returned.
+Declare inputs and outputs separately. A declared output need not be an input. An input may be used as scratch without being returned.
 
 | Resource | Entry if declared | Return if declared |
 |---|---|---|
@@ -31,7 +31,7 @@ The design requires explicit inputs and outputs. The following names and initial
 | `I` | Original signed instruction word at `[I]` | Forbidden |
 | `V` | Full signed addressed word at `[V]` | Forbidden |
 
-Proposed defaults for undeclared register inputs are positive zero, equal and overflow clear. Preserve signed zero by copying words and signs directly. An undeclared output always retains its saved value. In particular, `OV` as an output replaces the old toggle. An implementation needing sticky overflow must request `OV` on entry and combine it with its result.
+Undeclared registers start at positive zero, the comparison indicator at Equal and the overflow toggle clear. Preserve signed zero by copying words and signs directly. An undeclared output always retains its saved value. In particular, `OV` as an output replaces the old toggle. An implementation needing sticky overflow must request `OV` on entry and combine it with its result.
 
 There is no general status word, continuation address, memory destination or device channel. Conditional instructions can produce CI for a subsequent ordinary MIX jump. A caller can store the result with `STA`. Only the main machine determines where execution continues.
 
@@ -74,7 +74,7 @@ sequenceDiagram
 4. **Return once.** On recognition of `EXIT`, capture only the selected outputs, restore the caller including Normal or Control mode, and overlay those results. Let the usual completion path count the instruction and advance the main PC once. Capturing after restoration would lose the result.
 5. **Account for time.** Use a fixed positive main tick cost. Module-only ticks advance neither devices nor the main timer. Module profiling records the MIXAL work separately. A queued interrupt waits for an eligible Normal boundary. The [current trace](FloatingPoint.md#what-the-counters-measure) shows why the counts differ.
 
-| Event | Proposed outcome |
+| Event | Outcome |
 |---|---|
 | Pause or breakpoint inside the routine | Retain call, private working state and operand snapshots for resume |
 | Stop request | Pause at a supported execution boundary. Do not equate Stop with cancellation |
@@ -122,7 +122,7 @@ Each of the three predefined bitwise instructions takes A and V, returns A alone
 | OR | 5,4 | 2 | A,V | A | At least one set |
 | XOR | 5,5 | 2 | A,V | A | Exactly one set |
 
-Knuth specifies the sign rule and two units of time for `XOR` in *The Art of Computer Programming*, volume 1, third edition, §2.5, exercise 28 (p. 455). Using the same timing and sign rule for `AND` and `OR` is a MixEmul proposal. The [encoding map](InstructionEncoding.md) distinguishes the assigned and conventional field numbers.
+Knuth specifies the sign rule and two units of time for `XOR` in *The Art of Computer Programming*, volume 1, third edition, §2.5, exercise 28 (p. 455). Using the same timing and sign rule for `AND` and `OR` is a MixEmul convention. The [encoding map](InstructionEncoding.md) distinguishes the assigned and conventional field numbers.
 
 ### How to read one bit without a bit instruction
 
@@ -140,7 +140,7 @@ For example, with rA = −10 and V = +12, the low four bits are `1010` and `1100
 
 ### A runnable experiment for 0.6.0.0
 
-This standalone test uses only existing MIX instructions. `AND`, `OR` and `XOR` are location labels. Set rA and the word `VALUE` at address 41, set the PC to 0, 2 or 4 respectively and stop at 42 before `HLT`. For the proposed module, replace `VALUE` with `[V]`, drop its storage word and reuse the common exit. The ordinary program does not emulate caller restoration.
+This standalone test uses only existing MIX instructions. `AND`, `OR` and `XOR` are location labels. Set rA and the word `VALUE` at address 41, set the PC to 0, 2 or 4 respectively and stop at 42 before `HLT`. For the extension module, replace `VALUE` with `[V]`, drop its storage word and reuse the common exit. The ordinary program does not emulate caller restoration.
 
 ```text
         ORIG    0
@@ -210,7 +210,7 @@ For an ordinary program, spending roughly 800 ticks to combine two words is expe
 
 The board supplies 30 independent NAND gates. For each bit position the output is zero only when both inputs are one. There is no carry between positions. A single `[NAND]` applies all 30 gates in parallel.
 
-| Property | Proposed behaviour |
+| Property | Behavior |
 |---|---|
 | Operands | rA and the full word at the indexed module address, including `[V]` when declared |
 | Result | Replace only the magnitude of rA with the low 30 bits of the complemented bitwise conjunction |
@@ -322,10 +322,10 @@ After four steps rA holds 12 and the main clock has advanced 27 ticks. `FSQRT` c
 
 The [square-root tests](../tests/MixAssembler.Tests/SquareRootTests.cs) check the rounded result against squared half-unit boundaries, including unnormalized inputs and both exponent parities.
 
-## Compatibility checks before migration
+## Checks when changing module code
 
 - Run all seven current operations with positive and negative zero, ordinary and boundary values, both initial overflow states and both caller modes. Compare declared outputs, untouched registers, indicators, PC, ticks and fault location.
 - Compare `FDIV` by zero, `FIX` overflow and `FLOT` with incoming overflow. Do not require an undefined arithmetic result to be a useful quotient.
-- Pause before the second normalization and edit the addressed main word. Today the coordinator retains a reference until that phase. A snapshot deliberately removes this dependency. Document the changed debugger behaviour.
+- Pause before the second normalization and edit the addressed main word. Verify that the routine continues to use the snapshot taken at entry.
 - Repeat the [lifecycle tests](../tests/MixAssembler.Tests/ExtensionExecutionTests.cs) and [module execution tests](../tests/MixLib.Tests/Execution/ModuleExecutionTests.cs) with redirected execution, a failed load, cancellation and reset. Verify that stop and resume do not charge main time twice.
-- Size the default allocation from the resulting listing including literals, scratch, input slots and return storage. Respect an explicitly configured capacity. Changed local addresses, breakpoint sequences and profile counts are expected. Main timing and caller restoration remain the comparison points.
+- Size the default allocation from the resulting listing including literals and scratch words. The two read-only input addresses and the nine caller save words are outside that allocation. Respect an explicitly configured capacity. Changed local addresses, breakpoint sequences and profile counts are expected. Main timing and caller restoration remain the comparison points.

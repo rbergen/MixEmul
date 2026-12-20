@@ -1,6 +1,8 @@
 # Which instruction words can an extension claim?
 
-**Design proposal · Baseline MixEmul 0.6.0.0 at f4f21d0**
+**Encoding rules · MixEmul 0.7.0.0**
+
+The counts below use the original 0.6.0.0 audit at `f4f21d0`. The default 0.7.0.0 selection preserves those main-machine encodings.
 
 [Extension design](InstructionExtensions.md) · [Calling convention](ExtensionContract.md) · [Current execution](InstructionExecution.md)
 
@@ -10,10 +12,10 @@ Every one of the 64 opcodes already has a meaning in MixEmul. An extension needs
 
 This audit uses a positive word with address zero and index zero. Both C and F are six-bit bytes. The classification describes the instruction word before execution. Memory bounds, unit capabilities, installed module code and the values in registers do not decide ownership of an encoding.
 
-| Class | Count | What the current machine does | Proposed treatment |
+| Class | Count | What the current machine does | Registration rule |
 |---|---:|---|---|
 | P | 1,177 | Decodes and passes instance validation | Protect even if a particular call would fault |
-| X | 1,811 | Decodes to a general operation but fails field validation | Review the field's role before admitting an exact match |
+| X | 1,811 | Decodes to a general operation but fails field validation | Preserve the validation error and reject the claim |
 | U | 1,108 | No definition matches | Candidate subject to reservations |
 | Total | 4,096 | 64 × 64 | One decision per pair |
 
@@ -55,9 +57,9 @@ The remaining two floating-point operations occupy (5,6) and (5,7). Also protect
 
 ## From classification to admission
 
-Standard instructions are always present. All ten predefined extensions have fixed identities and require explicit selection. Only the seven floating-point operations appear in the baseline P count. The other three move from U to P when selected under the proposal.
+Standard instructions are always present. All ten predefined extensions have fixed identities and require explicit selection. Only the seven floating-point operations appear in the baseline P count. The other three move from U to P when selected.
 
-| Name | C,F | Status in this proposal |
+| Name | C,F | Selection |
 |---|---|---|
 | `FADD`, `FSUB`, `FMUL`, `FDIV` | 1–4 respectively, F = 6 | Select independently by bare mnemonic |
 | `FLOT`, `FIX` | 5,6 and 5,7 | Select independently by bare mnemonic |
@@ -87,9 +89,9 @@ Install a fixed-field definition only when selected. With `FADD` omitted, `FADD 
 
 Under this rule, omitting all ten leaves **151 mnemonics and 1,175 accepted pairs** before custom definitions. Relative to the shipped baseline, only the conversion pairs lose their match. Five pairs change which operation owns them. With all ten selected, there are **161 mnemonics and 1,180 accepted pairs**. Each selected bitwise operation adds one mnemonic and one pair. This is why a change to the selected set can alter the meaning of an already assembled program even when every word still validates.
 
-Reserving the three bitwise pairs for predefined use reduces the baseline's 1,108 U pairs to **1,105**. Count custom candidates against the baseline so an omitted conversion never gets reassigned by accident. This is a proposed registration policy, independent of ordinary decoding.
+Reserving the three bitwise pairs for predefined use reduces the baseline's 1,108 U pairs to **1,105**. Count custom candidates against the baseline so an omitted conversion never gets reassigned by accident. Registration checks these reservations even for omitted instructions.
 
-For a first implementation I recommend accepting **only U pairs after reservations**. This conserves the diagnostic meaning of a malformed field or unit number. It also avoids silently turning a bad `OUT` into an arithmetic instruction. This policy is deliberately stricter than the collision test. The 1,596 XW pairs and 215 invalid unit selections would remain available for a later policy decision. A pair in a jump opcode family conveys no permission to change the caller's PC.
+MixEmul accepts **only U pairs after reservations**. This conserves the diagnostic meaning of a malformed field or unit number. It also avoids silently turning a bad `OUT` into an arithmetic instruction. This policy is deliberately stricter than the collision test. The 1,596 XW pairs and 215 invalid unit selections retain their existing diagnostics. A pair in a jump opcode family conveys no permission to change the caller's PC.
 
 ```mermaid
 flowchart TD
@@ -113,7 +115,7 @@ The [assembler](../src/MixAssembler/Instruction/MixInstructionParameters.cs) dec
 
 The map above describes the **main** machine. The module has a separate instruction vocabulary derived from the same native definitions. Exclude device operations, `INT` and dispatch to any instruction extension. Add exactly one fixed-field computational primitive, `[NAND]`. The three bitwise entry labels are legal local jump targets. Executing a public `XOR` instruction inside the module is still forbidden.
 
-For discussion, use **(5,63)** in module memory. This pair has no match in the baseline and no general opcode-5 fallback. The numeric choice is provisional. Store the indexed address, index byte, fixed F and C in an ordinary signed MIX word. For example, `[NAND] 100,2` would encode as `+ 1 36 2 63 5`. The field selects the operation, so reject an explicit field suffix. `[NAND] [V]` uses the address assigned to the input slot.
+The module encodes `[NAND]` as **(5,63)**. This pair has no match in the baseline and no general opcode-5 fallback. Store the address, index byte, fixed F and C in an ordinary signed MIX word. For example, `[NAND] 100,2` encodes as `+ 1 36 2 63 5`. The field selects the operation, so reject an explicit field suffix. `[NAND] [V]` uses the address assigned to the input slot.
 
 | Same bytes in different places | Interpretation |
 |---|---|
@@ -126,7 +128,7 @@ Before implementation, trace the implicit uses of `InstructionSet.Instance` thro
 
 ## Reproducing the audit
 
-The following read-only check ran against the Release assemblies. This pseudocode describes the enumeration independently of any proposed registration API.
+The following read-only check ran against the Release assemblies. This pseudocode describes the enumeration using the default instruction set.
 
 ```text
 for C in 0..63
@@ -142,7 +144,7 @@ Compare each P decision with the field sets above, then count X and U separately
 
 The audit checked every accepted pair against an independent range predicate and grouped the decoder results by their 64-field patterns. It did not execute 4,096 instructions. For example, `IN` can pass unit validation and still fail at runtime because a printer has no input direction.
 
-For implementation, extend [InstructionSetTests](../tests/MixLib.Tests/InstructionSetTests.cs) and [OperandDiagnosticTests](../tests/MixAssembler.Tests/OperandDiagnosticTests.cs). Repeat the sweep with extensions enabled and disabled. All base words must retain their mnemonic, validation result and formatting. Test all 1,024 subsets of the ten predefined operations, including the eight bitwise subsets for each floating-point selection. Only those ten and explicitly admitted pairs may change. Test invalid indexes separately, including index 7. A bad index never frees an otherwise valid pair. Verify that removing a definition restores its original decoder result.
+For regression coverage, see [InstructionSetTests](../tests/MixLib.Tests/InstructionSetTests.cs) and [OperandDiagnosticTests](../tests/MixAssembler.Tests/OperandDiagnosticTests.cs). Repeat the sweep with extensions enabled and disabled. All base words must retain their mnemonic, validation result and formatting. Test all 1,024 subsets of the ten predefined operations, including the eight bitwise subsets for each floating-point selection. Only those ten and explicitly admitted pairs may change. Test invalid indexes separately, including index 7. A bad index never frees an otherwise valid pair. Verify that removing a definition restores its original decoder result.
 
 ### References
 

@@ -35,7 +35,7 @@
     </Content>
   </ItemGroup>
   <ItemGroup>
-    <Content Include="..\..\docs\MixEmul Documentation 0.6.0.0.pdf" Link="docs\MixEmul Documentation 0.6.0.0.pdf">
+    <Content Include="..\..\docs\MixEmul Documentation 0.7.0.0.pdf" Link="docs\MixEmul Documentation 0.7.0.0.pdf">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

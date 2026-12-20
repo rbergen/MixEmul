@@ -1,10 +1,10 @@
 # How MixEmul runs a program
 
-**Implementation guide · MixEmul 0.6.0.0**
+**Implementation guide · MixEmul 0.7.0.0**
 
 What happens between opening a MIXAL file and seeing the first instruction change a register? Follow that path through the three projects below. Then [step inside a floating-point instruction](FloatingPoint.md) to see how the same assembler, memory editor and instruction decoder serve two different programs.
 
-This guide describes the Windows application and its shipped MIXAL programs. The [user manual](MixEmul%20Documentation%200.6.0.0.pdf) describes the controls. The implementation choices documented here belong to MixEmul. In particular, its way of implementing floating-point operations is not a requirement on other MIX machines.
+This guide describes the Windows application and its shipped MIXAL programs. The [user manual](MixEmul%20Documentation%200.7.0.0.pdf) describes the controls. The implementation choices documented here belong to MixEmul. In particular, its way of implementing floating-point operations is not a requirement on other MIX machines.
 
 ## Choose a walkthrough
 

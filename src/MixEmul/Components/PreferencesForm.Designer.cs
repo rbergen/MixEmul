@@ -467,7 +467,7 @@ namespace MixGui.Components
 			this.extensionMemoryWordCountLabel.Name = "mExtensionMemoryWordCountLabel";
 			this.extensionMemoryWordCountLabel.Size = new Size(181, 13);
 			this.extensionMemoryWordCountLabel.TabIndex = 0;
-			this.extensionMemoryWordCountLabel.Text = "Memory word count (requires restart):";
+			this.extensionMemoryWordCountLabel.Text = "Memory words (restart required):";
 			//
 			// mExtensionMemoryWordCountDefaultButton
 			//
