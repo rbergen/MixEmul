@@ -37,32 +37,12 @@ internal sealed class InstructionJsonView : RichTextBox
 
 	public AssemblyFindingCollection ShowSource(string json)
 	{
-		string[] lines = json.ReplaceLineEndings("\n").Split('\n');
-		Text = string.Join("\n", lines);
+		Text = json.ReplaceLineEndings("\n");
 		SelectAll();
 		SelectionFont = Font;
 		SelectionColor = GuiSettings.GetColor(GuiSettings.RenderedText);
 
-		var entries = new List<Span>();
-		var findings = new AssemblyFindingCollection();
-		try
-		{
-			ColorTokens(Encoding.UTF8.GetBytes(Text), entries);
-			InstructionConfiguration.ValidateEntries(json, (index, message) =>
-			{
-				var span = entries[index];
-				findings.Add(new Error(span.Line, span.Column, span.Length, message));
-			});
-		}
-		catch (JsonException error)
-		{
-			int line = Math.Clamp((int)(error.LineNumber ?? 0), 0, lines.Length - 1);
-			var bytes = Encoding.UTF8.GetBytes(lines[line]);
-			int column = Encoding.UTF8.GetCharCount(bytes, 0, Math.Min(bytes.Length, (int)(error.BytePositionInLine ?? 0)));
-			int start = Math.Clamp(column, 0, Math.Max(0, lines[line].Length - 1));
-			findings.Add(new Error(line, start, 1, error.Message.Split(" Path: ", StringSplitOptions.None)[0]));
-		}
-
+		var findings = ValidateDraft(json, ColorRange);
 		using var underline = new Font(Font, FontStyle.Underline);
 		foreach (var finding in findings)
 		{
@@ -72,6 +52,33 @@ internal sealed class InstructionJsonView : RichTextBox
 		}
 		Select(0, 0);
 		ScrollToCaret();
+		return findings;
+	}
+
+	internal static AssemblyFindingCollection ValidateDraft(string json, Action<int, int, string> color = null)
+	{
+		string normalized = json.ReplaceLineEndings("\n");
+		var entries = new List<Span>();
+		var findings = new AssemblyFindingCollection();
+		try
+		{
+			ReadTokens(Encoding.UTF8.GetBytes(normalized), entries, color);
+			InstructionConfiguration.ValidateEntries(json, (index, message) =>
+			{
+				var span = entries[index];
+				findings.Add(new Error(span.Line, span.Column, span.Length, message));
+			});
+		}
+		catch (JsonException error)
+		{
+			var lines = normalized.Split('\n');
+			int line = Math.Clamp((int)(error.LineNumber ?? 0), 0, lines.Length - 1);
+			var bytes = Encoding.UTF8.GetBytes(lines[line]);
+			int column = Encoding.UTF8.GetCharCount(bytes, 0, Math.Min(bytes.Length, (int)(error.BytePositionInLine ?? 0)));
+			int start = Math.Clamp(column, 0, Math.Max(0, lines[line].Length - 1));
+			findings.Add(new Error(line, start, 1, error.Message.Split(" Path: ", StringSplitOptions.None)[0]));
+		}
+
 		return findings;
 	}
 
@@ -97,16 +104,17 @@ internal sealed class InstructionJsonView : RichTextBox
 		SelectionColor = GuiSettings.GetColor(key);
 	}
 
-	private void ColorTokens(byte[] bytes, List<Span> entries)
+	private static void ReadTokens(byte[] bytes, List<Span> entries, Action<int, int, string> applyColor)
 	{
 		// JSON offsets count UTF-8 bytes. RichEdit counts UTF-16 characters.
 		var reader = new Utf8JsonReader(bytes);
-		int line = 0, column = 0, position = 0;
+		int line = 0, column = 0, position = 0, offset = 0;
 		bool mnemonic = false;
 		while (reader.Read())
 		{
 			int start = (int)reader.TokenStartIndex;
 			var gap = bytes.AsSpan(position, start - position);
+			offset += Encoding.UTF8.GetCharCount(gap);
 			int newline = gap.LastIndexOf((byte)'\n');
 			if (newline >= 0)
 			{
@@ -134,7 +142,7 @@ internal sealed class InstructionJsonView : RichTextBox
 				_ => null
 			};
 			if (color != null)
-				ColorRange(GetFirstCharIndexFromLine(line) + column, span.Length, color);
+				applyColor?.Invoke(offset, span.Length, color);
 		}
 	}
 }

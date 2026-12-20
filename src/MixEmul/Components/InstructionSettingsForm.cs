@@ -44,7 +44,13 @@ internal sealed class InstructionSettingsForm : Form
 		CancelButton = close;
 		var split = CreateSplit(this.listing, this.draft, this.findings, this.edit, this.save, close);
 		this.findings.SeverityImageList = severityImages;
-		this.draft.BindFindings(this.findings);
+		this.draft.BindFindings(this.findings, () =>
+		{
+			var errors = InstructionJsonView.ValidateDraft(this.draft.Input.Text);
+			this.status.Text = errors.Count == 0 ? "No errors. Click Parse to enable saving."
+				: $"Editing JSON. Errors found: {errors.Count}.";
+			return errors;
+		});
 		this.findings.SelectionChanged += (_, args) =>
 		{
 			if (this.editing)

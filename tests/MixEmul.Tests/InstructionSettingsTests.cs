@@ -58,6 +58,29 @@ public class InstructionSettingsTests : IDisposable
 	});
 
 	[Fact]
+	public Task LiveDiagnosticsFollowJsonWithoutMovingTheCaretOrEnablingSave() => UiThread.Run(() =>
+	{
+		this.settings.Save("""{"instructions":["FIX"]}""");
+		using var dialog = new InstructionSettingsForm(this.settings, new Configuration(), null) { Opacity = 0 };
+		dialog.Show();
+		Application.DoEvents();
+		Find<Button>(dialog, "editJson").PerformClick();
+		var input = Find<RichTextBox>(dialog, "jsonDraft");
+		var list = Find<ListView>(dialog, "mFindingsListView");
+		input.Text = """{"instructions":["UNKNOWN"]}""";
+		input.Select(2, 0);
+		UiThread.WaitFor(() => list.Items.Count == 1);
+		Assert.Equal(2, input.SelectionStart);
+		list.Items[0].Selected = true;
+		Assert.Equal("\"UNKNOWN\"", input.SelectedText);
+		Assert.Equal(GuiSettings.GetColor(GuiSettings.ErrorText).ToArgb(), input.SelectionColor.ToArgb());
+		input.SelectedText = "\"FIX\"";
+		UiThread.WaitFor(() => list.Items.Count == 0);
+		Assert.False(Find<Button>(dialog, "saveJson").Enabled);
+		Assert.True(input.Visible);
+	});
+
+	[Fact]
 	public Task PreviewValidatesFilesAndNavigatesMultipleErrors() => UiThread.Run(() =>
 	{
 		this.settings.Save("""{"instructions":["FIX"]}""");

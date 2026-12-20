@@ -15,7 +15,11 @@ internal sealed class ProgramLoader(Action<LogLine> log, InstructionSet instruct
 	private AssemblyResult AssembleFile(string path, InstructionSet instructions)
 		=> ReadSource(path) is { } lines ? Assembler.Assemble(lines, instructions) : null;
 
-	public MixalSource ReadProgram(string path) => Read(path, file => new MixalSource(file));
+	public MixalSource ReadProgram(string path)
+	{
+		log(new LogLine("Assembler", Severity.Info, "Parsing source", "File: " + path));
+		return Read(path, file => new MixalSource(file));
+	}
 
 	public string[] ReadSource(string path) => Read(path, File.ReadAllLines);
 

@@ -145,27 +145,14 @@ namespace MixGui
 		{
 			var teletypeWasOnTop = DisableTeletypeOnTop();
 
-			this.openProgramFileDialog ??= new OpenFileDialog
+			try
 			{
-				AddExtension = false,
-				Filter = "MIXAL program (*.mixal)|*.mixal|All files (*.*)|*.*",
-				Title = "Select program to open"
-			};
-
-			if (this.openProgramFileDialog.ShowDialog(this) == DialogResult.OK)
-			{
-				this.logListView.AddLogLine(new LogLine("Assembler", Severity.Info, "Parsing source", "File: " + this.openProgramFileDialog.FileName));
-				try
-				{
-					LoadProgram(this.openProgramFileDialog.FileName);
-				}
-				catch (Exception ex)
-				{
-					MessageBox.Show(this, "Unable to open program file: " + ex.Message, "Error opening file", MessageBoxButtons.OK, MessageBoxIcon.Hand);
-				}
+				EnterProgram();
 			}
-
-			this.teletype.TopMost |= teletypeWasOnTop;
+			finally
+			{
+				this.teletype.TopMost |= teletypeWasOnTop;
+			}
 		}
 
 		private void InstructionSettings_Click(object sender, EventArgs e)

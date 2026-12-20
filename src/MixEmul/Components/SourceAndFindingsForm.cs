@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.IO;
+using System.Linq;
+using MixAssembler.Instruction;
 using System.Windows.Forms;
 using MixAssembler;
 using MixAssembler.Finding;
@@ -27,27 +29,36 @@ namespace MixGui.Components
 			Filter = "MixEmul card deck files|*.mixdeck|All files|*.*",
 			Title = "Specify export file name"
 		};
+		private const string SourceFilter = "MIXAL program (*.mixal)|*.mixal|All files (*.*)|*.*";
+		private readonly TextBox pathBox = new() { Name = "sourcePath", ReadOnly = true, Dock = DockStyle.Fill, BorderStyle = BorderStyle.None };
+		private readonly Func<string, string> chooseSavePath;
+		private readonly Func<string> chooseOpenPath;
+		private Dictionary<int, ParsedSourceLine> parsedLines = [];
+		private string declinedText;
 		private ProgramLoader loader;
 		private MixalSource source;
 		private readonly Func<string, bool> confirmSave;
+		internal string SourcePath => this.source?.Path;
+		private string DraftText => this.draft.Input.Text.Replace("\n", Environment.NewLine);
 		internal AssemblyResult Result { get; private set; }
 
 		public SourceAndFindingsForm() : this(null) { }
 
-		internal SourceAndFindingsForm(Func<string, bool> confirmSave)
+		internal SourceAndFindingsForm(Func<string, bool> confirmSave, Func<string, string> chooseSavePath = null, Func<string> chooseOpenPath = null)
 		{
-			this.confirmSave = confirmSave ?? (path => MessageBox.Show(this,
-				$"Assembly succeeded. Save the edited MIXAL source to the following file?\n\n{path}",
+			this.chooseSavePath = chooseSavePath ?? ChooseSavePath;
+			this.chooseOpenPath = chooseOpenPath ?? ChooseOpenPath;
+			this.confirmSave = confirmSave ?? (_ => MessageBox.Show(this, "Assembly succeeded. Save the changed program?",
 				"Save MIXAL source", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes);
 			SuspendLayout();
 			var resources = new ComponentResourceManager(typeof(SourceAndFindingsForm));
 			Icon = (Icon)resources.GetObject("$this.Icon");
 			Name = "SourceAndFindingsForm";
-			Text = "Assembly result";
+			Text = "Enter program";
 			MinimizeBox = false;
 			ShowInTaskbar = false;
-			ClientSize = new Size(568, 405);
-			MinimumSize = new Size(400, 280);
+			ClientSize = new Size(568, 441);
+			MinimumSize = new Size(400, 316);
 			var strip = new StatusStrip();
 			strip.Items.Add(this.toolStripStatusLabel);
 			var close = ActionButton("_closeButton", "&Close");
@@ -56,12 +67,121 @@ namespace MixGui.Components
 			this.loadButton.DialogResult = DialogResult.OK;
 			var split = CreateSplit(this.sourceControl, this.draft, this.findingListView,
 				this.editButton, this.loadButton, this.exportButton, close);
-			Controls.AddRange([split, strip]);
+			Controls.AddRange([split, strip, CreateFileRow()]);
 			ResumeLayout(true);
 			this.editButton.Click += (_, _) => ToggleEdit();
 			this.exportButton.Click += ExportButton_Click;
-			this.draft.BindFindings(this.findingListView, this.sourceControl.SourceColumn);
+			this.draft.BindFindings(this.findingListView, CheckDraft, SourceColumn);
 			this.findingListView.SelectionChanged += FindingListView_SelectionChanged;
+		}
+
+		private Control CreateFileRow()
+		{
+			var row = new Panel { Dock = DockStyle.Top, Height = 36, Padding = new Padding(8, 8, RightMargin, ButtonGap) };
+			var field = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 4, ColumnGap, 0) };
+			field.Controls.Add(this.pathBox);
+			var create = ActionButton("newSource", "&New");
+			var open = ActionButton("openSource", "&Open...");
+			var save = ActionButton("saveSource", "&Save...");
+			var buttons = new Panel { Dock = DockStyle.Right, Width = 3 * save.Width + 2 * ColumnGap };
+			open.Left = create.Right + ColumnGap;
+			save.Left = open.Right + ColumnGap;
+			buttons.Controls.AddRange([create, open, save]);
+			row.Controls.AddRange([field, buttons]);
+			create.Click += (_, _) => NewSource();
+			open.Click += (_, _) => OpenSource();
+			save.Click += (_, _) => SaveSource();
+			return row;
+		}
+
+		protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+		{
+			switch (keyData)
+			{
+				case Keys.Control | Keys.N: NewSource(); return true;
+				case Keys.Control | Keys.O: OpenSource(); return true;
+				case Keys.Control | Keys.S: SaveSource(); return true;
+				default: return base.ProcessCmdKey(ref msg, keyData);
+			}
+		}
+
+		private void NewSource()
+		{
+			if (CanReplace())
+				StartProgram(this.loader);
+		}
+
+		private string ChooseOpenPath()
+		{
+			using var dialog = new OpenFileDialog
+			{
+				Filter = SourceFilter, Title = "Open MIXAL source", RestoreDirectory = true,
+				InitialDirectory = Path.GetDirectoryName(SourcePath)
+			};
+			return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
+		}
+
+		private string ChooseSavePath(string path)
+		{
+			using var dialog = new SaveFileDialog
+			{
+				Filter = SourceFilter, Title = "Save MIXAL source", RestoreDirectory = true, DefaultExt = "mixal",
+				InitialDirectory = Path.GetDirectoryName(path), FileName = Path.GetFileName(path)
+			};
+			return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
+		}
+
+		private void OpenSource()
+		{
+			if (!CanReplace() || this.chooseOpenPath() is not string path)
+				return;
+			var loaded = this.loader.ReadProgram(path);
+			if (loaded == null || loaded.Text.Contains('\0'))
+			{
+				MessageBox.Show(this, "Unable to read the selected file as MIXAL text.", Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+				return;
+			}
+			SetSource(loaded, this.loader);
+		}
+
+		private bool SaveSource()
+		{
+			if (this.chooseSavePath(SourcePath) is not string path)
+				return false;
+			try
+			{
+				this.source.Save(path, DraftText);
+				this.pathBox.Text = SourcePath;
+				this.declinedText = null;
+				return true;
+			}
+			catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+			{
+				MessageBox.Show(this, error.Message, "Could not save MIXAL source", MessageBoxButtons.OK, MessageBoxIcon.Error);
+				return false;
+			}
+		}
+
+		private bool CanReplace()
+		{
+			var text = DraftText;
+			if (this.source == null || text == this.source.Text || text == this.declinedText)
+				return true;
+
+			return MessageBox.Show(this, "Save the changed program before continuing?", Text,
+				MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
+			{
+				DialogResult.Yes => SaveSource(),
+				DialogResult.No => true,
+				_ => false
+			};
+		}
+
+		protected override void OnFormClosing(FormClosingEventArgs e)
+		{
+			if (!CanReplace())
+				e.Cancel = true;
+			base.OnFormClosing(e);
 		}
 
 		public void UpdateLayout()
@@ -88,32 +208,60 @@ namespace MixGui.Components
 		private void SelectFinding(AssemblyFinding finding)
 		{
 			if (finding != null)
-				this.draft.SelectFinding(finding, this.sourceControl.SourceColumn(finding));
+				this.draft.SelectFinding(finding, SourceColumn(finding));
+		}
+
+		private int SourceColumn(AssemblyFinding finding)
+			=> this.parsedLines.TryGetValue(finding.LineNumber, out var line) ? line.GetSourceStart(finding.LineSection) : 0;
+
+		internal void StartProgram(ProgramLoader loader)
+		{
+			InitializeSource(new MixalSource(), loader);
+			this.findingListView.Findings = null;
+			this.parsedLines.Clear();
+			BeginEditing();
+			ActiveControl = this.draft.Input;
 		}
 
 		internal void SetSource(MixalSource source, ProgramLoader loader)
 		{
+			InitializeSource(source, loader);
+			Parse(source.Text);
+		}
+
+		private void InitializeSource(MixalSource source, ProgramLoader loader)
+		{
 			this.loader = loader;
 			this.source = source;
+			this.pathBox.Text = SourcePath ?? "Untitled";
+			this.declinedText = null;
 			// A native text box would silently truncate the source at a NUL.
 			this.editButton.Enabled = !source.Text.Contains('\0');
 			this.draft.Input.Text = this.editButton.Enabled ? source.Text : string.Empty;
 			this.draft.Input.ClearUndo();
 			this.draft.Input.Select(0, 0);
-			Parse(source.Text);
 		}
 
 		private void ToggleEdit()
 		{
 			if (Result == null)
 			{
-				string text = this.draft.Input.Text.Replace("\n", Environment.NewLine);
+				string text = DraftText;
 				Parse(text);
 				if (Result.Instances != null && text != this.source.Text)
-					OfferSave(text);
+				{
+					if (!this.confirmSave(SourcePath))
+						this.declinedText = text;
+					else if (!SaveSource())
+						BeginEditing();
+				}
 				return;
 			}
+			BeginEditing();
+		}
 
+		private void BeginEditing()
+		{
 			Result = null;
 			this.loadButton.Enabled = this.exportButton.Enabled = false;
 			this.editButton.Text = "&Parse";
@@ -123,31 +271,36 @@ namespace MixGui.Components
 			this.draft.Input.Focus();
 			this.draft.Input.Select(this.draft.Input.SelectionStart, 0);
 			SelectFinding(finding);
-			this.toolStripStatusLabel.Text = "Editing MIXAL. Parse to check changes and optionally save.";
+			this.toolStripStatusLabel.Text = "Editing MIXAL. Click Parse before loading or exporting.";
 		}
 
-		private void OfferSave(string text)
+		private AssemblyFindingCollection CheckDraft()
 		{
-			if (!this.confirmSave(this.source.Path))
-				return;
-			try
-			{
-				this.source.Save(text);
-			}
-			catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-			{
-				MessageBox.Show(this, error.Message, "Could not save MIXAL source", MessageBoxButtons.OK, MessageBoxIcon.Error);
-			}
+			var result = Assemble(this.draft.Input.Text);
+			var issues = new AssemblyFindingCollection();
+			foreach (var finding in result.Findings)
+				if (finding.Severity is Severity.Error or Severity.Warning)
+					issues.Add(finding);
+			this.toolStripStatusLabel.Text = issues.Count == 0 ? "No errors. Click Parse to enable loading and export."
+				: $"Editing MIXAL. Errors and warnings: {issues.Count}.";
+			return issues;
 		}
 
-		private void Parse(string text)
+		private AssemblyResult Assemble(string text)
 		{
 			// Match File.ReadAllLines even when the file ends in a newline.
 			using var reader = new StringReader(text);
 			var lines = new List<string>();
 			while (reader.ReadLine() is { } line)
 				lines.Add(line);
-			Result = this.loader.AssembleSource([.. lines]);
+			var result = this.loader.AssembleSource([.. lines]);
+			this.parsedLines = result.PreInstructions.OfType<ParsedSourceLine>().ToDictionary(line => line.LineNumber);
+			return result;
+		}
+
+		private void Parse(string text)
+		{
+			Result = Assemble(text);
 			this.draft.Visible = false;
 			this.sourceControl.Visible = true;
 			this.editButton.Text = "&Edit";

@@ -74,22 +74,28 @@ namespace MixGui.Components
 		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
 		public AssemblyFindingCollection Findings
 		{
-			set
+			set => ShowFindings(value, selectFirst: true);
+		}
+
+		internal void ShowFindings(AssemblyFindingCollection findings, bool selectFirst)
+		{
+			mFindingsListView.BeginUpdate();
+			try
 			{
 				mFindingsListView.Items.Clear();
-
-				if (value == null)
+				if (findings == null)
 					return;
-
-				var list = new List<AssemblyFinding>(value);
+				var list = new List<AssemblyFinding>(findings);
 				list.Sort(new FindingComparer());
-
 				foreach (AssemblyFinding finding in list)
 					AddFinding(finding);
-
-				if (mFindingsListView.Items.Count > 0)
-					mFindingsListView.Items[0].Selected = true;
 			}
+			finally
+			{
+				mFindingsListView.EndUpdate();
+			}
+			if (selectFirst && mFindingsListView.Items.Count > 0)
+				mFindingsListView.Items[0].Selected = true;
 		}
 
 		public AssemblyFinding SelectedFinding

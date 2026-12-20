@@ -4,6 +4,8 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using MixAssembler;
+using MixAssembler.Finding;
+using MixLib.Misc;
 using MixGui.Settings;
 
 namespace MixGui.Components;
@@ -13,18 +15,34 @@ internal enum SourceLanguage { Mixal, Json }
 internal sealed partial class SyntaxEditor : RichTextBox
 {
 	private readonly SourceLanguage language;
-	private readonly record struct LineState(string Text, bool IsComment, bool ColonFollows);
+	private readonly record struct LineState(string Text, bool IsComment, bool ColonFollows, bool Marked = false);
 	private LineState[] previous = [];
 	private bool pending;
+	private bool formatting;
+	private readonly Timer validation = new() { Interval = 500 };
+	internal event Action CheckDraft;
 
 	public SyntaxEditor(SourceLanguage language)
 	{
 		this.language = language;
+		this.validation.Tick += (_, _) =>
+		{
+			this.validation.Stop();
+			if (Visible)
+				CheckDraft?.Invoke();
+		};
 		HideSelection = false;
 		DetectUrls = false;
 		RichTextShortcutsEnabled = false;
 		MaxLength = int.MaxValue;
 		ScrollBars = RichTextBoxScrollBars.Both;
+	}
+
+	protected override void Dispose(bool disposing)
+	{
+		if (disposing)
+			this.validation.Dispose();
+		base.Dispose(disposing);
 	}
 
 	protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -48,6 +66,7 @@ internal sealed partial class SyntaxEditor : RichTextBox
 	protected override void OnVisibleChanged(EventArgs e)
 	{
 		base.OnVisibleChanged(e);
+		this.validation.Stop();
 		if (Visible && IsHandleCreated)
 		{
 			this.previous = [];
@@ -57,8 +76,15 @@ internal sealed partial class SyntaxEditor : RichTextBox
 
 	protected override void OnTextChanged(EventArgs e)
 	{
+		// Native RichEdit reports character formatting as a change as well.
+		if (this.formatting)
+			return;
 		base.OnTextChanged(e);
-		if (this.pending || !Visible || !IsHandleCreated)
+		if (!Visible || !IsHandleCreated)
+			return;
+		this.validation.Stop();
+		this.validation.Start();
+		if (this.pending)
 			return;
 
 		// Let RichEdit finish the current input or undo operation before formatting.
@@ -71,6 +97,26 @@ internal sealed partial class SyntaxEditor : RichTextBox
 		});
 	}
 
+	internal void MarkErrors(AssemblyFindingCollection findings, Func<AssemblyFinding, int> fieldStart)
+	{
+		using var colors = new TextColors(this);
+		foreach (var finding in findings)
+		{
+			int line = finding.LineNumber;
+			if (finding.Severity != Severity.Error || line < 0 || line >= this.previous.Length || finding.Length <= 0)
+				continue;
+			int start = GetFirstCharIndexFromLine(line);
+			int length = this.previous[line].Text.Length;
+			int column = Math.Clamp((fieldStart?.Invoke(finding) ?? 0) + Math.Max(0, finding.StartCharIndex), 0, length);
+			if (start >= 0 && column < length)
+			{
+				colors.Set(start + column, Math.Min(finding.Length, length - column), GuiSettings.ErrorText, mark: true);
+				// Changes elsewhere may resolve the error, e.g. by defining a missing symbol.
+				this.previous[line] = this.previous[line] with { Marked = true };
+			}
+		}
+	}
+
 	private void Highlight()
 	{
 		string text = Text;
@@ -78,7 +124,7 @@ internal sealed partial class SyntaxEditor : RichTextBox
 		var current = new LineState[lines.Length];
 		bool afterEnd = false;
 		int offset = 0;
-		using var colors = new TextColors(Handle);
+		using var colors = new TextColors(this);
 		for (int i = 0; i < lines.Length; i++)
 		{
 			string line = lines[i];
@@ -146,9 +192,12 @@ internal sealed partial class SyntaxEditor : RichTextBox
 		private readonly dynamic document;
 		private readonly dynamic range;
 
-		public TextColors(nint handle)
+		private readonly SyntaxEditor editor;
+
+		public TextColors(SyntaxEditor editor)
 		{
-			SendMessageW(handle, EM_GETOLEINTERFACE, 0, out var ole);
+			this.editor = editor;
+			SendMessageW(editor.Handle, EM_GETOLEINTERFACE, 0, out var ole);
 			try
 			{
 				this.document = Marshal.GetObjectForIUnknown(ole);
@@ -159,9 +208,10 @@ internal sealed partial class SyntaxEditor : RichTextBox
 			}
 			this.range = this.document.Range(0, 0);
 			this.document.Undo(TomSuspend);
+			editor.formatting = true;
 		}
 
-		public void Set(int start, int length, string key)
+		public void Set(int start, int length, string key, bool mark = false)
 		{
 			if (length == 0)
 				return;
@@ -169,6 +219,8 @@ internal sealed partial class SyntaxEditor : RichTextBox
 			dynamic font = this.range.Font;
 			try
 			{
+				const int TomWave = 8;
+				font.Underline = mark ? TomWave : 0;
 				font.ForeColor = ColorTranslator.ToOle(GuiSettings.GetColor(key));
 			}
 			finally
@@ -179,8 +231,15 @@ internal sealed partial class SyntaxEditor : RichTextBox
 
 		public void Dispose()
 		{
-			this.document.Undo(TomResume);
-			Marshal.ReleaseComObject(this.range);
+			try
+			{
+				this.document.Undo(TomResume);
+				Marshal.ReleaseComObject(this.range);
+			}
+			finally
+			{
+				this.editor.formatting = false;
+			}
 		}
 
 		[DllImport("user32.dll", ExactSpelling = true)]

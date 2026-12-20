@@ -11,8 +11,15 @@ internal sealed class MixalSource
 	private readonly Encoding encoding;
 	private readonly string newline;
 
-	public string Path { get; }
+	public string Path { get; private set; }
 	public string Text { get; private set; }
+
+	public MixalSource()
+	{
+		this.encoding = new UTF8Encoding(false, true);
+		this.newline = Environment.NewLine;
+		Text = string.Empty;
+	}
 
 	public MixalSource(string path)
 	{
@@ -30,15 +37,18 @@ internal sealed class MixalSource
 	private static string Normalize(string text, string newline)
 		=> text.Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", newline);
 
-	public void Save(string draft)
+	public void Save(string path, string draft)
 	{
 		byte[] updated = [.. this.encoding.GetPreamble(), .. this.encoding.GetBytes(Normalize(draft, this.newline))];
-		FileReplacement.Write(Path, stream =>
+		string destination = System.IO.Path.GetFullPath(path);
+		FileReplacement.Write(destination, stream =>
 		{
 			stream.Write(updated);
-			if (!this.original.AsSpan().SequenceEqual(File.ReadAllBytes(Path)))
+			if (string.Equals(destination, Path, StringComparison.OrdinalIgnoreCase)
+				&& !this.original.AsSpan().SequenceEqual(File.ReadAllBytes(destination)))
 				throw new IOException("The source file changed outside MixEmul. Your edits are still in the dialog.");
 		});
+		Path = destination;
 		this.original = updated;
 		Text = draft;
 	}

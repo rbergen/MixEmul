@@ -25,7 +25,6 @@ namespace MixGui
 		private readonly Mix mix;
 		private readonly InstructionSettings instructionSettings;
 		private ProgramLoader programLoader;
-		private OpenFileDialog openProgramFileDialog;
 		private bool readOnly;
 		private readonly ExecutionController execution;
 		private readonly ProgramCounterView programCounterView;
@@ -142,7 +141,6 @@ namespace MixGui
 				this.floatingPointMemoryTab.Dispose();
 			}
 
-			this.openProgramFileDialog = null;
 			this.sourceAndFindingsForm = null;
 			this.readOnly = false;
 
@@ -214,25 +212,18 @@ namespace MixGui
 			base.Dispose(disposing);
 		}
 
-		private void LoadProgram(string filePath)
+		private void EnterProgram()
 		{
-			if (filePath == null)
-				return;
-
-			var source = this.programLoader.ReadProgram(filePath);
-			if (source == null)
-				return;
-
 			this.sourceAndFindingsForm ??= new SourceAndFindingsForm
 			{
 				SeverityImageList = this.severityImageList
 			};
 
-			this.sourceAndFindingsForm.SetSource(source, this.programLoader);
+			this.sourceAndFindingsForm.StartProgram(this.programLoader);
 			if (this.sourceAndFindingsForm.ShowDialog(this) != DialogResult.OK || this.sourceAndFindingsForm.Result is not { Instances: not null } result)
 				return;
 
-			if (this.programLoader.Load(this.mix, result, filePath))
+			if (this.programLoader.Load(this.mix, result, this.sourceAndFindingsForm.SourcePath ?? "entered program"))
 				SetMainSymbols(result.Symbols);
 
 			RefreshMachineView();

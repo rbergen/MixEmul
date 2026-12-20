@@ -32,8 +32,16 @@ internal sealed class NumberedSource : Panel
 		ApplySettings();
 	}
 
-	public void BindFindings(AssemblyFindingListView findings, Func<AssemblyFinding, int> fieldStart = null)
+	public void BindFindings(AssemblyFindingListView findings, Func<AssemblyFindingCollection> validate,
+		Func<AssemblyFinding, int> fieldStart = null)
 	{
+		var editor = (SyntaxEditor)Input;
+		editor.CheckDraft += () =>
+		{
+			var issues = validate();
+			findings.ShowFindings(issues, selectFirst: false);
+			editor.MarkErrors(issues, fieldStart);
+		};
 		findings.FindingClicked += finding =>
 		{
 			if (Visible)

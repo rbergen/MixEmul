@@ -276,7 +276,7 @@ namespace MixGui
 			this.openProgramToolStripMenuItem.Name = "mOpenProgramToolStripMenuItem";
 			this.openProgramToolStripMenuItem.ShortcutKeys = (Keys.Control | Keys.O);
 			this.openProgramToolStripMenuItem.Size = new Size(204, 22);
-			this.openProgramToolStripMenuItem.Text = "&Open program...";
+			this.openProgramToolStripMenuItem.Text = "&Enter program...";
 			this.openProgramToolStripMenuItem.Click += OpenProgramMenuItem_Click;
 			//
 			// mExitToolStripMenuItem

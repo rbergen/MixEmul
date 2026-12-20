@@ -16,7 +16,11 @@ namespace MixEmul.Tests;
 public class AssemblyDialogTests : IDisposable
 {
 	private readonly string path = Path.GetTempFileName();
-	public void Dispose() => File.Delete(this.path);
+	public void Dispose()
+	{
+		File.Delete(this.path);
+		File.Delete(this.path + ".mixal");
+	}
 
 	[Fact]
 	public Task ParseReplacesTheProgramAndInvalidatesStaleActions() => UiThread.Run(() =>
@@ -45,7 +49,7 @@ public class AssemblyDialogTests : IDisposable
 		Assert.True(draft.Visible);
 		var close = ButtonNamed("_closeButton");
 		var split = Assert.Single(dialog.Controls.OfType<SplitContainer>());
-		Assert.Equal(new System.Drawing.Size(568, 405), dialog.ClientSize);
+		Assert.Equal(new System.Drawing.Size(568, 441), dialog.ClientSize);
 		Assert.Equal(new System.Drawing.Size(62, 23), edit.Size);
 		Assert.Equal(108, split.Panel2.Height);
 		Assert.Equal(8, dialog.ClientSize.Width - dialog.PointToClient(edit.PointToScreen(default)).X - edit.Width);
@@ -120,7 +124,7 @@ public class AssemblyDialogTests : IDisposable
 		File.WriteAllText(this.path, " CON 42\n END 0\n", Encoding.UTF8);
 		var loader = new ProgramLoader(_ => { });
 		int prompts = 0;
-		using var dialog = new SourceAndFindingsForm(_ => { prompts++; return true; }) { Opacity = 0 };
+		using var dialog = new SourceAndFindingsForm(_ => { prompts++; return true; }, path => path) { Opacity = 0 };
 		dialog.SetSource(loader.ReadProgram(this.path), loader);
 		dialog.Show();
 		var edit = Assert.IsType<Button>(Assert.Single(dialog.Controls.Find("_editButton", true)));
@@ -145,12 +149,83 @@ public class AssemblyDialogTests : IDisposable
 	});
 
 	[Fact]
+	public Task EnterCheckAndSaveAnUntitledDraft() => UiThread.Run(() =>
+	{
+		int prompts = 0;
+		using var dialog = new SourceAndFindingsForm(_ => { prompts++; return true; }, path =>
+		{
+			Assert.Null(path);
+			return this.path;
+		}) { Opacity = 0 };
+		dialog.StartProgram(new ProgramLoader(_ => { }));
+		dialog.Show();
+		Application.DoEvents();
+		var draft = Assert.IsAssignableFrom<RichTextBox>(Assert.Single(dialog.Controls.Find("assemblyDraft", true)));
+		var issues = Assert.IsType<ListView>(Assert.Single(dialog.Controls.Find("mFindingsListView", true)));
+		Button ButtonNamed(string name) => Assert.IsType<Button>(Assert.Single(dialog.Controls.Find(name, true)));
+		Assert.True(draft.Visible);
+		Assert.Empty(draft.Text);
+		Assert.False(ButtonNamed("_loadButton").Enabled);
+		draft.Text = "LABEL   LDA 6/0\n END 0";
+		draft.Select(3, 1);
+		UiThread.WaitFor(() => issues.Items.Count == 1);
+		Assert.Equal("E", draft.SelectedText);
+		issues.Items[0].Selected = true;
+		Assert.Equal("0", draft.SelectedText);
+		Assert.Equal(GuiSettings.GetColor(GuiSettings.ErrorText).ToArgb(), draft.SelectionColor.ToArgb());
+		ButtonNamed("saveSource").PerformClick();
+		Assert.Equal(this.path, dialog.SourcePath);
+		Assert.Equal("LABEL   LDA 6/0\r\n END 0", File.ReadAllText(this.path));
+		draft.SelectedText = "2";
+		UiThread.WaitFor(() => issues.Items.Count == 0);
+		Assert.Equal(0, prompts);
+		Assert.False(ButtonNamed("_loadButton").Enabled);
+		Assert.Null(dialog.Result);
+	});
+
+	[Fact]
+	public Task OpenAndSaveAsShareTheDestinationWithPromptAndAllowCancel() => UiThread.Run(() =>
+	{
+		string copy = this.path + ".mixal";
+		File.WriteAllText(this.path, " CON 42\n END 0");
+		int choices = 0;
+		using var dialog = new SourceAndFindingsForm(_ => true, path =>
+		{
+			Assert.Equal(choices == 0 ? this.path : copy, path);
+			return ++choices == 2 ? null : copy;
+		}, () => this.path) { Opacity = 0 };
+		dialog.StartProgram(new ProgramLoader(_ => { }));
+		dialog.Show();
+		Button ButtonNamed(string name) => Assert.IsType<Button>(Assert.Single(dialog.Controls.Find(name, true)));
+		ButtonNamed("openSource").PerformClick();
+		Assert.Equal(this.path, dialog.SourcePath);
+		Assert.True(ButtonNamed("_loadButton").Enabled);
+		ButtonNamed("saveSource").PerformClick();
+		Assert.Equal(copy, dialog.SourcePath);
+		ButtonNamed("_editButton").PerformClick();
+		var draft = Assert.IsAssignableFrom<RichTextBox>(Assert.Single(dialog.Controls.Find("assemblyDraft", true)));
+		draft.Text = draft.Text.Replace("42", "99");
+		ButtonNamed("_editButton").PerformClick();
+		Assert.True(draft.Visible);
+		Assert.Contains("99", draft.Text);
+		Assert.Equal(" CON 42\n END 0", File.ReadAllText(copy));
+		ButtonNamed("_editButton").PerformClick();
+		Assert.Equal(" CON 99\n END 0", File.ReadAllText(copy));
+		Assert.Equal(" CON 42\n END 0", File.ReadAllText(this.path));
+		Assert.Equal(3, choices);
+		ButtonNamed("newSource").PerformClick();
+		Assert.Null(dialog.SourcePath);
+		Assert.Empty(draft.Text);
+		Assert.Null(dialog.Result);
+	});
+
+	[Fact]
 	public void ChangedFileIsPreservedAndDraftRemainsUnsaved()
 	{
 		File.WriteAllText(this.path, " END 0");
 		var source = new MixalSource(this.path);
 		File.WriteAllText(this.path, "* external edit");
-		Assert.Throws<IOException>(() => source.Save(" END 1"));
+		Assert.Throws<IOException>(() => source.Save(this.path, " END 1"));
 		Assert.Equal("* external edit", File.ReadAllText(this.path));
 		Assert.Equal(" END 0", source.Text);
 	}

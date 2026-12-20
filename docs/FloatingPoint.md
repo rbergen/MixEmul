@@ -8,7 +8,7 @@ The shortest way to understand the boundary is to watch `FADD TWO`. The main PC 
 
 ## Try it in MIXAL
 
-Save the following as a separate MIXAL program. Leave the leading whitespace on lines without a label. Open it in MixEmul and choose **Load** in the assembly result window. Use the supplied floating-point program with its default settings.
+Save the following as a separate MIXAL program. Leave the leading whitespace on lines without a label. Choose **File → Enter program**, then **Open...** to read the file and **Load** to put it in MIX memory. Use the supplied floating-point program with its default settings.
 
 ~~~text
         ORIG    100
