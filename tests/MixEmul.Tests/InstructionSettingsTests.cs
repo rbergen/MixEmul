@@ -71,6 +71,12 @@ public class InstructionSettingsTests : IDisposable
 		path.SelectAll();
 		Assert.Equal(path.Text, path.SelectedText);
 		var source = Find<InstructionJsonView>(dialog, "jsonSource");
+		var edit = Find<Button>(dialog, "editJson");
+		edit.PerformClick();
+		var draft = Find<TextBox>(dialog, "jsonDraft");
+		Assert.Equal(0, draft.SelectionLength);
+		Assert.Equal(0, draft.SelectionStart);
+		edit.PerformClick();
 		var reload = Find<Button>(dialog, "reloadExtensions");
 		var open = Find<Button>(dialog, "openJson");
 		Assert.Equal("&Reload", reload.Text);
@@ -106,9 +112,7 @@ public class InstructionSettingsTests : IDisposable
 		Assert.Equal("7", list.Items[2].SubItems[1].Text);
 		Assert.True(source.SelectionFont.Underline);
 		Assert.Equal(GuiSettings.GetColor(GuiSettings.ErrorText).ToArgb(), source.SelectionColor.ToArgb());
-		var edit = Find<Button>(dialog, "editJson");
 		edit.PerformClick();
-		var draft = Find<TextBox>(dialog, "jsonDraft");
 		Assert.Equal("\"TEST\"", draft.SelectedText);
 		draft.Text = """{"instructions":["FIX"]}""";
 		Assert.False(save.Enabled);

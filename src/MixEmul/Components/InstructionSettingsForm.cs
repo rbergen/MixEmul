@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows.Forms;
 using MixGui.Settings;
 using MixLib;
+using static MixGui.Components.SourceDialogLayout;
 
 namespace MixGui.Components;
 
@@ -37,15 +38,11 @@ internal sealed class InstructionSettingsForm : Form
 		MinimumSize = new Size(510, 420);
 		var strip = new StatusStrip();
 		strip.Items.Add(this.status);
-		var split = new SplitContainer
-		{
-			Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, FixedPanel = FixedPanel.Panel2,
-			Size = new Size(720, 400), SplitterWidth = 8, SplitterDistance = 274,
-			Panel1MinSize = 80, Panel2MinSize = 92, TabStop = false
-		};
 		this.listing = new NumberedSource(this.preview);
-		split.Panel1.Controls.AddRange([this.listing, this.draft]);
-		split.Panel2.Controls.Add(CreateResultsPanel());
+		var close = ActionButton("close", "&Close");
+		close.DialogResult = DialogResult.Cancel;
+		CancelButton = close;
+		var split = CreateSplit(this.listing, this.draft, this.findings, this.edit, this.save, close);
 		this.findings.SeverityImageList = severityImages;
 		this.findings.SelectionChanged += (_, args) => this.preview.Mark(args.SelectedFinding);
 
@@ -75,9 +72,6 @@ internal sealed class InstructionSettingsForm : Form
 		ResumeLayout(true);
 	}
 
-	private static Button ActionButton(string name, string text)
-		=> new() { Name = name, Text = text, FlatStyle = FlatStyle.Flat, Size = new Size(90, 26), UseVisualStyleBackColor = true };
-
 	private static TextBox FileBox(string name)
 		=> new() { Name = name, ReadOnly = true, BorderStyle = BorderStyle.None, Dock = DockStyle.Fill };
 
@@ -94,24 +88,6 @@ internal sealed class InstructionSettingsForm : Form
 			row.Controls.Add(button);
 		}
 		return row;
-	}
-
-	private Control CreateResultsPanel()
-	{
-		var panel = new Panel { Dock = DockStyle.Fill, Height = 118 };
-		var buttons = new Panel { Dock = DockStyle.Right, Size = new Size(102, 118) };
-		var close = ActionButton("close", "&Close");
-		close.DialogResult = DialogResult.Cancel;
-		CancelButton = close;
-		foreach (var button in new[] { this.edit, this.save, close })
-		{
-			button.Location = new Point(6, buttons.Height - 90 + buttons.Controls.Count * 31);
-			button.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
-			buttons.Controls.Add(button);
-		}
-		this.findings.Dock = DockStyle.Fill;
-		panel.Controls.AddRange([this.findings, buttons]);
-		return panel;
 	}
 
 	private Control CreateModuleRow(Configuration configuration, Func<IWin32Window, bool> reload)
@@ -187,6 +163,7 @@ internal sealed class InstructionSettingsForm : Form
 		this.sourceRow.Visible = !string.Equals(path, this.settings.PathForSave, StringComparison.OrdinalIgnoreCase);
 		this.sourcePath.Text = path;
 		this.draft.Input.Text = json.ReplaceLineEndings();
+		this.draft.Input.Select(0, 0);
 		ParseDraft();
 	}
 
@@ -210,8 +187,10 @@ internal sealed class InstructionSettingsForm : Form
 		{
 			int start = this.draft.Input.GetFirstCharIndexFromLine(finding.LineNumber);
 			this.draft.Input.Select(Math.Max(0, start + finding.StartCharIndex), finding.Length);
-			this.draft.Input.ScrollToCaret();
 		}
+		else
+			this.draft.Input.Select(this.draft.Input.SelectionStart, 0);
+		this.draft.Input.ScrollToCaret();
 		this.status.Text = "Editing JSON. Click Parse to check your changes.";
 	}
 

@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using MixGui;
@@ -28,6 +29,22 @@ public class AssemblyDialogTests
 		Assert.True(load.Enabled);
 		edit.PerformClick();
 		Assert.True(draft.Visible);
+		var close = ButtonNamed("_closeButton");
+		var split = Assert.Single(dialog.Controls.OfType<SplitContainer>());
+		split.SplitterDistance = 110;
+		dialog.Size = dialog.MinimumSize;
+		Application.DoEvents();
+		Assert.True(draft.Height >= split.Panel1MinSize - 2);
+		Assert.True(edit.Top >= 0);
+		Assert.True(close.Bottom <= close.Parent.ClientSize.Height);
+		int previous = edit.Top;
+		foreach (var button in new[] { edit, load, export, close })
+		{
+			Assert.Equal(edit.Size, button.Size);
+			Assert.Equal(previous, button.Top);
+			Assert.True(button.Width >= TextRenderer.MeasureText(button.Text, button.Font).Width);
+			previous = button.Bottom + 5;
+		}
 		Assert.Equal(original, draft.Lines);
 		Assert.Null(dialog.Result);
 		Assert.False(load.Enabled);
