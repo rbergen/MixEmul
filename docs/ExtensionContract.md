@@ -57,7 +57,7 @@ sequenceDiagram
     H->>H: Save caller and prepare registers
     H->>E: Enter at mnemonic
     loop Until return or fault
-        E->>E: Execute ordinary MIX instructions
+        E->>E: Execute local instructions
     end
     alt EXIT reached
         E-->>H: Declared results ready
@@ -70,7 +70,7 @@ sequenceDiagram
 
 1. **Validate before switching.** Require a loaded image, distinct valid entry and return addresses, an allowed instruction and all requested inputs. Save the original mode, PC, calling word, register bank and indicators. Capture operands once at dispatch, after the last charged main tick's device progress.
 2. **Enter once.** Set up module memory inputs and registers, then select the module PC. An entry breakpoint sees the prepared state before the first instruction. Repeated main ticks must resume the same call without sampling operands again.
-3. **Run locally.** Module jumps, stores and subroutine calls stay within module memory. No nested instruction extensions, interrupt dispatch, main-memory references or I/O. Enforce these rules on decoded words at execution time, even if the assembler already diagnosed them. A jump to an ordinary shared MIXAL routine remains legal.
+3. **Run locally.** Module jumps, stores and subroutine calls stay within module memory. The local `[NAND]` primitive executes like an ordinary memory operation and never starts another call. No nested instruction extensions, interrupt dispatch, main-memory references or I/O. Enforce these rules on decoded words at execution time, even if the assembler already diagnosed them. A jump to an ordinary shared MIXAL routine remains legal.
 4. **Return once.** On recognition of `EXIT`, capture only the selected outputs, restore the caller including Normal or Control mode, and overlay those results. Let the usual completion path count the instruction and advance the main PC once. Capturing after restoration would lose the result.
 5. **Account for time.** Use a fixed positive main tick cost. Module-only ticks advance neither devices nor the main timer. Module profiling records the MIXAL work separately. A queued interrupt waits for an eligible Normal boundary. The [current trace](FloatingPoint.md#what-the-counters-measure) shows why the counts differ.
 
@@ -214,6 +214,92 @@ The standalone listing uses 43 words. Of these, **41 words** are shared code, ta
 Each operation used 25 pairs drawn from zero, one, all ones and the two alternating masks, all 900 pairs of single-bit positions, and 256 pseudorandom magnitude pairs. Each pair ran under all four sign combinations. The driver also varied initial overflow. This covers 14,172 trials, not every possible word pair. The bounds follow from the loop. Each set bit across both inputs costs one extra `INC2`, for at most 60 extra ticks. XOR falls through into setup, saving one jump.
 
 For an ordinary program, spending roughly 800 ticks to combine two words is expensive. As a visible MIXAL model of a two-tick hardware instruction, the loop is practical to study and modest in storage. The host still executes hundreds of instructions per call. The proposed two-tick charge does not imply a corresponding wall-clock speedup. Profile extension-heavy programs before drawing conclusions about interactive speed.
+
+## Bitwise operations with NAND
+
+The board supplies 30 independent NAND gates. For each bit position the output is zero only when both inputs are one. There is no carry between positions. A single `[NAND]` applies all 30 gates in parallel.
+
+| Property | Proposed behaviour |
+|---|---|
+| Operands | rA and the full word at the indexed module address, including `[V]` when declared |
+| Result | Replace only the magnitude of rA with the low 30 bits of the complemented bitwise conjunction |
+| Preserved state | Sign of rA, other registers, CI, OV and memory. Ignore the operand sign |
+| Execution | Advance the module PC normally. Provisional cost of one module tick. No extra main ticks |
+| Validation | Valid MIX index and readable module address required. No field suffix. Fault before changing rA on a bad operand |
+
+The [module decoder](InstructionEncoding.md#decoding-inside-the-extension-module) recognizes this primitive without any entry in JSON. The public instructions still require independent selection. They have the same A,V inputs, A output, sign convention and proposed two main ticks as the arithmetic version.
+
+### Deriving the three operations
+
+Let N(a,b) denote NAND on the magnitudes. N(a,a) complements a. That gives three short constructions.
+
+| Operation | Construction | NAND operations |
+|---|---|---:|
+| AND | Set t = N(a,b), then take N(t,t) | 2 |
+| OR | Apply De Morgan's law using N(N(a,a),N(b,b)) | 3 |
+| XOR | Set t = N(a,b), then take N(N(t,a),N(b,t)) | 4 |
+
+For XOR, `BOTH` holds the intermediate t. `BITTMP` holds N(t,a) while rA computes N(b,t). The last NAND combines these two intermediate words.
+
+```mermaid
+flowchart LR
+    a["A"] --> t["NAND · BOTH"]
+    b["V"] --> t
+    a --> l["NAND · BITTMP"]
+    t --> l
+    b --> r["NAND · rA"]
+    t --> r
+    l --> out["NAND · XOR result"]
+    r --> out
+```
+
+### Alternative module listing
+
+This listing uses the proposed syntax. Replace the three arithmetic entries and their private workspace as a group. Keep the module's single `EXIT` and `END`. Both listings define the same entry labels, so assembling both simultaneously would create duplicate symbols.
+
+```text
+AND     [NAND]  [V]
+        STA     BITTMP
+        [NAND]  BITTMP
+        JMP     EXIT
+OR      STA     ORIGA
+        [NAND]  ORIGA
+        STA     BITTMP
+        LDA     [V](1:5)
+        [NAND]  [V]
+        [NAND]  BITTMP
+        STA     ORIGA(1:5)
+        LDA     ORIGA
+        JMP     EXIT
+XOR     STA     ORIGA
+        [NAND]  [V]
+        STA     BOTH
+        [NAND]  ORIGA
+        STA     BITTMP
+        LDA     [V](1:5)
+        [NAND]  BOTH
+        [NAND]  BITTMP
+        STA     ORIGA(1:5)
+        LDA     ORIGA
+        JMP     EXIT
+ORIGA   CON     0
+BOTH    CON     0
+BITTMP  CON     0
+```
+
+`AND` never loads a new accumulator sign. `OR` and `XOR` both load the magnitude of V into rA. To restore the original sign, each stores only bytes 1 through 5 of the result into `ORIGA` and reloads the complete word. Skipping those two instructions would lose negative zero as well as the sign of ordinary negative results.
+
+### Comparing the two implementations
+
+| Operation | Arithmetic instructions executed | NAND version instructions executed | NAND version module ticks, modeled |
+|---|---:|---:|---:|
+| AND | 462–522 | 4 | 5 |
+| OR | 462–522 | 9 | 14 |
+| XOR | 461–521 | 11 | 17 |
+
+The NAND listing occupies 24 instructions and three scratch words. The arithmetic listing uses 41 words excluding its test operand and exit. Counts include the jump to `EXIT` but exclude the placeholder there. The proposed main instruction costs two ticks in either case. Swapping the routines changes the module profile while preserving the calling program.
+
+The current release cannot assemble the bracket syntax. A separate test driver substituted a local word for `[V]` and used `CMPA` as an address-bearing placeholder for each NAND. The driver intercepted those words before execution, evaluated a masked 30-bit NAND, preserved the accumulator sign and charged one modeled tick. The unchanged emulator ran the remaining instructions. The same 4,724 cases per operation passed, including all sign combinations and negative zero. This verifies the Boolean construction and data movement. Real encoding, access checks, profiling, breakpoints and caller restoration still require integration tests once the module exists.
 
 ## Next experiment after the bitwise family
 

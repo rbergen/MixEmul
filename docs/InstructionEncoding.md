@@ -66,7 +66,7 @@ Standard instructions are always present. All ten predefined extensions have fix
 | `OR` | 5,4 | Select independently by bare mnemonic |
 | `XOR` | 5,5 | Select independently by bare mnemonic |
 
-Reserve both names and pairs. Knuth assigns `XOR` (5,5) in volume 1, §2.5, exercise 28. The choices for `AND` and `OR` follow a historical interpreter convention, documented in the [comparative opcode table](https://esolangs.org/wiki/MIX_%28Knuth%29). They are MixEmul policy, not assignments attributed here to Knuth. None of the three ships in 0.6.0.0. Implement them as a family before experimenting with `FSQRT` at (5,8). See the [MIXAL feasibility test](ExtensionContract.md#bitwise-operations-in-plain-mixal).
+Reserve both names and pairs. Knuth assigns `XOR` (5,5) in volume 1, §2.5, exercise 28. The choices for `AND` and `OR` follow a historical interpreter convention, documented in the [comparative opcode table](https://esolangs.org/wiki/MIX_%28Knuth%29). They are MixEmul policy, not assignments attributed here to Knuth. None of the three ships in 0.6.0.0. Implement them as a family before experimenting with `FSQRT` at (5,8). The [arithmetic](ExtensionContract.md#bitwise-operations-in-plain-mixal) and [NAND](ExtensionContract.md#bitwise-operations-with-nand) implementations use identical main-machine encodings.
 
 ### Omission means absence
 
@@ -108,6 +108,21 @@ Check names independently of pairs. For example, `ADD` at (5,8) collides by name
 ### Source spelling and binary identity
 
 The [assembler](../src/MixAssembler/Instruction/MixInstructionParameters.cs) decodes a completed word again. Today `ADD 100(6)` yields `FADD 100`. With that selection absent, the same source must remain `ADD` with field 6. A proposed fixed-field `FSQRT` would use `FSQRT 0`, without an explicit field suffix. Resolve by the same definition in the listing, memory editor, execution engine and disassembler. Reassembling the displayed instruction must reproduce the same word, including negative zero.
+
+## Decoding inside the extension module
+
+The map above describes the **main** machine. The module has a separate instruction vocabulary derived from the same native definitions. Exclude device operations, `INT` and dispatch to any instruction extension. Add exactly one fixed-field computational primitive, `[NAND]`. The three bitwise entry labels are legal local jump targets. Executing a public `XOR` instruction inside the module is still forbidden.
+
+For discussion, use **(5,63)** in module memory. This pair has no match in the baseline and no general opcode-5 fallback. The numeric choice is provisional. Store the indexed address, index byte, fixed F and C in an ordinary signed MIX word. For example, `[NAND] 100,2` would encode as `+ 1 36 2 63 5`. The field selects the operation, so reject an explicit field suffix. `[NAND] [V]` uses the address assigned to the input slot.
+
+| Same bytes in different places | Interpretation |
+|---|---|
+| Module source, listing, memory editor and execution | Decode as `[NAND] 100,2` and check the indexed address in module memory |
+| Main source, listing, memory editor and execution | Use only the active main definitions. With no custom claim, (5,63) has no match |
+
+A module-only pair takes **no slot** from the 1,105 main candidates. If a custom main instruction uses the same pair, it has no effect on the board. The machine cannot reach NAND by placing those bytes in main memory. The target memory selects the decoder, even when execution is paused and a different tab is visible. Neither the source spelling nor the last instruction executed can supply that context.
+
+Before implementation, trace the implicit uses of `InstructionSet.Instance` through [word formatting](../src/MixLib/Type/MemoryFullWord.cs), [virtual words](../src/MixLib/Type/VirtualMemoryFullWord.cs), [instruction editing](../src/MixEmul/Components/InstructionInstanceTextBox.cs) and [execution](../src/MixLib/Modules/ModuleBase.cs). Test both views of the same bytes, assembly round trips, a self-modified module word, invalid index 7 and an out-of-range effective address. Reject `[NAND]` in main, control and interactive main assembly even when comment discovery is enabled. Reject attempts to register the bracketed mnemonic in either definition source.
 
 ## Reproducing the audit
 

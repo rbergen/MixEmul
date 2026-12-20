@@ -14,6 +14,19 @@ The main machine has one optional instruction extension module. The module has i
 
 There is no linker, per-family private memory, concurrent extension processor or nested extension dispatch. A square-root routine may jump to a local division routine. It cannot issue an extended `FDIV` to start another module call. Neither a custom jump into main memory nor a direct write to a main-memory word is part of the [contract](ExtensionContract.md).
 
+## One logical primitive inside the rack
+
+Imagine a board with 30 two-input NAND gates wired in parallel, one for each magnitude bit of a MIX word. The extension programmer sees a single operation, `[NAND]`. It combines rA with a word in module memory. The accumulator sign bypasses the gates. The implementation can use the board or leave it idle.
+
+`[NAND]` is the sole additional computational primitive inside the module. It needs no declaration, selection or MIXAL entry point. It cannot be installed on the main machine through a comment or JSON. The brackets mark an extension-only facility. Unlike `[I]` and `[V]`, which denote operands, `[NAND]` occupies the operation field and needs a [real machine encoding](InstructionEncoding.md#decoding-inside-the-extension-module).
+
+| Where the word executes | Available operations |
+|---|---|
+| Main computer, Normal or Control | Native instructions and selected instruction extensions. No access to the NAND board |
+| Extension module | Ordinary MIX computation and local control flow, plus `[NAND]`. No device operations, interrupt instructions or nested extension calls |
+
+This gives a student two ways to build the **same three instructions**. In the [arithmetic listing](ExtensionContract.md#bitwise-operations-in-plain-mixal), doubling and overflow expose individual bits. In the [NAND listing](ExtensionContract.md#bitwise-operations-with-nand), the program combines Boolean functions on whole words. Use either listing in the shared image, keeping the same entry labels. No configuration switch or change to the caller is needed to choose the algorithm.
+
 ## Defining a machine
 
 Keep two questions separate. **Who defines the instruction?** determines its identity. **Has the user selected it?** determines whether the machine can execute it.
@@ -107,10 +120,10 @@ A reload starts from the **startup JSON snapshot**, then adds comments from the 
 
 | Existing responsibility | Proposed change |
 |---|---|
-| [InstructionSet](../src/MixLib/InstructionSet.cs) | Keep a hardcoded base plus reserved identities. Construct one coherent active lookup by mnemonic and by encoded pair. Leave omitted definitions out of both lookups |
-| [Assembler](../src/MixAssembler/Assembler.cs) and [operand encoding](../src/MixAssembler/Instruction/MixInstructionParameters.cs) | Use the same candidate lookup for parsing and decoding. Limit bracket operands to the extension assembly context |
+| [InstructionSet](../src/MixLib/InstructionSet.cs) | Keep a hardcoded base plus reserved identities. Build coherent main and module lookups from the common base. Only the module lookup includes `[NAND]` |
+| [Assembler](../src/MixAssembler/Assembler.cs) and [operand encoding](../src/MixAssembler/Instruction/MixInstructionParameters.cs) | Use the lookup for the target memory throughout parsing and decoding. Limit bracket syntax to extension assembly |
 | [ProgramLoader](../src/MixEmul/ProgramLoader.cs) | Coordinate definition discovery, assembly, entry checks and activation. Avoid publishing half of a candidate |
-| [Instruction editor](../src/MixEmul/Components/InstructionInstanceTextBox.cs) and [memory words](../src/MixLib/Type/MemoryFullWord.cs) | Interpret the same word consistently with execution, including after reload |
+| [Instruction editor](../src/MixEmul/Components/InstructionInstanceTextBox.cs) and [memory words](../src/MixLib/Type/MemoryFullWord.cs) | Decode according to the memory being edited, including after reload and while another memory is executing |
 | [ModuleBase](../src/MixLib/Modules/ModuleBase.cs) and [Mix](../src/MixLib/Mix.cs) | Retain the execution, time, breakpoint and restoration boundaries. Dispatch all selected extensions through the same call mechanism |
 | [Floating-point coordinator](../src/MixLib/Instruction/FloatingPointInstructions.cs) | Move arithmetic preparation, arithmetic conditions and internal subroutine conventions to MIXAL |
 | [Runtime settings](../src/MixEmul/Settings/RuntimeSettings.cs) | Distinguish active settings, next-start settings and the comment discovery switch |
@@ -118,7 +131,7 @@ A reload starts from the **startup JSON snapshot**, then adds comments from the 
 ## Implementation order
 
 1. Migrate the seven floating-point operations to the general calling convention. Preserve their observable behaviour and remove the host's knowledge of their algorithms.
-2. **Implement AND, OR and XOR before FSQRT.** They exercise a second family with the same input word, register restoration and timing rules. The [plain MIXAL experiment](ExtensionContract.md#bitwise-operations-in-plain-mixal) gives all three a shared implementation. Verify that selecting one, all or none works alongside any floating-point subset. The host should need only their catalogue entries.
+2. **Implement AND, OR and XOR before FSQRT.** Establish the arithmetic version as a reference. Add the module-only NAND primitive and test the Boolean version against it. Prefer the shorter NAND routines for the supplied image and retain the arithmetic listing as a runnable alternative. Verify independent selection alongside every floating-point subset. The host implements NAND once. The three public algorithms stay in MIXAL.
 3. Develop `FSQRT` as a custom instruction. This tests the complete comment-to-JSON workflow and local reuse of arithmetic subroutines, without adding a predefined entry.
 
 Choose the default memory allocation after assembling the combined program, including generated words, working storage and input slots. The current 200-word default was chosen around the original floating-point listing. Retain the configurable limit and diagnose insufficient space for a particular image. There is no design requirement to squeeze the new listing into 200 words.
