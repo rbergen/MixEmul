@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using MixLib.Instruction;
@@ -11,13 +12,32 @@ namespace MixLib
 		private readonly SortedDictionary<string, MixInstruction> mnemonicInstructionMap = [];
 		private readonly SortedDictionary<byte, List<MixInstruction>> opcodeInstructionMap = [];
 
+		private static readonly Dictionary<string, (byte Opcode, byte Field, int Ticks)> predefined = new(StringComparer.Ordinal)
+		{
+			["FADD"] = (1, 6, 4),
+			["FSUB"] = (2, 6, 4),
+			["FMUL"] = (3, 6, 9),
+			["FDIV"] = (4, 6, 11),
+			["FLOT"] = (5, 6, 3),
+			["FIX"] = (5, 7, 3),
+			[FloatingPointInstructions.FCMP_Mnemonic] = (56, 6, 4)
+		};
+
 		public static InstructionSet Instance { get; } = new();
 
-		public static InstructionSet ExtensionModule { get; } = new(module: true);
+		public static InstructionSet ExtensionModule { get; } = new(module: true, []);
 
-		public InstructionSet() : this(module: false) { }
+		/// <summary>Build a main machine vocabulary with exactly the selected predefined extensions.</summary>
+		public static InstructionSet CreateMain(IEnumerable<string> selections)
+		{
+			ArgumentNullException.ThrowIfNull(selections);
+			return new InstructionSet(module: false, selections);
+		}
 
-		private InstructionSet(bool module)
+		// Existing callers retain the original seven floating-point operations.
+		public InstructionSet() : this(module: false, predefined.Keys) { }
+
+		private InstructionSet(bool module, IEnumerable<string> selections)
 		{
 			var fullWord = new MetaFieldSpec(true, FullWordRegister.DefaultFieldSpec);
 			var indexWord = new MetaFieldSpec(true, IndexRegister.DefaultFieldSpec);
@@ -95,13 +115,17 @@ namespace MixLib
 			AddInstruction("OUT", 37, ioMetaSpec, 1, IOInstructions.Output, IOInstructions.InstanceValid);
 			AddInstruction("JRED", 38, ioMetaSpec, 1, IOInstructions.JumpIfReady, IOInstructions.InstanceValid);
 
-			AddInstruction("FADD", 1, new FieldSpec(6), 4, FloatingPointInstructions.DoFloatingPoint, validateIndex);
-			AddInstruction("FSUB", 2, new FieldSpec(6), 4, FloatingPointInstructions.DoFloatingPoint, validateIndex);
-			AddInstruction("FMUL", 3, new FieldSpec(6), 9, FloatingPointInstructions.DoFloatingPoint, validateIndex);
-			AddInstruction("FDIV", 4, new FieldSpec(6), 11, FloatingPointInstructions.DoFloatingPoint, validateIndex);
-			AddInstruction("FLOT", 5, new FieldSpec(6), 3, FloatingPointInstructions.DoFloatingPoint, validateIndex);
-			AddInstruction("FIX", 5, new FieldSpec(7), 3, FloatingPointInstructions.DoFloatingPoint, validateIndex);
-			AddInstruction(FloatingPointInstructions.FCMP_Mnemonic, 56, new FieldSpec(6), 4, FloatingPointInstructions.DoFloatingPoint, validateIndex);
+			// Omission leaves no entry. An existing general definition such as ADD can still match.
+			foreach (string name in selections)
+			{
+				if (name == null || !predefined.TryGetValue(name, out var definition))
+					throw new ArgumentException($"Unknown predefined extension '{name}'.", nameof(selections));
+				if (this.mnemonicInstructionMap.ContainsKey(name))
+					throw new ArgumentException($"Duplicate extension '{name}'.", nameof(selections));
+
+				AddInstruction(name, definition.Opcode, new FieldSpec(definition.Field), definition.Ticks,
+					FloatingPointInstructions.DoFloatingPoint, validateIndex);
+			}
 		}
 
 		private void AddRegisterJumps(byte opcode, char register, bool fullWidth)

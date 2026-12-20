@@ -21,7 +21,7 @@ namespace MixLib
 		private const int TimerIntervalTicks = 1000;
 
 		private readonly Devices devices = new();
-		private readonly Memory fullMemory = new(MemoryMinIndex, MemoryMaxIndex);
+		private readonly Memory fullMemory;
 		private readonly Registers registers = new();
 		private readonly MemoryView memory;
 		private readonly ConcurrentQueue<Interrupt> interruptQueue = new();
@@ -49,13 +49,22 @@ namespace MixLib
 		public event EventHandler LogLineAdded;
 		public event EventHandler StepPerformed;
 
-		public Mix() : this(true) { }
+		public Mix() : this(InstructionSet.Instance) { }
+
+		public Mix(InstructionSet instructions) : this(instructions, useWorker: true) { }
 
 		/// <summary>Creates a machine for caller-driven execution without a background thread.</summary>
-		public static Mix CreateSynchronous() => new(false);
+		public static Mix CreateSynchronous() => CreateSynchronous(InstructionSet.Instance);
 
-		private Mix(bool useWorker)
+		public static Mix CreateSynchronous(InstructionSet instructions) => new(instructions, useWorker: false);
+
+		private Mix(InstructionSet instructions, bool useWorker)
 		{
+			ArgumentNullException.ThrowIfNull(instructions);
+			if (instructions == InstructionSet.ExtensionModule)
+				throw new ArgumentException("Module instructions cannot be installed on the main machine.", nameof(instructions));
+
+			this.fullMemory = new Memory(MemoryMinIndex, MemoryMaxIndex) { Instructions = instructions };
 			SetFloatingPointModuleEnabled(ModuleSettings.FloatingPointEnabled);
 
 			this.memory = new MemoryView(this.fullMemory);

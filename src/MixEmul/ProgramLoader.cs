@@ -8,9 +8,9 @@ using MixLib.Modules;
 
 namespace MixGui;
 
-internal sealed class ProgramLoader(Action<LogLine> log)
+internal sealed class ProgramLoader(Action<LogLine> log, InstructionSet instructions = null)
 {
-	public AssemblyResult AssembleFile(string path) => AssembleFile(path, InstructionSet.Instance);
+	public AssemblyResult AssembleFile(string path) => AssembleFile(path, instructions ?? InstructionSet.Instance);
 
 	private AssemblyResult AssembleFile(string path, InstructionSet instructions)
 	{

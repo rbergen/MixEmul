@@ -50,8 +50,8 @@ namespace MixGui
 				this.logListView.AddLogLine(new LogLine("Configuration", Severity.Warning, "Using default settings",
 					$"Could not read config.json. Automatic saving is disabled until Preferences are saved. {error}"));
 
-			this.programLoader = new ProgramLoader(this.logListView.AddLogLine);
 			this.mix = new Mix();
+			this.programLoader = new ProgramLoader(this.logListView.AddLogLine, this.mix.Memory.Instructions);
 			RuntimeSettings.ApplyDevicePaths(this.configuration, this.mix.Devices);
 			this.execution = new ExecutionController(this.mix, () => this.deviceEditor.SavePendingChanges());
 			this.mix.StepPerformed += Mix_StepPerformed;

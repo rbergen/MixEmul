@@ -9,6 +9,25 @@ public class ExtensionModuleTests
 {
 	private const int Mask = (1 << 30) - 1;
 
+	[Fact]
+	public void OmittingFaddKeepsTheIntegerFallbackThroughAssemblyAndExecution()
+	{
+		var instructions = InstructionSet.CreateMain(["FIX"]);
+		using var machine = Mix.CreateSynchronous(instructions);
+		Assembler.Assemble([" FADD 10", " END 0"], instructions).Findings.ContainsErrors.Should().BeTrue();
+		machine.LoadInstruction("ADD 10(6)");
+		machine.Registers.RA.LongValue = 7;
+		machine.Memory[10].LongValue = 35;
+
+		var word = machine.Memory[0];
+		word.Instructions.Decode(word).Instruction.Mnemonic.Should().Be("ADD");
+		InstructionSet.Instance.Decode(word).Instruction.Mnemonic.Should().Be("FADD");
+		machine.StepInstruction();
+		machine.Registers.RA.LongValue.Should().Be(42);
+		machine.ProgramCounter.Should().Be(1);
+		machine.TickCounter.Should().Be(2);
+	}
+
 	[Theory]
 	[InlineData("INT 0")]
 	[InlineData("OUT 10(18)")]
