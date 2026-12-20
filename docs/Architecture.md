@@ -6,6 +6,21 @@ What happens between opening a MIXAL file and seeing the first instruction chang
 
 This guide describes the Windows application and its shipped MIXAL programs. The [user manual](MixEmul%20Documentation%200.6.0.0.pdf) describes the controls. The implementation choices documented here belong to MixEmul. In particular, its way of implementing floating-point operations is not a requirement on other MIX machines.
 
+## Choose a walkthrough
+
+Each guide starts with a program you can load in MixEmul. For a first visit, follow a word from assembly through execution. For a debugging session, start with the question closest to what you see.
+
+| Question | Guide |
+|---|---|
+| Why does a literal stored after the program contain the address of an earlier instruction? | [Assembler and symbol allocation](Assembler.md) |
+| Why has a word changed while the index register still has its old value? | [Instruction execution and profiling](InstructionExecution.md) |
+| How can the same instruction enter and leave Control mode? | [Interrupts and the saved machine state](Interrupts.md) |
+| When can a program safely reuse its printer buffer? | [Device operations and file editing](Devices.md) |
+| Why does the main clock stand still while MIXAL arithmetic runs? | [Floating-point module](FloatingPoint.md) |
+| Why are the editors still locked after a stop request? | [GUI and worker coordination](Gui.md) |
+
+References to TAOCP use Donald E. Knuth, *The Art of Computer Programming*, volume 1, *Fundamental Algorithms*, third edition. Sections 1.3.1 and 1.3.2 introduce MIX and MIXAL. The interrupt facility is a proposed extension in exercise 1.4.4-18.
+
 ## Where the responsibilities lie
 
 ```mermaid
