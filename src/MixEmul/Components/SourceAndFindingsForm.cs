@@ -20,7 +20,7 @@ namespace MixGui.Components
 		private Button exportButton;
 		private SaveFileDialog saveExportFileDialog;
 		private ToolStripStatusLabel toolStripStatusLabel;
-		private readonly DraftTextBox draft = new("assemblyDraft");
+		private readonly DraftEditor draft = new("assemblyDraft");
 		private readonly Button editButton = new();
 		private ProgramLoader loader;
 		internal AssemblyResult Result { get; private set; }
@@ -196,9 +196,9 @@ namespace MixGui.Components
 			this.loader = loader;
 			// A native text box would silently truncate the source at a NUL.
 			this.editButton.Enabled = !Array.Exists(lines, line => line.Contains('\0'));
-			this.draft.Lines = this.editButton.Enabled ? lines : [];
-			this.draft.ClearUndo();
-			this.draft.Select(0, 0);
+			this.draft.Input.Lines = this.editButton.Enabled ? lines : [];
+			this.draft.Input.ClearUndo();
+			this.draft.Input.Select(0, 0);
 			ShowResult(loader.AssembleSource(lines));
 		}
 
@@ -206,7 +206,7 @@ namespace MixGui.Components
 		{
 			if (Result == null)
 			{
-				ShowResult(this.loader.AssembleSource(this.draft.Lines));
+				ShowResult(this.loader.AssembleSource(this.draft.Input.Lines));
 				return;
 			}
 
@@ -217,14 +217,14 @@ namespace MixGui.Components
 			this.findingListView.Findings = null;
 			this.sourceControl.Visible = false;
 			this.draft.Visible = true;
-			this.draft.Focus();
+			this.draft.Input.Focus();
 			if (finding is { LineNumber: >= 0 })
 			{
-				int start = this.draft.GetFirstCharIndexFromLine(finding.LineNumber);
+				int start = this.draft.Input.GetFirstCharIndexFromLine(finding.LineNumber);
 				if (start >= 0)
-					this.draft.Select(start, 0);
+					this.draft.Input.Select(start, 0);
 			}
-			this.draft.ScrollToCaret();
+			this.draft.Input.ScrollToCaret();
 			this.toolStripStatusLabel.Text = "Editing MIXAL. Parse to check changes. The source file stays unchanged.";
 		}
 

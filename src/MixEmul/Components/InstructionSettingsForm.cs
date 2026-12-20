@@ -13,7 +13,7 @@ internal sealed class InstructionSettingsForm : Form
 	private readonly InstructionJsonView preview = new();
 	private readonly AssemblyFindingListView findings = new();
 	private readonly ToolStripStatusLabel status = new();
-	private readonly DraftTextBox draft = new("jsonDraft");
+	private readonly DraftEditor draft = new("jsonDraft");
 	private readonly Button save = ActionButton("saveJson", "&Save");
 	private readonly Button edit = ActionButton("editJson", "&Edit");
 	private readonly Button append = ActionButton("appendDeclarations", "&Add to JSON");
@@ -61,7 +61,7 @@ internal sealed class InstructionSettingsForm : Form
 		this.edit.Click += (_, _) => ToggleEdit();
 		this.save.Click += (_, _) => TryAction(() =>
 		{
-			settings.Save(this.draft.Text);
+			settings.Save(this.draft.Input.Text);
 			MessageBox.Show(this, "Saved. Restart MixEmul to apply the new instruction set.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
 			DialogResult = DialogResult.OK;
 		});
@@ -153,8 +153,8 @@ internal sealed class InstructionSettingsForm : Form
 		this.append.Click += (_, _) => TryAction(() =>
 		{
 			var selected = this.choices.CheckedItems.Cast<ModuleDeclaration>().ToArray();
-			var candidate = InstructionConfiguration.Append(this.draft.Text, selected.Select(item => item.Definition));
-			this.draft.Text = candidate.ReplaceLineEndings();
+			var candidate = InstructionConfiguration.Append(this.draft.Input.Text, selected.Select(item => item.Definition));
+			this.draft.Input.Text = candidate.ReplaceLineEndings();
 			ParseDraft();
 			foreach (var item in selected)
 				this.choices.SetItemChecked(this.choices.Items.IndexOf(item), false);
@@ -184,7 +184,7 @@ internal sealed class InstructionSettingsForm : Form
 			throw new System.Text.Json.JsonException("The selected file contains a NUL character.");
 		this.sourceRow.Visible = !string.Equals(path, this.settings.PathForSave, StringComparison.OrdinalIgnoreCase);
 		this.sourcePath.Text = path;
-		this.draft.Text = json.ReplaceLineEndings();
+		this.draft.Input.Text = json.ReplaceLineEndings();
 		ParseDraft();
 	}
 
@@ -203,12 +203,12 @@ internal sealed class InstructionSettingsForm : Form
 		this.findings.Findings = null;
 		this.preview.Visible = false;
 		this.draft.Visible = true;
-		this.draft.Focus();
+		this.draft.Input.Focus();
 		if (finding != null)
 		{
-			int start = this.draft.GetFirstCharIndexFromLine(finding.LineNumber);
-			this.draft.Select(Math.Max(0, start + finding.StartCharIndex), finding.Length);
-			this.draft.ScrollToCaret();
+			int start = this.draft.Input.GetFirstCharIndexFromLine(finding.LineNumber);
+			this.draft.Input.Select(Math.Max(0, start + finding.StartCharIndex), finding.Length);
+			this.draft.Input.ScrollToCaret();
 		}
 		this.status.Text = "Editing JSON. Click Parse to check your changes.";
 	}
@@ -219,7 +219,7 @@ internal sealed class InstructionSettingsForm : Form
 		this.draft.Visible = false;
 		this.preview.Visible = true;
 		this.edit.Text = "&Edit";
-		var errors = this.preview.ShowSource(this.draft.Text);
+		var errors = this.preview.ShowSource(this.draft.Input.Text);
 		this.findings.Findings = errors;
 		this.valid = !errors.ContainsErrors;
 		this.save.Enabled = this.valid;
