@@ -81,7 +81,7 @@ namespace MixAssembler
 				return;
 			}
 
-			instruction = InstructionSet.Instance[opField];
+			instruction = status.Instructions[opField];
 
 			if (instruction != null)
 			{

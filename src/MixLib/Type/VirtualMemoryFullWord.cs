@@ -9,11 +9,14 @@ namespace MixLib.Type
 	{
 		private static readonly string defaultCharString;
 		private static readonly string defaultNonCharString;
+		// All instruction sets reserve the zero word for NOP.
 		private static readonly string defaultInstructionString;
 		private const long DefaultLongValue = 0;
 		private static readonly FullWord defaultWord;
 
 		private readonly IMemory memory = memory;
+
+		public InstructionSet Instructions => this.memory.Instructions;
 
 		public int Index => index;
 

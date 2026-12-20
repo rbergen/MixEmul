@@ -89,9 +89,24 @@ namespace MixLib.Instruction
 			return false;
 		}
 
-		/// <summary>
-		/// Method for performing the MOVE instruction
-		/// </summary>
+		// Complement the 30 magnitude bits only. The sign (including negative zero) bypasses the gates.
+		internal static bool Nand(ModuleBase module, MixInstruction.Instance instance)
+		{
+			if (module is not FloatingPointModule)
+			{
+				module.ReportRuntimeError("[NAND] requires the extension module");
+				return false;
+			}
+
+			var operand = InstructionHelpers.GetMemoryOperand(module, instance);
+			if (operand == null)
+				return false;
+
+			var a = module.Registers.RA;
+			a.MagnitudeLongValue = a.MaxMagnitude ^ (a.MagnitudeLongValue & operand.MagnitudeLongValue);
+			return true;
+		}
+
 		public static bool Move(ModuleBase module, MixInstruction.Instance instance)
 		{
 			var move = module.PendingMove;

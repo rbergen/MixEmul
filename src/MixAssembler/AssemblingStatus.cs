@@ -6,6 +6,8 @@ namespace MixAssembler
 {
 	public class AssemblingStatus
 	{
+		internal MixLib.InstructionSet Instructions { get; init; } = MixLib.InstructionSet.Instance;
+
 		public AssemblyFindingCollection Findings { get; } = [];
 
 		internal bool ValidateOperandByte(long value, int start, int length, string name)

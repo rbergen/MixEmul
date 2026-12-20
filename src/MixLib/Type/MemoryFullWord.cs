@@ -5,6 +5,8 @@ namespace MixLib.Type
 {
 	public class MemoryFullWord : FullWord, IMemoryFullWord
 	{
+		public InstructionSet Instructions { get; internal init; } = InstructionSet.Instance;
+
 		public int Index { get; private set; }
 		public string SourceLine { get; set; }
 		public long ProfilingTickCount { get; private set; }
@@ -50,7 +52,7 @@ namespace MixLib.Type
 
 			if ((!isStartIndex || options.SearchFromField <= FieldTypes.Instruction) && (options.SearchFields & FieldTypes.Instruction) == FieldTypes.Instruction)
 			{
-				var instance = InstructionSet.Instance.Decode(this);
+				var instance = Instructions.Decode(this);
 				if (instance == null)
 					return null;
 

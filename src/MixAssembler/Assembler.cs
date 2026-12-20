@@ -3,6 +3,7 @@ using System.Linq;
 using MixAssembler.Finding;
 using MixAssembler.Instruction;
 using MixAssembler.Symbol;
+using MixLib;
 using MixLib.Instruction;
 using MixLib.Misc;
 using MixLib.Type;
@@ -21,9 +22,13 @@ namespace MixAssembler
 		}
 
 		public static AssemblyResult Assemble(string[] sourceLines)
+			=> Assemble(sourceLines, InstructionSet.Instance);
+
+		public static AssemblyResult Assemble(string[] sourceLines, InstructionSet instructions)
 		{
+			System.ArgumentNullException.ThrowIfNull(instructions);
 			var list = new List<InstructionInstanceBase>();
-			var status = new ParsingStatus();
+			var status = new ParsingStatus { Instructions = instructions };
 
 			var preInstructions = Parser.ParseSource(sourceLines, status);
 
@@ -69,8 +74,12 @@ namespace MixAssembler
 		}
 
 		public static InstructionAssemblyResult AssembleInstruction(string instructionLine, int locationCounter, SymbolCollection symbols = null)
+			=> AssembleInstruction(instructionLine, locationCounter, symbols, InstructionSet.Instance);
+
+		public static InstructionAssemblyResult AssembleInstruction(string instructionLine, int locationCounter, SymbolCollection symbols, InstructionSet instructions)
 		{
-			var status = new ParsingStatus { LocationCounter = locationCounter, ProgramSymbols = symbols };
+			System.ArgumentNullException.ThrowIfNull(instructions);
+			var status = new ParsingStatus { Instructions = instructions, LocationCounter = locationCounter, ProgramSymbols = symbols };
 			var line = Parser.ParseInstructionLine(instructionLine, status);
 			var findings = status.Findings;
 			if (findings.ContainsErrors)

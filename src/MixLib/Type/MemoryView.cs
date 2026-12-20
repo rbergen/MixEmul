@@ -8,6 +8,8 @@ namespace MixLib.Type
 		private int maxIndex;
 		private int indexOffset;
 
+		public InstructionSet Instructions => SourceMemory.Instructions;
+
 		public IMemory SourceMemory { get; private set; }
 
 		public MemoryView(IMemory sourceMemory)

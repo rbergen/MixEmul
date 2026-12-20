@@ -9,6 +9,8 @@ namespace MixLib
 {
 	public class Memory(int minIndex, int maxIndex) : IMemory, IEnumerable
 	{
+		public InstructionSet Instructions { get; internal init; } = InstructionSet.Instance;
+
 		public static readonly FieldSpec DefaultFieldSpec = new(0, 5);
 
 		private readonly SortedDictionary<int, MemoryFullWord> words = [];
@@ -179,7 +181,7 @@ namespace MixLib
 			{
 				if (!this.words.TryGetValue(index, out word))
 				{
-					word = new MemoryFullWord(index, 0);
+					word = new MemoryFullWord(index, 0) { Instructions = Instructions };
 					this.words[index] = word;
 					if (this.references.TryGetValue(index, out var reference))
 						reference.Word = word;

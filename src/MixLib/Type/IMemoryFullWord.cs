@@ -3,6 +3,8 @@ namespace MixLib.Type
 {
 	public interface IMemoryFullWord : IFullWord
 	{
+		InstructionSet Instructions => InstructionSet.Instance;
+
 		int Index { get; }
 
 		string SourceLine { get; set; }

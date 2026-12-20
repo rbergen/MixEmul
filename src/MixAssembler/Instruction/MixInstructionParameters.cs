@@ -80,7 +80,7 @@ namespace MixAssembler.Instruction
 
 			// A fixed field can select a different operation, e.g. ADD(6) encodes FADD.
 			// Preserve caller-supplied templates outside the standard instruction set.
-			var set = InstructionSet.Instance;
+			var set = status.Instructions;
 			var instance = ReferenceEquals(set[mixInstruction.Mnemonic], mixInstruction)
 				? set.Decode(instructionWord)
 				: mixInstruction.CreateInstance(instructionWord);

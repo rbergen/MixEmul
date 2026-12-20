@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using MixAssembler;
 using MixAssembler.Finding;
+using MixLib;
 using MixLib.Misc;
 using MixLib.Modules;
 
@@ -9,7 +10,9 @@ namespace MixGui;
 
 internal sealed class ProgramLoader(Action<LogLine> log)
 {
-	public AssemblyResult AssembleFile(string path)
+	public AssemblyResult AssembleFile(string path) => AssembleFile(path, InstructionSet.Instance);
+
+	private AssemblyResult AssembleFile(string path, InstructionSet instructions)
 	{
 		string[] lines;
 		try
@@ -22,7 +25,7 @@ internal sealed class ProgramLoader(Action<LogLine> log)
 			return null;
 		}
 
-		return Assembler.Assemble(lines);
+		return Assembler.Assemble(lines, instructions);
 	}
 
 	public bool Load(ModuleBase module, AssemblyResult result, string name)
@@ -51,7 +54,7 @@ internal sealed class ProgramLoader(Action<LogLine> log)
 
 	private bool LoadModule(ModuleBase module, string path, string name)
 	{
-		var result = AssembleFile(path);
+		var result = AssembleFile(path, module.Memory.Instructions);
 		if (result == null)
 			return false;
 

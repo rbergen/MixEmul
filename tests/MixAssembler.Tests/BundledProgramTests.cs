@@ -80,7 +80,8 @@ public class BundledProgramTests
 	private static AssemblyResult AssembleProgram(string name)
 	{
 		string path = Path.Combine(AppContext.BaseDirectory, "Programs", name + ".mixal");
-		var result = Assembler.Assemble(File.ReadAllLines(path));
+		var instructions = name == "floatingpoint" ? InstructionSet.ExtensionModule : InstructionSet.Instance;
+		var result = Assembler.Assemble(File.ReadAllLines(path), instructions);
 		result.Findings.ContainsErrors.Should().BeFalse("assembly diagnostics were {0}",
 			string.Join(Environment.NewLine, result.Findings.Select(f => $"{f.LineNumber + 1}: {f.Message}")));
 		result.Instances.Should().NotBeNullOrEmpty();

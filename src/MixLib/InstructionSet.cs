@@ -13,7 +13,11 @@ namespace MixLib
 
 		public static InstructionSet Instance { get; } = new();
 
-		public InstructionSet()
+		public static InstructionSet ExtensionModule { get; } = new(module: true);
+
+		public InstructionSet() : this(module: false) { }
+
+		private InstructionSet(bool module)
 		{
 			var fullWord = new MetaFieldSpec(true, FullWordRegister.DefaultFieldSpec);
 			var indexWord = new MetaFieldSpec(true, IndexRegister.DefaultFieldSpec);
@@ -59,22 +63,7 @@ namespace MixLib
 			AddInstruction("JNE", 39, new FieldSpec(8), 1, JumpInstructions.NonRegJump, validateIndex);
 			AddInstruction("JLE", 39, new FieldSpec(9), 1, JumpInstructions.NonRegJump, validateIndex);
 
-			AddInstruction("FADD", 1, new FieldSpec(6), 4, FloatingPointInstructions.DoFloatingPoint, validateIndex);
-			AddInstruction("FSUB", 2, new FieldSpec(6), 4, FloatingPointInstructions.DoFloatingPoint, validateIndex);
-			AddInstruction("FMUL", 3, new FieldSpec(6), 9, FloatingPointInstructions.DoFloatingPoint, validateIndex);
-			AddInstruction("FDIV", 4, new FieldSpec(6), 11, FloatingPointInstructions.DoFloatingPoint, validateIndex);
-			AddInstruction("FLOT", 5, new FieldSpec(6), 3, FloatingPointInstructions.DoFloatingPoint, validateIndex);
-			AddInstruction("FIX", 5, new FieldSpec(7), 3, FloatingPointInstructions.DoFloatingPoint, validateIndex);
-			AddInstruction(FloatingPointInstructions.FCMP_Mnemonic, 56, new FieldSpec(6), 4, FloatingPointInstructions.DoFloatingPoint, validateIndex);
-
 			AddInstruction("MOVE", 7, new MetaFieldSpec(false, new FieldSpec(1)), 1, MiscInstructions.Move, validateIndex);
-
-			var ioMetaSpec = new MetaFieldSpec(MetaFieldSpec.Presences.Mandatory, false);
-			AddInstruction("JBUS", 34, ioMetaSpec, 1, IOInstructions.JumpIfBusy, IOInstructions.InstanceValid);
-			AddInstruction("IOC", 35, ioMetaSpec, 1, IOInstructions.IOControl, IOInstructions.InstanceValid);
-			AddInstruction("IN", IOInstructions.INOpCode, ioMetaSpec, 1, IOInstructions.Input, IOInstructions.InstanceValid);
-			AddInstruction("OUT", 37, ioMetaSpec, 1, IOInstructions.Output, IOInstructions.InstanceValid);
-			AddInstruction("JRED", 38, ioMetaSpec, 1, IOInstructions.JumpIfReady, IOInstructions.InstanceValid);
 
 			AddInstruction("SLA", 6, new FieldSpec(0), 2, ShiftInstructions.ShiftA, validateIndex);
 			AddInstruction("SRA", 6, new FieldSpec(1), 2, ShiftInstructions.ShiftA, validateIndex);
@@ -89,7 +78,30 @@ namespace MixLib
 			AddInstruction("NUM", 5, new FieldSpec(0), 10, MiscInstructions.ConvertToNumeric, null);
 			AddInstruction("CHAR", 5, new FieldSpec(1), 10, MiscInstructions.ConvertToChar, null);
 			AddInstruction("HLT", 5, new FieldSpec(2), 10, MiscInstructions.Halt, null);
+
+			// Module code can use the NAND board but cannot start I/O, interrupt or dispatch another extension.
+			if (module)
+			{
+				AddInstruction("[NAND]", 5, new FieldSpec(63), 1, MiscInstructions.Nand, validateIndex);
+				return;
+			}
+
 			AddInstruction("INT", 5, new FieldSpec(9), 2, MiscInstructions.ForceInterrupt, null);
+
+			var ioMetaSpec = new MetaFieldSpec(MetaFieldSpec.Presences.Mandatory, false);
+			AddInstruction("JBUS", 34, ioMetaSpec, 1, IOInstructions.JumpIfBusy, IOInstructions.InstanceValid);
+			AddInstruction("IOC", 35, ioMetaSpec, 1, IOInstructions.IOControl, IOInstructions.InstanceValid);
+			AddInstruction("IN", IOInstructions.INOpCode, ioMetaSpec, 1, IOInstructions.Input, IOInstructions.InstanceValid);
+			AddInstruction("OUT", 37, ioMetaSpec, 1, IOInstructions.Output, IOInstructions.InstanceValid);
+			AddInstruction("JRED", 38, ioMetaSpec, 1, IOInstructions.JumpIfReady, IOInstructions.InstanceValid);
+
+			AddInstruction("FADD", 1, new FieldSpec(6), 4, FloatingPointInstructions.DoFloatingPoint, validateIndex);
+			AddInstruction("FSUB", 2, new FieldSpec(6), 4, FloatingPointInstructions.DoFloatingPoint, validateIndex);
+			AddInstruction("FMUL", 3, new FieldSpec(6), 9, FloatingPointInstructions.DoFloatingPoint, validateIndex);
+			AddInstruction("FDIV", 4, new FieldSpec(6), 11, FloatingPointInstructions.DoFloatingPoint, validateIndex);
+			AddInstruction("FLOT", 5, new FieldSpec(6), 3, FloatingPointInstructions.DoFloatingPoint, validateIndex);
+			AddInstruction("FIX", 5, new FieldSpec(7), 3, FloatingPointInstructions.DoFloatingPoint, validateIndex);
+			AddInstruction(FloatingPointInstructions.FCMP_Mnemonic, 56, new FieldSpec(6), 4, FloatingPointInstructions.DoFloatingPoint, validateIndex);
 		}
 
 		private void AddRegisterJumps(byte opcode, char register, bool fullWidth)

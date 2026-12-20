@@ -30,7 +30,7 @@ namespace MixLib.Modules
 		{
 			this.mix = mix;
 			this.memoryWordCount = ModuleSettings.FloatingPointMemoryWordCount;
-			this.fullMemory = new Memory(0, this.memoryWordCount + 8);
+			this.fullMemory = new Memory(0, this.memoryWordCount + 8) { Instructions = InstructionSet.ExtensionModule };
 			this.memory = new MemoryView(this.fullMemory, 0, this.memoryWordCount - 1, 0);
 			ProgramCounter = 0;
 		}

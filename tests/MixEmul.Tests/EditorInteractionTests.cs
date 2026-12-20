@@ -16,6 +16,25 @@ public class EditorInteractionTests
 	private static void Raise(Control control, string method, EventArgs args)
 		=> typeof(Control).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(control, [args]);
 
+	[Fact]
+	public Task RebindingIdenticalBytesUsesTheTargetMemoryDecoder() => UiThread.Run(() =>
+	{
+		using var machine = Mix.CreateSynchronous();
+		var module = new MixLib.Modules.FloatingPointModule(machine);
+		using var box = new InstructionInstanceTextBox();
+		var word = module.Memory[0];
+		word[4] = 5;
+		word[3] = 63;
+		machine.Memory[0] = word;
+
+		box.InstructionWord = word;
+		Assert.Equal("[NAND] 0", box.Text);
+		box.InstructionWord = machine.Memory[0];
+		Assert.Equal("No instruction", box.Text);
+		box.InstructionWord = word;
+		Assert.Equal("[NAND] 0", box.Text);
+	});
+
 	[Theory]
 	[InlineData(true)]
 	[InlineData(false)]
