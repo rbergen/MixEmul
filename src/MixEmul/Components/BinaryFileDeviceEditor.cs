@@ -43,7 +43,7 @@ namespace MixGui.Components
 		{
 			InitializeComponent();
 			this.fields = new(this.saveButton, this.revertButton, this.readOnlyCheckBox);
-			this.monitor = new DeviceFileMonitor(this, () => this.fields.ChangesPending || LoadRecord(LoadErrorHandlingMode.RetryOnError));
+			this.monitor = new DeviceFileMonitor(this, () => LoadRecord(LoadErrorHandlingMode.RetryOnError), () => this.fields.ChangesPending);
 			this.components.Add(this.monitor);
 			this.wordEditorList.BeforeScroll += this.fields.Commit;
 
@@ -291,6 +291,19 @@ namespace MixGui.Components
 		private void InitDeviceFileWatcher()
 			=> this.monitor.Watch(Visible ? this.device?.FilePath : null);
 
+		private FileStream OpenForReading()
+		{
+			try
+			{
+				return this.openStream(this.device.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+			}
+			catch (FileNotFoundException)
+			{
+				// A missing file is a blank device until an explicit save creates it.
+				return null;
+			}
+		}
+
 		private bool LoadRecord(LoadErrorHandlingMode errorHandlingMode, bool refreshCount = true)
 		{
 			if (!Visible)
@@ -304,17 +317,21 @@ namespace MixGui.Components
 				using var pause = this.monitor.Pause();
 				var record = (long)this.recordUpDown.Value;
 
-				using var stream = this.openStream(this.device.FilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
+				using var stream = OpenForReading();
 				long count = this.deviceRecordCount;
 				if (refreshCount && this.calculateRecordCount != null)
 				{
-					count = Math.Max(1, this.calculateRecordCount(stream));
+					count = stream == null ? 1 : Math.Max(1, this.calculateRecordCount(stream));
+					// A notification for our previous save can arrive after Append selected a blank record.
+					if (errorHandlingMode == LoadErrorHandlingMode.RetryOnError && stream?.Length == this.lastReadLength &&
+						record >= count && this.recordSnapshot is { Length: 0 })
+						count = this.deviceRecordCount;
 					record = Math.Min(record, count - 1);
 				}
 
 				long offset = this.calculateBytePosition(record);
-				var snapshot = DeviceFileSnapshot.Read(stream, offset, this.calculateBytePosition(record + 1) - offset);
-				using var data = new MemoryStream(snapshot, writable: false);
+				var snapshot = stream == null ? null : DeviceFileSnapshot.Read(stream, offset, this.calculateBytePosition(record + 1) - offset);
+				using var data = new MemoryStream(snapshot ?? [], writable: false);
 				var readWords = this.readWords(data, this.device.RecordWordCount);
 
 				for (int i = 0; i < readWords.Length; i++)
@@ -326,7 +343,7 @@ namespace MixGui.Components
 				this.fields.ChangesPending = false;
 
 				this.lastReadRecord = record;
-				this.lastReadLength = stream.Length;
+				this.lastReadLength = stream?.Length ?? 0;
 				this.recordSnapshot = snapshot;
 				if (count != this.deviceRecordCount)
 					SetDeviceRecordCount(count);
@@ -362,13 +379,15 @@ namespace MixGui.Components
 
 				long offset = this.calculateBytePosition(this.lastReadRecord);
 				long end = this.calculateBytePosition(this.lastReadRecord + 1);
+				long minimumLength = this.calculateRecordCount == null ? this.calculateBytePosition(this.deviceRecordCount) : 0;
 				using (Device.BeginFileEdit())
 				{
 					this.recordSnapshot = BinaryDeviceFile.WriteRecord(Device.FilePath, offset, end - offset,
-						stream => this.writeWords(stream, Device.RecordWordCount, this.recordEditWords), this.lastReadLength, this.recordSnapshot);
+						stream => this.writeWords(stream, Device.RecordWordCount, this.recordEditWords), this.lastReadLength, this.recordSnapshot,
+						createOnly: this.recordSnapshot == null, minimumLength: minimumLength);
 				}
 
-				this.lastReadLength = Math.Max(this.lastReadLength, end);
+				this.lastReadLength = Math.Max(this.lastReadLength, Math.Max(end, minimumLength));
 				for (int i = 0; i < this.recordReadWords.Length; i++)
 					this.recordReadWords[i].CopyValueFrom(this.recordEditWords[i]);
 

@@ -160,6 +160,39 @@ public sealed class BinaryDeviceFileTests : IDisposable
 	});
 
 	[Fact]
+	public void FirstSaveRefusesToReplaceAFileCreatedAfterRefresh()
+	{
+		var original = CreateFile(1);
+		Assert.ThrowsAny<IOException>(() => BinaryDeviceFile.WriteRecord(PathName, 0, RecordSize,
+			stream => stream.Write(new byte[RecordSize]), createOnly: true));
+		Assert.Equal(original, File.ReadAllBytes(PathName));
+		Assert.Single(directory.GetFiles());
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public Task DiskRefreshDoesNotCreateOrExtendUntilSave(bool existing) => UiThread.Run(() =>
+	{
+		if (existing)
+			File.WriteAllBytes(PathName, new byte[RecordSize]);
+		using var editor = new BinaryFileDeviceEditor();
+		editor.Initialize(DiskDevice.SectorCount, DiskDevice.WordsPerSector, DiskDevice.OpenStream,
+			DiskDevice.CalculateBytePosition, BinaryReadStep.ReadWords, BinaryWriteStep.WriteWords);
+		Assert.True(editor.SetDevice(new DiskDevice(8) { FilePath = PathName }));
+		editor.UpdateSettings();
+		Assert.Equal(existing, File.Exists(PathName));
+		if (existing)
+			Assert.Equal(RecordSize, new FileInfo(PathName).Length);
+		var input = (LongValueTextBox)editor.Controls.Find("LongValueTextBox", true).First();
+		input.Text = "42";
+		Assert.True(editor.SaveCurrentSector());
+		Assert.Equal(DiskDevice.CalculateBytePosition(DiskDevice.SectorCount), new FileInfo(PathName).Length);
+		using var stream = File.OpenRead(PathName);
+		Assert.Equal(42, BinaryReadStep.ReadWords(stream, 1)[0].LongValue);
+	});
+
+	[Fact]
 	public void ActiveWriterBlocksEdits()
 	{
 		var original = CreateFile(2);

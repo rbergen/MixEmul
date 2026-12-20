@@ -42,7 +42,7 @@ namespace MixGui.Components
 		{
 			InitializeComponent();
 			this.fields = new(this.saveButton, this.revertButton, this.readOnlyCheckBox);
-			this.monitor = new DeviceFileMonitor(this, () => this.fields.ChangesPending || LoadRecords(LoadErrorHandlingMode.RetryOnError));
+			this.monitor = new DeviceFileMonitor(this, () => LoadRecords(LoadErrorHandlingMode.RetryOnError), () => this.fields.ChangesPending);
 			this.components.Add(this.monitor);
 			this.mixByteCollectionEditorList.BeforeScroll += this.fields.Commit;
 

@@ -5,7 +5,8 @@ namespace MixGui.Utils;
 
 internal static class BinaryDeviceFile
 {
-	public static byte[] WriteRecord(string path, long offset, long recordSize, Action<Stream> write, long? expectedLength = null, byte[] expectedRecord = null)
+	public static byte[] WriteRecord(string path, long offset, long recordSize, Action<Stream> write,
+		long? expectedLength = null, byte[] expectedRecord = null, bool createOnly = false, long minimumLength = 0)
 	{
 		ArgumentOutOfRangeException.ThrowIfNegative(offset);
 		ArgumentOutOfRangeException.ThrowIfNegativeOrZero(recordSize);
@@ -14,15 +15,17 @@ internal static class BinaryDeviceFile
 		if (record.Length != recordSize)
 			throw new InvalidDataException($"Expected {recordSize} bytes for a record, received {record.Length}.");
 
-		using var source = DeviceFileSnapshot.OpenVerified(path, expectedLength, offset, expectedRecord);
+		using var source = createOnly ? null : DeviceFileSnapshot.OpenVerified(path, expectedLength, offset, expectedRecord);
 		var saved = record.ToArray();
 
 		FileReplacement.Write(path, destination =>
 		{
-			source.CopyTo(destination);
+			source?.CopyTo(destination);
+			if (destination.Length < minimumLength)
+				destination.SetLength(minimumLength);
 			destination.Position = offset;
 			destination.Write(saved);
-		}, original: source);
+		}, createOnly: createOnly, original: source);
 		return saved;
 	}
 

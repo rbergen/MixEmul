@@ -67,7 +67,7 @@ namespace MixLib.Device
 			try
 			{
 				long size = CalculateBytePosition(SectorCount);
-				if (stream.Length < size)
+				if (stream.CanWrite && stream.Length < size)
 					stream.SetLength(size);
 
 				return stream;

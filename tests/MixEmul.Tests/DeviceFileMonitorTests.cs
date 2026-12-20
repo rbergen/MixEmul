@@ -7,6 +7,7 @@ using System.Windows.Forms;
 using MixGui.Components;
 using MixLib;
 using MixLib.Device;
+using MixLib.Device.Step;
 using Xunit;
 
 namespace MixEmul.Tests;
@@ -38,6 +39,11 @@ public sealed class DeviceFileMonitorTests : IDisposable
 		PumpFor(150);
 		Assert.Equal(6, attempts);
 		Assert.Equal(thread, callbackThread);
+
+		File.AppendAllText(path, "B");
+		PumpUntil(() => attempts >= 12);
+		PumpFor(100);
+		Assert.Equal(12, attempts);
 	});
 
 	[Fact]
@@ -54,8 +60,6 @@ public sealed class DeviceFileMonitorTests : IDisposable
 		PumpUntil(() => attempts == 1);
 		monitor.Watch(second, 50);
 		File.AppendAllText(first, "B");
-		using (monitor.Pause())
-			File.WriteAllText(second, "C");
 		PumpFor(200);
 		Assert.Equal(1, attempts);
 		File.AppendAllText(second, "D");
@@ -64,6 +68,105 @@ public sealed class DeviceFileMonitorTests : IDisposable
 		File.AppendAllText(second, "E");
 		PumpFor(150);
 		Assert.Equal(2, attempts);
+	});
+
+	[Fact]
+	public Task HandleCreationReconcilesMissedChangesWithoutSpendingRetriesOnDrafts() => UiThread.Run(() =>
+	{
+		using var owner = new Control();
+		string path = Path.Combine(directory.FullName, "test.mixdev");
+		bool editing = true;
+		int attempts = 0;
+		using var monitor = new DeviceFileMonitor(owner, () => ++attempts == 6, () => editing);
+		monitor.Watch(path, 30);
+		File.WriteAllText(path, "CHANGED");
+		_ = owner.Handle;
+		PumpFor(300);
+		Assert.Equal(0, attempts);
+		editing = false;
+		PumpUntil(() => attempts == 6);
+		PumpFor(100);
+		Assert.Equal(6, attempts);
+	});
+
+	[Fact]
+	public Task PausedBurstRefreshesOnceAfterOutermostOperation() => UiThread.Run(() =>
+	{
+		using var owner = new Control();
+		_ = owner.Handle;
+		string path = Path.Combine(directory.FullName, "test.mixdev");
+		int calls = 0;
+		using var monitor = new DeviceFileMonitor(owner, () => { calls++; return true; });
+		monitor.Watch(path, 40);
+		using (monitor.Pause())
+		{
+			using (monitor.Pause())
+				File.WriteAllText(path, "A");
+			for (int i = 0; i < 10; i++)
+				File.AppendAllText(path, "B");
+			PumpFor(180);
+			Assert.Equal(0, calls);
+		}
+		PumpUntil(() => calls > 0);
+		PumpFor(120);
+		Assert.Equal(1, calls);
+	});
+
+	[Fact]
+	public Task MissingDirectoryRecoversAndWatchesLaterChanges() => UiThread.Run(() =>
+	{
+		using var owner = new Control();
+		_ = owner.Handle;
+		string folder = Path.Combine(directory.FullName, "later");
+		string path = Path.Combine(folder, "test.mixdev");
+		int calls = 0;
+		using var monitor = new DeviceFileMonitor(owner, () => { calls++; return true; });
+		monitor.Watch(path, 40);
+		Directory.CreateDirectory(folder);
+		File.WriteAllText(path, "A");
+		PumpUntil(() => calls > 0);
+		File.AppendAllText(path, "B");
+		PumpUntil(() => calls > 1);
+	});
+
+	[Fact]
+	public Task TapeDeletionClearsTheViewWithoutRecreatingTheFile() => UiThread.Run(() =>
+	{
+		string path = Path.Combine(directory.FullName, "tape.mixdev");
+		File.WriteAllBytes(path, new byte[TapeDevice.CalculateBytePosition(2)]);
+		using var editor = new BinaryFileDeviceEditor();
+		editor.Initialize(TapeDevice.CalculateRecordCount, TapeDevice.WordsPerRecord, FileBasedDevice.OpenStream,
+			TapeDevice.CalculateBytePosition, BinaryReadStep.ReadWords, BinaryWriteStep.WriteWords);
+		_ = editor.Handle;
+		Assert.True(editor.SetDevice(new TapeDevice(0) { FilePath = path }));
+		Assert.Equal(2, editor.DeviceRecordCount);
+		File.Delete(path);
+		PumpUntil(() => editor.DeviceRecordCount == 1);
+		Assert.False(File.Exists(path));
+		File.WriteAllBytes(path, new byte[TapeDevice.CalculateBytePosition(3)]);
+		PumpUntil(() => editor.DeviceRecordCount == 3);
+	});
+
+	[Fact]
+	public Task ExternalReplacementWaitsForRevertAfterConflictingSave() => UiThread.Run(() =>
+	{
+		string path = Path.Combine(directory.FullName, "cards.mixdev");
+		File.WriteAllLines(path, ["ORIGINAL"]);
+		using var editor = new TextFileDeviceEditor();
+		editor.Initialize(CardReaderDevice.BytesPerRecord, FileBasedDevice.OpenStream, TextReadStep.ReadBytes, TextWriteStep.WriteBytes);
+		Assert.True(editor.SetDevice(new CardReaderDevice(16) { FilePath = path }));
+		_ = editor.Handle;
+		((Button)editor.Controls["mAppendButton"]).PerformClick();
+		string replacement = Path.Combine(directory.FullName, "new");
+		File.WriteAllLines(replacement, ["NEW", "SECOND", "THIRD"]);
+		File.Move(replacement, path, overwrite: true);
+		PumpFor(750);
+		Assert.Equal(2, editor.DeviceRecordCount);
+		Assert.False(editor.TryWriteRecords(out var error));
+		Assert.IsAssignableFrom<IOException>(error);
+		Assert.Equal(3, File.ReadAllLines(path).Length);
+		((Button)editor.Controls["mRevertButton"]).PerformClick();
+		PumpUntil(() => editor.DeviceRecordCount == 3);
 	});
 
 	[Fact]
