@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using MixLib.Instruction;
+using MixLib.IO;
 using MixLib.Type;
 
 namespace MixGui.Utils

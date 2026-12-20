@@ -7,7 +7,7 @@ using Microsoft.Win32.SafeHandles;
 namespace MixLib.Device;
 
 // Windows file IDs are comparable while the original handle stays open.
-public readonly record struct DeviceFileIdentity(ulong Volume, ulong Index, ulong High = 0)
+internal readonly record struct DeviceFileIdentity(ulong Volume, ulong Index, ulong High = 0)
 {
 	public static DeviceFileIdentity Read(SafeFileHandle handle, out uint links)
 	{

@@ -1,12 +1,12 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
-using MixGui.Utils;
 using MixLib;
 using MixLib.Device;
+using MixLib.IO;
 using Xunit;
 
-namespace MixEmul.Tests;
+namespace MixLib.Tests;
 
 public sealed class DeviceFilePublicationTests : IDisposable
 {
@@ -41,7 +41,7 @@ public sealed class DeviceFilePublicationTests : IDisposable
 		Assert.True(CreateHardLink(Alias, Deck, IntPtr.Zero));
 		using var source = File.OpenRead(Deck);
 
-		Assert.ThrowsAny<IOException>(() => FileReplacement.Write(Deck, stream => stream.Write("EDIT"u8), original: source));
+		Assert.ThrowsAny<IOException>(() => FileReplacement.WriteDevice(Deck, stream => stream.Write("EDIT"u8), original: source));
 
 		Assert.Equal("ORIGINAL", File.ReadAllText(Deck));
 		Assert.Equal("ORIGINAL", File.ReadAllText(Alias));
@@ -55,7 +55,7 @@ public sealed class DeviceFilePublicationTests : IDisposable
 		using var source = new HandoffStream(Deck, () =>
 			conflict = Record.Exception(() => File.WriteAllText(Deck, "EXTERNAL")));
 
-		FileReplacement.Write(Deck, stream => stream.Write("EDIT"u8), original: source);
+		FileReplacement.WriteDevice(Deck, stream => stream.Write("EDIT"u8), original: source);
 
 		Assert.IsAssignableFrom<IOException>(conflict);
 		Assert.Equal("EDIT", File.ReadAllText(Deck));
@@ -70,7 +70,7 @@ public sealed class DeviceFilePublicationTests : IDisposable
 		using var source = new HandoffStream(Deck, () => File.Replace(Alias, Deck, null));
 
 		var error = Assert.ThrowsAny<IOException>(() =>
-			FileReplacement.Write(Deck, stream => stream.Write("EDIT"u8), original: source));
+			FileReplacement.WriteDevice(Deck, stream => stream.Write("EDIT"u8), original: source));
 
 		Assert.Equal("EDIT", File.ReadAllText(Deck));
 		var backup = Assert.Single(directory.GetFiles("*.bak"));
@@ -90,7 +90,7 @@ public sealed class DeviceFilePublicationTests : IDisposable
 		});
 
 		var error = Assert.ThrowsAny<IOException>(() =>
-			FileReplacement.Write(Deck, stream => stream.Write("EDIT"u8), original: source));
+			FileReplacement.WriteDevice(Deck, stream => stream.Write("EDIT"u8), original: source));
 
 		var backup = Assert.Single(directory.GetFiles());
 		Assert.Equal("ORIGINAL", File.ReadAllText(backup.FullName));
@@ -117,7 +117,7 @@ public sealed class DeviceFilePublicationTests : IDisposable
 		}
 
 		using var source = File.OpenRead(Alias);
-		Assert.ThrowsAny<IOException>(() => FileReplacement.Write(Alias, stream => stream.Write("EDIT"u8), original: source));
+		Assert.ThrowsAny<IOException>(() => FileReplacement.WriteDevice(Alias, stream => stream.Write("EDIT"u8), original: source));
 		Assert.NotNull(new FileInfo(Alias).LinkTarget);
 		Assert.Equal("ORIGINAL", File.ReadAllText(Deck));
 	}
@@ -134,14 +134,14 @@ public sealed class DeviceFilePublicationTests : IDisposable
 			string other = Path.Combine(scratch.FullName, "other");
 			File.WriteAllText(path, "ORIGINAL");
 			using (var original = File.OpenRead(path))
-				FileReplacement.Write(path, stream => stream.Write("FIRST"u8), original: original);
+				FileReplacement.WriteDevice(path, stream => stream.Write("FIRST"u8), original: original);
 			Assert.Equal("FIRST", File.ReadAllText(path));
 			Assert.Single(scratch.GetFiles());
 
 			File.WriteAllText(other, "EXTERNAL");
 			using var source = new HandoffStream(path, () => File.Replace(other, path, null));
 			var error = Assert.ThrowsAny<IOException>(() =>
-				FileReplacement.Write(path, stream => stream.Write("EDIT"u8), original: source));
+				FileReplacement.WriteDevice(path, stream => stream.Write("EDIT"u8), original: source));
 			Assert.Equal("EDIT", File.ReadAllText(path));
 			var backup = Assert.Single(scratch.GetFiles("*.bak"));
 			Assert.Contains(backup.FullName, error.Message);

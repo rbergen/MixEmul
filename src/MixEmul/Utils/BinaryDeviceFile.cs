@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using MixLib.IO;
 
 namespace MixGui.Utils;
 
@@ -18,14 +19,14 @@ internal static class BinaryDeviceFile
 		using var source = createOnly ? null : DeviceFileSnapshot.OpenVerified(path, expectedLength, offset, expectedRecord);
 		var saved = record.ToArray();
 
-		FileReplacement.Write(path, destination =>
+		FileReplacement.WriteDevice(path, destination =>
 		{
 			source?.CopyTo(destination);
 			if (destination.Length < minimumLength)
 				destination.SetLength(minimumLength);
 			destination.Position = offset;
 			destination.Write(saved);
-		}, createOnly: createOnly, original: source);
+		}, original: source);
 		return saved;
 	}
 
@@ -36,7 +37,7 @@ internal static class BinaryDeviceFile
 
 		using var source = DeviceFileSnapshot.OpenVerified(path, expectedLength, newLength, expectedRecord);
 
-		FileReplacement.Write(path, destination =>
+		FileReplacement.WriteDevice(path, destination =>
 		{
 			source.CopyTo(destination);
 			destination.SetLength(newLength);

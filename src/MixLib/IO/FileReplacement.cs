@@ -2,12 +2,24 @@ using System;
 using System.IO;
 using MixLib.Device;
 
-namespace MixGui.Utils;
+namespace MixLib.IO;
 
-internal static class FileReplacement
+public static class FileReplacement
 {
+	/// <summary>Stages a complete file before replacing an ordinary output such as a configuration or deck.</summary>
+	public static void Write(string path, Action<Stream> write)
+		=> Stage(path, write, null, null, createOnly: false);
+
+	/// <summary>
+	/// Publishes a device edit. Pass the original read handle held since validation, or null
+	/// to require a new file. Publication closes the original before the final rename.
+	/// The caller must dispose the handle even if staging fails.
+	/// </summary>
+	public static void WriteDevice(string path, Action<Stream> write, FileStream original, Func<string, FileStream> create = null)
+		=> Stage(path, write, create, original, createOnly: original == null);
+
 	// Keep the temporary file on the same volume and close it before publishing.
-	public static void Write(string path, Action<Stream> write, Func<string, FileStream> create = null, bool createOnly = false, FileStream original = null)
+	private static void Stage(string path, Action<Stream> write, Func<string, FileStream> create, FileStream original, bool createOnly)
 	{
 		string destination = Path.GetFullPath(path);
 		string temporary = Path.Combine(Path.GetDirectoryName(destination), Path.GetRandomFileName());

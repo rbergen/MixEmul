@@ -22,7 +22,9 @@ namespace MixGui.Components
 		private int lastSelectedDisk;
 		private int lastSelectedTape;
 
-		public DeviceEditorForm(Devices devices = null, Action<LogLine> log = null)
+		public DeviceEditorForm(Devices devices = null) : this(devices, null) { }
+
+		internal DeviceEditorForm(Devices devices, Action<LogLine> log)
 		{
 			InitializeComponent();
 

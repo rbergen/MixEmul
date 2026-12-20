@@ -5,6 +5,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows.Forms;
 using MixGui.Utils;
+using MixLib.IO;
 using MixLib.Device.Settings;
 
 namespace MixGui.Settings

@@ -7,6 +7,7 @@ using System.Windows.Forms;
 using MixGui.Settings;
 using MixGui.Utils;
 using MixLib.Device;
+using MixLib.IO;
 using MixLib.Type;
 
 namespace MixGui.Components
@@ -354,9 +355,8 @@ namespace MixGui.Components
 				{
 					using var source = this.fileSnapshot == null ? null :
 						DeviceFileSnapshot.OpenVerified(Device.FilePath, this.fileSnapshot.Length, 0, this.fileSnapshot);
-					FileReplacement.Write(Device.FilePath, stream => stream.Write(saved),
-						path => this.openStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None),
-						createOnly: this.fileSnapshot == null, original: source);
+					FileReplacement.WriteDevice(Device.FilePath, stream => stream.Write(saved), source,
+						path => this.openStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None));
 				}
 				this.fileSnapshot = saved;
 
@@ -486,7 +486,7 @@ namespace MixGui.Components
 				using var original = File.Exists(Device.FilePath)
 					? DeviceFileSnapshot.OpenVerified(Device.FilePath, null, 0, null)
 					: null;
-				FileReplacement.Write(Device.FilePath, source.CopyTo, createOnly: original == null, original: original);
+				FileReplacement.WriteDevice(Device.FilePath, source.CopyTo, original);
 				Device.Reset();
 			}
 			LoadRecords();
