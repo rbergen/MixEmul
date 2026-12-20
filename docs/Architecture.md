@@ -64,7 +64,7 @@ The programs have different relationships to the machine. Control code uses the 
 
 ## 2. Assemble, inspect and load
 
-**File → Enter program** (Ctrl+O) starts with a blank MIXAL editor. Within the dialog, **New** (Ctrl+N) starts over, **Open...** (Ctrl+O) reads a source file and **Save...** (Ctrl+S) saves the current source, including unfinished drafts. The save dialog defaults to the last opened or saved file.
+**File → New...** (Ctrl+N) starts a blank MIXAL program. **File → Open...** (Ctrl+O) opens an existing file in the assembly preview. Both shortcuts also work inside the editor. **Save...** (Ctrl+S) below the source is enabled whenever the text differs from the new, opened or last saved version, including unfinished drafts. The save dialog defaults to the last opened or saved file.
 
 The dialog uses `ProgramLoader.ReadProgram` to read the file and `ProgramLoader.AssembleSource` to assemble the draft with the active instruction set. The assembler can return useful information even when it cannot supply an executable program.
 

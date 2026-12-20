@@ -112,6 +112,9 @@ public class InstructionSettingsTests : IDisposable
 		Assert.StartsWith("{", source.Text);
 		var list = Find<ListView>(dialog, "mFindingsListView");
 		var save = Find<Button>(dialog, "saveJson");
+		Assert.False(save.Enabled);
+		Assert.Equal(open.PointToScreen(default).X, save.PointToScreen(default).X);
+		dialog.ShowFile("other.json", """{"instructions":["FLOT"]}""");
 		Assert.True(save.Enabled);
 		dialog.ShowFile("import.json", """
 			{
@@ -150,7 +153,7 @@ public class InstructionSettingsTests : IDisposable
 		draft.Text = """{"instructions":["FIX"]}""";
 		Assert.False(save.Enabled);
 		edit.PerformClick();
-		Assert.True(save.Enabled);
+		Assert.False(save.Enabled);
 		Assert.Empty(list.Items);
 		int oldWidth = path.Width;
 		var split = dialog.Controls.OfType<SplitContainer>().Single();
@@ -160,7 +163,7 @@ public class InstructionSettingsTests : IDisposable
 		Application.DoEvents();
 		Assert.True(path.Width < oldWidth);
 		Assert.Equal(open.PointToScreen(default).X, reload.PointToScreen(default).X);
-		Assert.True(Assert.IsType<NumberedSource>(source.Parent).Height >= split.Panel1MinSize);
+		Assert.True(Assert.IsType<NumberedSource>(source.Parent).Height >= split.Panel1MinSize - 28);
 		Assert.True(save.Visible);
 		dialog.ShowFile("invalid.json", "{\n  \"instructions\": [}");
 		Assert.False(save.Enabled);

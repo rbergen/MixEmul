@@ -13,19 +13,39 @@ internal static class SourceDialogLayout
 	public static Button ActionButton(string name, string text)
 		=> new() { Name = name, Text = text, FlatStyle = FlatStyle.Flat, Size = new Size(62, ButtonHeight), UseVisualStyleBackColor = true };
 
-	public static SplitContainer CreateSplit(Control listing, NumberedSource draft, AssemblyFindingListView findings, params Button[] actions)
+	public static TextBox FileBox(string name)
+		=> new() { Name = name, ReadOnly = true, BorderStyle = BorderStyle.None, Dock = DockStyle.Fill };
+
+	public static Control PathRow(string caption, TextBox path, Button button, DockStyle dock)
+	{
+		var padding = dock == DockStyle.Bottom
+			? new Padding(8, ButtonGap, RightMargin, 0)
+			: new Padding(8, 0, RightMargin, ButtonGap);
+		var row = new Panel { Dock = dock, Height = ButtonHeight + ButtonGap, Padding = padding };
+		var field = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 4, ColumnGap, 0) };
+		field.Controls.Add(path);
+		var label = new Label { Text = caption, Dock = DockStyle.Left, Width = 54, TextAlign = ContentAlignment.MiddleLeft };
+		button.Dock = DockStyle.Right;
+		row.Controls.AddRange([field, label, button]);
+		return row;
+	}
+
+	public static SplitContainer CreateSplit(Control listing, NumberedSource draft, AssemblyFindingListView findings,
+		TextBox path, Button save, params Button[] actions)
 	{
 		int width = actions[0].Width;
-		int resultsHeight = actions.Length * (ButtonHeight + ButtonGap) - ButtonGap + 1;
+		int stackHeight = actions.Length * (ButtonHeight + ButtonGap) - ButtonGap + 1;
+		int resultsHeight = System.Math.Max(80, stackHeight);
 		var split = new SplitContainer
 		{
 			Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, FixedPanel = FixedPanel.Panel2,
 			Size = new Size(568, 400), SplitterWidth = 8, SplitterDistance = 400 - 8 - resultsHeight,
 			Panel1MinSize = 100, Panel2MinSize = resultsHeight, TabStop = false
 		};
-		split.Panel1.Controls.AddRange([listing, draft]);
+		var footer = PathRow("Save to:", path, save, DockStyle.Bottom);
+		split.Panel1.Controls.AddRange([listing, draft, footer]);
 		var buttons = new Panel { Dock = DockStyle.Right, Size = new Size(width + ColumnGap + RightMargin, resultsHeight) };
-		int top = 0;
+		int top = resultsHeight - stackHeight;
 		foreach (var button in actions)
 		{
 			button.Location = new Point(ColumnGap, top);

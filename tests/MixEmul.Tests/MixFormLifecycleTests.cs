@@ -44,6 +44,19 @@ public class MixFormLifecycleTests
 	private static T Find<T>(Control parent, string name) where T : Control
 		=> Assert.IsAssignableFrom<T>(Assert.Single(parent.Controls.Find(name, true)));
 
+	[Fact]
+	public Task FileMenuOffersSeparateNewAndOpenShortcuts() => WithForm(form =>
+	{
+		var menu = Find<MenuStrip>(form, "mMainMenuStrip");
+		var file = Assert.IsType<ToolStripMenuItem>(menu.Items["mFileToolStripMenuItem"]);
+		var create = Assert.IsType<ToolStripMenuItem>(file.DropDownItems[0]);
+		var open = Assert.IsType<ToolStripMenuItem>(file.DropDownItems[1]);
+		Assert.Equal("&New...", create.Text);
+		Assert.Equal(Keys.Control | Keys.N, create.ShortcutKeys);
+		Assert.Equal("&Open...", open.Text);
+		Assert.Equal(Keys.Control | Keys.O, open.ShortcutKeys);
+	});
+
 	[Theory]
 	[InlineData("""{"instructions":["FIX"]}""", 2)]
 	[InlineData("""{"instructions":["FIX","ADD"]}""", 1)]

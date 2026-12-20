@@ -30,7 +30,8 @@ namespace MixGui.Components
 			Title = "Specify export file name"
 		};
 		private const string SourceFilter = "MIXAL program (*.mixal)|*.mixal|All files (*.*)|*.*";
-		private readonly TextBox pathBox = new() { Name = "sourcePath", ReadOnly = true, Dock = DockStyle.Fill, BorderStyle = BorderStyle.None };
+		private readonly TextBox pathBox = FileBox("sourcePath");
+		private readonly Button saveButton = ActionButton("saveSource", "&Save...");
 		private readonly Func<string, string> chooseSavePath;
 		private readonly Func<string> chooseOpenPath;
 		private Dictionary<int, ParsedSourceLine> parsedLines = [];
@@ -47,7 +48,7 @@ namespace MixGui.Components
 		internal SourceAndFindingsForm(Func<string, bool> confirmSave, Func<string, string> chooseSavePath = null, Func<string> chooseOpenPath = null)
 		{
 			this.chooseSavePath = chooseSavePath ?? ChooseSavePath;
-			this.chooseOpenPath = chooseOpenPath ?? ChooseOpenPath;
+			this.chooseOpenPath = chooseOpenPath;
 			this.confirmSave = confirmSave ?? (_ => MessageBox.Show(this, "Assembly succeeded. Save the changed program?",
 				"Save MIXAL source", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes);
 			SuspendLayout();
@@ -66,8 +67,11 @@ namespace MixGui.Components
 			CancelButton = close;
 			this.loadButton.DialogResult = DialogResult.OK;
 			var split = CreateSplit(this.sourceControl, this.draft, this.findingListView,
-				this.editButton, this.loadButton, this.exportButton, close);
-			Controls.AddRange([split, strip, CreateFileRow()]);
+				this.pathBox, this.saveButton, this.editButton, this.loadButton, this.exportButton, close);
+			Controls.AddRange([split, strip]);
+			this.saveButton.Enabled = false;
+			this.saveButton.Click += (_, _) => SaveSource();
+			this.draft.Input.TextChanged += (_, _) => UpdateSaveButton();
 			ResumeLayout(true);
 			this.editButton.Click += (_, _) => ToggleEdit();
 			this.exportButton.Click += ExportButton_Click;
@@ -75,32 +79,18 @@ namespace MixGui.Components
 			this.findingListView.SelectionChanged += FindingListView_SelectionChanged;
 		}
 
-		private Control CreateFileRow()
-		{
-			var row = new Panel { Dock = DockStyle.Top, Height = 36, Padding = new Padding(8, 8, RightMargin, ButtonGap) };
-			var field = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 4, ColumnGap, 0) };
-			field.Controls.Add(this.pathBox);
-			var create = ActionButton("newSource", "&New");
-			var open = ActionButton("openSource", "&Open...");
-			var save = ActionButton("saveSource", "&Save...");
-			var buttons = new Panel { Dock = DockStyle.Right, Width = 3 * save.Width + 2 * ColumnGap };
-			open.Left = create.Right + ColumnGap;
-			save.Left = open.Right + ColumnGap;
-			buttons.Controls.AddRange([create, open, save]);
-			row.Controls.AddRange([field, buttons]);
-			create.Click += (_, _) => NewSource();
-			open.Click += (_, _) => OpenSource();
-			save.Click += (_, _) => SaveSource();
-			return row;
-		}
+		private void UpdateSaveButton()
+			=> this.saveButton.Enabled = this.source != null && this.editButton.Enabled && DraftText != this.source.Text;
 
 		protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
 		{
 			switch (keyData)
 			{
 				case Keys.Control | Keys.N: NewSource(); return true;
-				case Keys.Control | Keys.O: OpenSource(); return true;
-				case Keys.Control | Keys.S: SaveSource(); return true;
+				case Keys.Control | Keys.O:
+					if (CanReplace()) OpenSource(this, this.loader);
+					return true;
+				case Keys.Control | Keys.S: this.saveButton.PerformClick(); return true;
 				default: return base.ProcessCmdKey(ref msg, keyData);
 			}
 		}
@@ -111,14 +101,14 @@ namespace MixGui.Components
 				StartProgram(this.loader);
 		}
 
-		private string ChooseOpenPath()
+		private string ChooseOpenPath(IWin32Window owner)
 		{
 			using var dialog = new OpenFileDialog
 			{
 				Filter = SourceFilter, Title = "Open MIXAL source", RestoreDirectory = true,
 				InitialDirectory = Path.GetDirectoryName(SourcePath)
 			};
-			return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
+			return dialog.ShowDialog(owner) == DialogResult.OK ? dialog.FileName : null;
 		}
 
 		private string ChooseSavePath(string path)
@@ -131,17 +121,19 @@ namespace MixGui.Components
 			return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
 		}
 
-		private void OpenSource()
+		internal bool OpenSource(IWin32Window owner, ProgramLoader loader)
 		{
-			if (!CanReplace() || this.chooseOpenPath() is not string path)
-				return;
-			var loaded = this.loader.ReadProgram(path);
+			string path = this.chooseOpenPath == null ? ChooseOpenPath(owner) : this.chooseOpenPath();
+			if (path == null)
+				return false;
+			var loaded = loader.ReadProgram(path);
 			if (loaded == null || loaded.Text.Contains('\0'))
 			{
-				MessageBox.Show(this, "Unable to read the selected file as MIXAL text.", Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
-				return;
+				MessageBox.Show(owner, "Unable to read the selected file as MIXAL text.", Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+				return false;
 			}
-			SetSource(loaded, this.loader);
+			SetSource(loaded, loader);
+			return true;
 		}
 
 		private bool SaveSource()
@@ -152,6 +144,7 @@ namespace MixGui.Components
 			{
 				this.source.Save(path, DraftText);
 				this.pathBox.Text = SourcePath;
+				UpdateSaveButton();
 				this.declinedText = null;
 				return true;
 			}
@@ -237,7 +230,8 @@ namespace MixGui.Components
 			this.declinedText = null;
 			// A native text box would silently truncate the source at a NUL.
 			this.editButton.Enabled = !source.Text.Contains('\0');
-			this.draft.Input.Text = this.editButton.Enabled ? source.Text : string.Empty;
+			this.draft.Input.Text = this.editButton.Enabled ? source.Text.Replace("\r\n", "\n") : string.Empty;
+			UpdateSaveButton();
 			this.draft.Input.ClearUndo();
 			this.draft.Input.Select(0, 0);
 		}

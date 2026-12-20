@@ -22,7 +22,7 @@ internal sealed class InstructionSettingsForm : Form
 	private readonly CheckedListBox choices = new() { Name = "declarations", Dock = DockStyle.Fill, CheckOnClick = true, BorderStyle = BorderStyle.FixedSingle, IntegralHeight = false };
 	private readonly Panel declarations = new() { Dock = DockStyle.Top, Height = 80, Padding = new Padding(8, 0, RightMargin, ButtonGap) };
 	private readonly TextBox sourcePath = FileBox("sourcePath");
-	private readonly Control sourceRow;
+	private string initialJson;
 	private bool editing;
 	private bool valid;
 
@@ -42,12 +42,14 @@ internal sealed class InstructionSettingsForm : Form
 		var close = ActionButton("close", "&Close");
 		close.DialogResult = DialogResult.Cancel;
 		CancelButton = close;
-		var split = CreateSplit(this.listing, this.draft, this.findings, this.edit, this.save, close);
+		var path = FileBox("configurationPath");
+		path.Text = settings.PathForSave;
+		var split = CreateSplit(this.listing, this.draft, this.findings, path, this.save, this.edit, close);
 		this.findings.SeverityImageList = severityImages;
 		this.draft.BindFindings(this.findings, () =>
 		{
 			var errors = InstructionJsonView.ValidateDraft(this.draft.Input.Text);
-			this.status.Text = errors.Count == 0 ? "No errors. Click Parse to enable saving."
+			this.status.Text = errors.Count == 0 ? "No errors. Click Parse to review changes."
 				: $"Editing JSON. Errors found: {errors.Count}.";
 			return errors;
 		});
@@ -61,12 +63,7 @@ internal sealed class InstructionSettingsForm : Form
 
 		var open = ActionButton("openJson", "&Open...");
 		open.Click += (_, _) => OpenFile();
-		var path = FileBox("configurationPath");
-		path.Text = settings.PathForSave;
-		this.sourceRow = PathRow("Loaded from:", this.sourcePath, null);
-		this.sourceRow.Visible = false;
-		Controls.AddRange([split, strip, this.declarations, this.sourceRow,
-			PathRow("Save to:", path, open), CreateModuleRow(configuration, reload)]);
+		Controls.AddRange([split, strip, this.declarations, PathRow("Source:", this.sourcePath, open, DockStyle.Top), CreateModuleRow(configuration, reload)]);
 		AddDeclarationControls();
 		RefreshDeclarations();
 		this.save.Enabled = false;
@@ -80,27 +77,20 @@ internal sealed class InstructionSettingsForm : Form
 		Shown += (_, _) => TryAction(() =>
 		{
 			string json = settings.Read(out string file);
+			this.initialJson = json.ReplaceLineEndings("\n");
 			ShowFile(file, json);
 		});
 		ResumeLayout(true);
 	}
 
-	private static TextBox FileBox(string name)
-		=> new() { Name = name, ReadOnly = true, BorderStyle = BorderStyle.None, Dock = DockStyle.Fill };
-
-	private static Control PathRow(string label, TextBox path, Button button)
+	protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
 	{
-		var row = new Panel { Dock = DockStyle.Top, Height = ButtonHeight + ButtonGap, Padding = new Padding(8, 0, RightMargin, ButtonGap) };
-		var field = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 4, ColumnGap, 0) };
-		field.Controls.Add(path);
-		row.Controls.Add(field);
-		row.Controls.Add(new Label { Text = label, Width = 82, Dock = DockStyle.Left, TextAlign = ContentAlignment.MiddleLeft });
-		if (button != null)
+		switch (keyData)
 		{
-			button.Dock = DockStyle.Right;
-			row.Controls.Add(button);
+			case Keys.Control | Keys.O: OpenFile(); return true;
+			case Keys.Control | Keys.S: this.save.PerformClick(); return true;
+			default: return base.ProcessCmdKey(ref msg, keyData);
 		}
-		return row;
 	}
 
 	private Control CreateModuleRow(Configuration configuration, Func<IWin32Window, bool> reload)
@@ -145,7 +135,7 @@ internal sealed class InstructionSettingsForm : Form
 		{
 			var selected = this.choices.CheckedItems.Cast<ModuleDeclaration>().ToArray();
 			var candidate = InstructionConfiguration.Append(this.draft.Input.Text, selected.Select(item => item.Definition));
-			this.draft.Input.Text = candidate.ReplaceLineEndings();
+			this.draft.Input.Text = candidate.ReplaceLineEndings("\n");
 			ParseDraft();
 			foreach (var item in selected)
 				this.choices.SetItemChecked(this.choices.Items.IndexOf(item), false);
@@ -173,9 +163,8 @@ internal sealed class InstructionSettingsForm : Form
 		// Native text controls truncate at NUL. Never validate a truncated file as a valid draft.
 		if (json.Contains('\0'))
 			throw new System.Text.Json.JsonException("The selected file contains a NUL character.");
-		this.sourceRow.Visible = !string.Equals(path, this.settings.PathForSave, StringComparison.OrdinalIgnoreCase);
 		this.sourcePath.Text = path;
-		this.draft.Input.Text = json.ReplaceLineEndings();
+		this.draft.Input.Text = json.ReplaceLineEndings("\n");
 		this.draft.Input.Select(0, 0);
 		ParseDraft();
 	}
@@ -209,9 +198,9 @@ internal sealed class InstructionSettingsForm : Form
 		var errors = this.preview.ShowSource(this.draft.Input.Text);
 		this.findings.Findings = errors;
 		this.valid = !errors.ContainsErrors;
-		this.save.Enabled = this.valid;
+		this.save.Enabled = this.valid && this.draft.Input.Text != this.initialJson;
 		this.append.Enabled = this.valid && this.choices.CheckedItems.Count > 0;
-		this.status.Text = this.valid ? "No errors. Saved changes take effect after restart."
+		this.status.Text = this.valid ? (this.save.Enabled ? "No errors. Saved changes take effect after restart." : "No changes to save.")
 			: $"Showing {errors.Count} error{(errors.Count == 1 ? "" : "s")}. Select an error to locate it.";
 	}
 

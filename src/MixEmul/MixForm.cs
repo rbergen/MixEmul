@@ -212,14 +212,21 @@ namespace MixGui
 			base.Dispose(disposing);
 		}
 
-		private void EnterProgram()
+		private void EnterProgram(bool open)
 		{
 			this.sourceAndFindingsForm ??= new SourceAndFindingsForm
 			{
 				SeverityImageList = this.severityImageList
 			};
 
-			this.sourceAndFindingsForm.StartProgram(this.programLoader);
+			if (open)
+			{
+				if (!this.sourceAndFindingsForm.OpenSource(this, this.programLoader))
+					return;
+			}
+			else
+				this.sourceAndFindingsForm.StartProgram(this.programLoader);
+
 			if (this.sourceAndFindingsForm.ShowDialog(this) != DialogResult.OK || this.sourceAndFindingsForm.Result is not { Instances: not null } result)
 				return;
 
@@ -340,6 +347,7 @@ namespace MixGui
 				foreach (MemoryEditor editor in MemoryEditors)
 					editor.ReadOnly = this.readOnly;
 
+				this.newProgramToolStripMenuItem.Enabled = !this.readOnly;
 				this.openProgramToolStripMenuItem.Enabled = !this.readOnly;
 				this.preferencesToolStripMenuItem.Enabled = !this.readOnly;
 			}

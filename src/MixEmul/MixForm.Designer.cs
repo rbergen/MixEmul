@@ -13,6 +13,7 @@ namespace MixGui
 		private ImageList severityImageList;
 		private MenuStrip mainMenuStrip;
 		private ToolStripMenuItem fileToolStripMenuItem;
+		private ToolStripMenuItem newProgramToolStripMenuItem;
 		private ToolStripMenuItem openProgramToolStripMenuItem;
 		private ToolStripMenuItem exitToolStripMenuItem;
 		private ToolStripMenuItem toolsToolStripMenuItem;
@@ -92,6 +93,10 @@ namespace MixGui
 			this.severityImageList = new ImageList(this.components);
 			this.mainMenuStrip = new MenuStrip();
 			this.fileToolStripMenuItem = new ToolStripMenuItem();
+			this.newProgramToolStripMenuItem = new ToolStripMenuItem("&New...", null, NewProgramMenuItem_Click, Keys.Control | Keys.N)
+			{
+				Name = "mNewProgramToolStripMenuItem"
+			};
 			this.openProgramToolStripMenuItem = new ToolStripMenuItem();
 			this.exitToolStripMenuItem = new ToolStripMenuItem();
 			this.viewToolStripMenuItem = new ToolStripMenuItem();
@@ -263,6 +268,7 @@ namespace MixGui
 			// mFileToolStripMenuItem
 			//
 			this.fileToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] {
+						this.newProgramToolStripMenuItem,
 						this.openProgramToolStripMenuItem,
 						fileMenuToolStripSeparator,
 						this.exitToolStripMenuItem});
@@ -276,7 +282,7 @@ namespace MixGui
 			this.openProgramToolStripMenuItem.Name = "mOpenProgramToolStripMenuItem";
 			this.openProgramToolStripMenuItem.ShortcutKeys = (Keys.Control | Keys.O);
 			this.openProgramToolStripMenuItem.Size = new Size(204, 22);
-			this.openProgramToolStripMenuItem.Text = "&Enter program...";
+			this.openProgramToolStripMenuItem.Text = "&Open...";
 			this.openProgramToolStripMenuItem.Click += OpenProgramMenuItem_Click;
 			//
 			// mExitToolStripMenuItem

@@ -141,13 +141,17 @@ namespace MixGui
 				UpdateExecutionControls();
 		}
 
-		private void OpenProgramMenuItem_Click(object sender, EventArgs e)
+		private void NewProgramMenuItem_Click(object sender, EventArgs e) => ShowProgramEditor(open: false);
+
+		private void OpenProgramMenuItem_Click(object sender, EventArgs e) => ShowProgramEditor(open: true);
+
+		private void ShowProgramEditor(bool open)
 		{
 			var teletypeWasOnTop = DisableTeletypeOnTop();
 
 			try
 			{
-				EnterProgram();
+				EnterProgram(open);
 			}
 			finally
 			{
