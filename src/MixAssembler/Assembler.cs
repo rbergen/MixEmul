@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using MixAssembler.Finding;
 using MixAssembler.Instruction;
@@ -45,14 +44,7 @@ namespace MixAssembler
 				var instructionInstance = instruction.CreateInstance(status);
 
 				if (parsedSourceLine != null && instructionInstance != null)
-				{
-					string sourceLineText = parsedSourceLine.LocationField + new string(' ', Math.Max(Parser.MinLocLength - parsedSourceLine.LocationField.Length, 0) + Parser.FieldSpacing);
-					sourceLineText += parsedSourceLine.OpField + new string(' ', Math.Max(Parser.MinOpLength - parsedSourceLine.OpField.Length, 0) + Parser.FieldSpacing);
-					sourceLineText += parsedSourceLine.AddressField + new string(' ', Math.Max(Parser.MinAddressLength - parsedSourceLine.AddressField.Length, 0) + Parser.FieldSpacing);
-					sourceLineText += parsedSourceLine.Comment;
-
-					instructionInstance.SourceLine = sourceLineText;
-				}
+					instructionInstance.SourceLine = parsedSourceLine.Format();
 
 				if (instructionInstance != null)
 					list.Add(instructionInstance);
