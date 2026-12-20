@@ -5,7 +5,7 @@ using MixLib;
 namespace MixGui;
 
 // Called on the UI thread, including the marshalled StepPerformed callback.
-internal sealed class ExecutionController(Mix machine)
+internal sealed class ExecutionController(Mix machine, Func<bool> saveDeviceEdits = null)
 {
 	private enum State { Idle, Running, Stepping, Stopping }
 
@@ -13,10 +13,15 @@ internal sealed class ExecutionController(Mix machine)
 
 	public bool Busy => state != State.Idle;
 
-	public void Run()
+	private bool CanStart() => !Busy && (saveDeviceEdits?.Invoke() ?? true);
+
+	public void Run(bool prepareLoader = false)
 	{
-		if (Busy)
+		if (!CanStart())
 			return;
+
+		if (prepareLoader)
+			machine.PrepareLoader();
 
 		state = State.Running;
 		machine.StartRun();
@@ -24,11 +29,17 @@ internal sealed class ExecutionController(Mix machine)
 
 	public void Step()
 	{
-		if (Busy)
+		if (!CanStart())
 			return;
 
 		state = State.Stepping;
 		machine.StartStep();
+	}
+
+	public void Tick()
+	{
+		if (CanStart())
+			machine.Tick();
 	}
 
 	public void Stop()

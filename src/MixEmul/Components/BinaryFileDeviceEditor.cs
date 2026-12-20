@@ -17,9 +17,9 @@ namespace MixGui.Components
 		public delegate long CalculateRecordCountCallback(FileStream stream);
 
 		private readonly DeviceFileMonitor monitor;
+		private readonly DeviceEditorFields fields;
 
 		private FileBasedDevice device;
-		private bool changesPending;
 		private IFullWord[] recordReadWords;
 		private IFullWord[] recordEditWords;
 		private long lastReadRecord;
@@ -42,8 +42,10 @@ namespace MixGui.Components
 		public BinaryFileDeviceEditor()
 		{
 			InitializeComponent();
-			this.monitor = new DeviceFileMonitor(this, () => ChangesPending || LoadRecord(LoadErrorHandlingMode.RetryOnError));
+			this.fields = new(this.saveButton, this.revertButton, this.readOnlyCheckBox);
+			this.monitor = new DeviceFileMonitor(this, () => this.fields.ChangesPending || LoadRecord(LoadErrorHandlingMode.RetryOnError));
 			this.components.Add(this.monitor);
+			this.wordEditorList.BeforeScroll += this.fields.Commit;
 
 			this.readOnlyGap = this.recordUpDown.Top;
 			this.editorListWithButtonsHeight = this.wordEditorList.Height;
@@ -218,7 +220,7 @@ namespace MixGui.Components
 
 			this.recordUpDown.Maximum = this.deviceRecordCount - 1;
 			this.recordTrackBar.Maximum = (int)(this.deviceRecordCount - 1);
-			this.recordTrackBar.LargeChange = (int)(this.deviceRecordCount / 20);
+			this.recordTrackBar.LargeChange = Math.Max(1, (int)(this.deviceRecordCount / 20));
 
 			SetTruncateEnabledState();
 		}
@@ -228,11 +230,12 @@ namespace MixGui.Components
 
 		private IWordEditor CreateWordEditor(int index)
 		{
-			var editor = new DeviceWordEditor(index == -1 ? new FullWord(0) : this.recordEditWords[index])
+			var editor = new DeviceWordEditor(index < 0 ? new FullWord(0) : this.recordEditWords[index])
 			{
 				WordIndex = index
 			};
 
+			this.fields.Register(editor);
 			editor.ValueChanged += Editor_ValueChanged;
 
 			return editor;
@@ -241,12 +244,12 @@ namespace MixGui.Components
 		private void ProcessVisibility()
 		{
 			InitDeviceFileWatcher();
-			if (Visible && !ChangesPending)
+			if (Visible && !this.fields.ChangesPending)
 				LoadRecord();
 		}
 
 		private void Editor_ValueChanged(IWordEditor sender, Events.WordEditorValueChangedEventArgs args)
-			=> ChangesPending = true;
+			=> this.fields.ChangesPending = true;
 
 		private void LoadWordEditor(IWordEditor editor, int index)
 		{
@@ -260,7 +263,7 @@ namespace MixGui.Components
 			if (device == null || this.device == device)
 				return true;
 
-			if (ChangesPending && !WriteRecord(true))
+			if (this.fields.ChangesPending && !WriteRecord(true))
 				return false;
 
 			FileBasedDevice oldDevice = this.device;
@@ -283,27 +286,10 @@ namespace MixGui.Components
 		}
 
 		public void UpdateSettings()
-		{
-			InitDeviceFileWatcher();
-
-			if (Visible && !ChangesPending)
-				LoadRecord();
-		}
+			=> ProcessVisibility();
 
 		private void InitDeviceFileWatcher()
 			=> this.monitor.Watch(Visible ? this.device?.FilePath : null);
-
-		private bool ChangesPending
-		{
-			get => this.changesPending;
-			set
-			{
-				this.changesPending = value;
-
-				this.revertButton.Enabled = this.changesPending;
-				this.saveButton.Enabled = this.changesPending;
-			}
-		}
 
 		private bool LoadRecord(LoadErrorHandlingMode errorHandlingMode, bool refreshCount = true)
 		{
@@ -337,7 +323,7 @@ namespace MixGui.Components
 					this.recordEditWords[i].CopyValueFrom(readWords[i]);
 				}
 
-				ChangesPending = false;
+				this.fields.ChangesPending = false;
 
 				this.lastReadRecord = record;
 				this.lastReadLength = stream.Length;
@@ -363,7 +349,8 @@ namespace MixGui.Components
 
 		public bool WriteRecord(bool force)
 		{
-			if (!this.changesPending)
+			this.fields.Commit();
+			if (!this.fields.ChangesPending)
 				return true;
 
 			if (this.readOnlyCheckBox.Checked || (!force && this.lastReadRecord == this.recordUpDown.Value))
@@ -385,7 +372,7 @@ namespace MixGui.Components
 				for (int i = 0; i < this.recordReadWords.Length; i++)
 					this.recordReadWords[i].CopyValueFrom(this.recordEditWords[i]);
 
-				ChangesPending = false;
+				this.fields.ChangesPending = false;
 			}
 			catch (Exception ex)
 			{
@@ -438,7 +425,7 @@ namespace MixGui.Components
 		}
 
 		private void FirstWordTextBox_ValueChanged(LongValueTextBox source, LongValueTextBox.ValueChangedEventArgs args)
-			=> this.wordEditorList.FirstVisibleIndex = (int)args.NewValue;
+			=> this.wordEditorList.ScrollFrom(source, (int)args.NewValue);
 
 		private void WordEditorList_FirstVisibleIndexChanged(EditorList<IWordEditor> sender, WordEditorList.FirstVisibleIndexChangedEventArgs args)
 			=> this.firstWordTextBox.LongValue = this.wordEditorList.FirstVisibleIndex;
@@ -448,7 +435,7 @@ namespace MixGui.Components
 			for (int i = 0; i < this.recordReadWords.Length; i++)
 				this.recordEditWords[i].CopyValueFrom(this.recordReadWords[i]);
 
-			ChangesPending = false;
+			this.fields.ChangesPending = false;
 
 			Update();
 		}
@@ -527,7 +514,7 @@ namespace MixGui.Components
 			try
 			{
 				using var pause = this.monitor.Pause();
-				DeviceFileOperations.Delete(Device, ReadOnly, ChangesPending);
+				DeviceFileOperations.Delete(Device, ReadOnly, this.fields.ChangesPending);
 			}
 			catch (Exception ex)
 			{
@@ -535,7 +522,7 @@ namespace MixGui.Components
 				return;
 			}
 
-			ChangesPending = false;
+			this.fields.ChangesPending = false;
 			this.lastReadRecord = 0;
 			this.recordUpDown.Value = 0;
 			this.recordTrackBar.Value = 0;

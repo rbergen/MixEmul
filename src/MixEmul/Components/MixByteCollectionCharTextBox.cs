@@ -10,8 +10,11 @@ using MixLib.Type;
 
 namespace MixGui.Components
 {
-	public class MixByteCollectionCharTextBox : TextBox, IMixByteCollectionEditor, IEscapeConsumer, INavigableControl
+	public class MixByteCollectionCharTextBox : TextBox, IMixByteCollectionEditor, IEscapeConsumer, INavigableControl, IPendingEdit
 	{
+		bool IPendingEdit.IsEditing => this.editMode && !ReadOnly;
+		void IPendingEdit.CommitEdit() => UpdateValue();
+
 		private Color editingTextColor;
 		private bool editMode;
 		private int lastCaretPos;

@@ -30,6 +30,8 @@ namespace MixGui.Components
 		public delegate void LoadEditorCallback(T editor, int index);
 		public delegate void FirstVisibleIndexChangedHandler(EditorList<T> sender, FirstVisibleIndexChangedEventArgs e);
 
+		internal event Action BeforeScroll;
+
 		public event FirstVisibleIndexChangedHandler FirstVisibleIndexChanged;
 
 		public EditorList(int minIndex = 0, int maxIndex = -1, CreateEditorCallback createEditor = null, LoadEditorCallback loadEditor = null)
@@ -302,6 +304,12 @@ namespace MixGui.Components
 		private void MIndexScrollBar_Scroll(object sender, ScrollEventArgs e)
 			=> FirstVisibleIndex = e.NewValue;
 
+		internal void ScrollFrom(LongValueTextBox source, int index)
+		{
+			FirstVisibleIndex = index;
+			source.LongValue = FirstVisibleIndex;
+		}
+
 		public void MakeIndexVisible(int index)
 		{
 			if (!IsIndexVisible(index))
@@ -441,6 +449,7 @@ namespace MixGui.Components
 				if (value == this.firstVisibleIndex)
 					return;
 
+				BeforeScroll?.Invoke();
 				int indexDelta = value - this.firstVisibleIndex;
 				int selectedEditorIndex = ActiveEditorIndex;
 				FieldTypes? @field = selectedEditorIndex >= 0 ? this.editors[selectedEditorIndex].FocusedField : null;

@@ -8,8 +8,11 @@ using MixLib.Type;
 
 namespace MixGui.Components
 {
-	public class LongValueTextBox : TextBox, IEscapeConsumer, INavigableControl
+	public class LongValueTextBox : TextBox, IEscapeConsumer, INavigableControl, IPendingEdit
 	{
+		bool IPendingEdit.IsEditing => this.editMode && !ReadOnly;
+		void IPendingEdit.CommitEdit() => CheckAndUpdateValue(Text);
+
 		private Color editingTextColor;
 		private bool editMode;
 		private int lastCaretPos;

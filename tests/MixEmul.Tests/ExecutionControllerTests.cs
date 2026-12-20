@@ -11,6 +11,24 @@ namespace MixEmul.Tests;
 
 public class ExecutionControllerTests
 {
+	[Fact]
+	public void FailedDeviceSaveBlocksRunLoaderStepAndTick()
+	{
+		using var machine = new Mix();
+		int saves = 0;
+		var controller = new ExecutionController(machine, () => { saves++; return false; });
+		machine.Memory[0].LongValue = 42;
+		controller.Run();
+		controller.Run(prepareLoader: true);
+		controller.Step();
+		controller.Tick();
+		Assert.Equal(4, saves);
+		Assert.False(controller.Busy);
+		Assert.False(machine.IsExecuting);
+		Assert.Equal(42, machine.Memory[0].LongValue);
+		Assert.Equal(0, machine.TickCounter);
+	}
+
 	[Theory]
 	[InlineData(false, ModuleBase.RunStatus.Idle)]
 	[InlineData(true, ModuleBase.RunStatus.InvalidInstruction)]

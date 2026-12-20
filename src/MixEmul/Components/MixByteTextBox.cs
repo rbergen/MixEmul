@@ -7,8 +7,11 @@ using MixLib.Type;
 
 namespace MixGui.Components
 {
-	public class MixByteTextBox : TextBox, IEscapeConsumer
+	public class MixByteTextBox : TextBox, IEscapeConsumer, IPendingEdit
 	{
+		bool IPendingEdit.IsEditing => this.editMode && !ReadOnly;
+		void IPendingEdit.CommitEdit() => CheckAndUpdateValue(Text);
+
 		public const int UseHeight = 21;
 		public const int UseWidth = 18;
 

@@ -18,8 +18,8 @@ namespace MixGui.Components
 		public delegate void WriteMixByteCallback(Stream stream, int bytesPerRecord, List<IMixByteCollection> bytes);
 
 		private readonly DeviceFileMonitor monitor;
+		private readonly DeviceEditorFields fields;
 
-		private bool changesPending;
 		private byte[] fileSnapshot;
 		private readonly List<IMixByteCollection> readBytes;
 		private readonly List<IMixByteCollection> editBytes;
@@ -41,8 +41,10 @@ namespace MixGui.Components
 		public TextFileDeviceEditor()
 		{
 			InitializeComponent();
-			this.monitor = new DeviceFileMonitor(this, () => ChangesPending || LoadRecords(LoadErrorHandlingMode.RetryOnError));
+			this.fields = new(this.saveButton, this.revertButton, this.readOnlyCheckBox);
+			this.monitor = new DeviceFileMonitor(this, () => this.fields.ChangesPending || LoadRecords(LoadErrorHandlingMode.RetryOnError));
 			this.components.Add(this.monitor);
+			this.mixByteCollectionEditorList.BeforeScroll += this.fields.Commit;
 
 			this.mixByteCollectionEditorList.BackColor = GuiSettings.GetColor(GuiSettings.EditorBackground);
 
@@ -185,9 +187,8 @@ namespace MixGui.Components
 
 			DeviceRecordCount = recordCount;
 
-			this.mixByteCollectionEditorList.MaxIndex = (int)DeviceRecordCount - 1;
-
 			AdaptListToRecordCount(this.editBytes);
+			this.mixByteCollectionEditorList.MaxIndex = (int)DeviceRecordCount - 1;
 
 			this.firstRecordTextBox.MaxValue = DeviceRecordCount - 1;
 
@@ -218,6 +219,7 @@ namespace MixGui.Components
 				IndexCharCount = this.indexCharCount
 			};
 
+			this.fields.Register(editor);
 			editor.ValueChanged += Editor_ValueChanged;
 
 			return editor;
@@ -226,13 +228,11 @@ namespace MixGui.Components
 		private void ProcessVisibility()
 		{
 			InitDeviceFileWatcher();
-			if (Visible && !ChangesPending)
+			if (Visible && !this.fields.ChangesPending)
 				LoadRecords();
-			else if (!Visible && ChangesPending)
-				WriteRecords();
 		}
 
-		private void Editor_ValueChanged(IMixByteCollectionEditor sender, MixGui.Events.MixByteCollectionEditorValueChangedEventArgs args) => ChangesPending = true;
+		private void Editor_ValueChanged(IMixByteCollectionEditor sender, MixGui.Events.MixByteCollectionEditorValueChangedEventArgs args) => this.fields.ChangesPending = true;
 
 		private void LoadMixByteCollectionEditor(IMixByteCollectionEditor editor, int index)
 		{
@@ -246,7 +246,7 @@ namespace MixGui.Components
 			if (device == null || Device == device)
 				return true;
 
-			if (ChangesPending && !WriteRecords())
+			if (this.fields.ChangesPending && !WriteRecords())
 				return false;
 
 			FileBasedDevice oldDevice = Device;
@@ -268,18 +268,6 @@ namespace MixGui.Components
 
 		private void InitDeviceFileWatcher()
 			=> this.monitor.Watch(Visible ? Device?.FilePath : null);
-
-		private bool ChangesPending
-		{
-			get => this.changesPending;
-			set
-			{
-				this.changesPending = value;
-
-				this.revertButton.Enabled = this.changesPending;
-				this.saveButton.Enabled = this.changesPending;
-			}
-		}
 
 		private bool LoadRecords(LoadErrorHandlingMode errorHandlingMode)
 		{
@@ -321,9 +309,7 @@ namespace MixGui.Components
 
 				SetDeviceRecordCount(this.readBytes.Count);
 
-				ChangesPending = false;
-
-				Update();
+				this.fields.ChangesPending = false;
 			}
 			catch (Exception ex)
 			{
@@ -352,7 +338,8 @@ namespace MixGui.Components
 		internal bool TryWriteRecords(out Exception error)
 		{
 			error = null;
-			if (!this.changesPending)
+			this.fields.Commit();
+			if (!this.fields.ChangesPending)
 				return true;
 
 			if (this.readOnlyCheckBox.Checked)
@@ -380,7 +367,7 @@ namespace MixGui.Components
 				foreach (IMixByteCollection item in this.editBytes)
 					this.readBytes.Add((IMixByteCollection)item.Clone());
 
-				ChangesPending = false;
+				this.fields.ChangesPending = false;
 			}
 			catch (Exception ex)
 			{
@@ -393,12 +380,7 @@ namespace MixGui.Components
 		}
 
 		public void UpdateSettings()
-		{
-			InitDeviceFileWatcher();
-
-			if (Visible && !ChangesPending)
-				LoadRecords();
-		}
+			=> ProcessVisibility();
 
 		public void UpdateLayout()
 		{
@@ -419,7 +401,7 @@ namespace MixGui.Components
 		}
 
 		private void FirstRecordTextBox_ValueChanged(LongValueTextBox source, LongValueTextBox.ValueChangedEventArgs args)
-			=> this.mixByteCollectionEditorList.FirstVisibleIndex = (int)args.NewValue;
+			=> this.mixByteCollectionEditorList.ScrollFrom(source, (int)args.NewValue);
 
 		private void MixByteCollectionEditorList_FirstVisibleIndexChanged(EditorList<IMixByteCollectionEditor> sender, MixByteCollectionEditorList.FirstVisibleIndexChangedEventArgs args)
 			=> this.firstRecordTextBox.LongValue = this.mixByteCollectionEditorList.FirstVisibleIndex;
@@ -433,9 +415,7 @@ namespace MixGui.Components
 
 			SetDeviceRecordCount(this.readBytes.Count);
 
-			ChangesPending = false;
-
-			Update();
+			this.fields.ChangesPending = false;
 		}
 
 		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -460,16 +440,18 @@ namespace MixGui.Components
 
 		private void AppendButton_Click(object sender, EventArgs e)
 		{
+			this.fields.Commit();
 			SetDeviceRecordCount((int)DeviceRecordCount + 1);
 
-			ChangesPending = true;
+			this.fields.ChangesPending = true;
 		}
 
 		private void TruncateButton_Click(object sender, EventArgs e)
 		{
+			this.fields.Commit();
 			SetDeviceRecordCount((int)DeviceRecordCount - 1);
 
-			ChangesPending = true;
+			this.fields.ChangesPending = true;
 		}
 
 		public void DeleteDeviceFile()
@@ -480,7 +462,7 @@ namespace MixGui.Components
 			try
 			{
 				using var pause = this.monitor.Pause();
-				DeviceFileOperations.Delete(Device, ReadOnly, ChangesPending);
+				DeviceFileOperations.Delete(Device, ReadOnly, this.fields.ChangesPending);
 			}
 			catch (Exception ex)
 			{
@@ -497,7 +479,7 @@ namespace MixGui.Components
 				return;
 
 			using var pause = this.monitor.Pause();
-			using (DeviceFileOperations.BeginReplacement(Device, ReadOnly, ChangesPending))
+			using (DeviceFileOperations.BeginReplacement(Device, ReadOnly, this.fields.ChangesPending))
 			{
 				using var source = File.OpenRead(filePath);
 				// Validate the same bytes we will publish, keeping the source locked against writes.

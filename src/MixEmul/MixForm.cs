@@ -48,7 +48,7 @@ namespace MixGui
 			this.programLoader = new ProgramLoader(this.logListView.AddLogLine);
 			this.mix = new Mix();
 			RuntimeSettings.ApplyDevicePaths(this.configuration, this.mix.Devices);
-			this.execution = new ExecutionController(this.mix);
+			this.execution = new ExecutionController(this.mix, () => this.deviceEditor.SavePendingChanges());
 			this.mix.StepPerformed += Mix_StepPerformed;
 			this.mix.LogLineAdded += Mix_LogLineAdded;
 
@@ -269,6 +269,7 @@ namespace MixGui
 		private void UpdateExecutionControls()
 		{
 			ReadOnly = this.execution.Busy;
+			this.deviceEditor.Enabled = !this.execution.Busy;
 			string caption = this.execution.Busy ? "St&op" : "R&un";
 			this.runToolStripButton.Text = caption;
 			this.runToolStripMenuItem.Text = caption;

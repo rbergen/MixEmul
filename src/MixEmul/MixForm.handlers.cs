@@ -23,9 +23,9 @@ namespace MixGui
 				StartRun();
 		}
 
-		private void StartRun()
+		private void StartRun(bool prepareLoader = false)
 		{
-			this.execution.Run();
+			this.execution.Run(prepareLoader);
 			UpdateExecutionControls();
 			UpdateStatusIndicator();
 		}
@@ -233,7 +233,7 @@ namespace MixGui
 
 		private void TickItem_Click(object sender, EventArgs e)
 		{
-			this.mix.Tick();
+			this.execution.Tick();
 			RefreshMachineView();
 		}
 
@@ -318,13 +318,7 @@ namespace MixGui
 		}
 
 		private void GoItem_Click(object sender, EventArgs e)
-		{
-			if (!this.execution.Busy)
-			{
-				this.mix.PrepareLoader();
-				StartRun();
-			}
-		}
+			=> StartRun(prepareLoader: true);
 
 		private void MemoryTabControl_Selecting(object sender, TabControlCancelEventArgs e)
 		{
