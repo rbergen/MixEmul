@@ -27,6 +27,17 @@ namespace MixAssembler.Instruction
 		{
 		}
 
+		internal (int Operation, int Address, int Comment) SourceStarts { get; init; }
+
+		/// <summary>Returns the field offset in the original source before listing alignment.</summary>
+		public int GetSourceStart(LineSection section) => section switch
+		{
+			LineSection.OpField => SourceStarts.Operation,
+			LineSection.AddressField => SourceStarts.Address,
+			LineSection.CommentField => SourceStarts.Comment,
+			_ => 0
+		};
+
 		private int OperationStart => Math.Max(Parser.MinLocLength, LocationField.Length) + Parser.FieldSpacing;
 		private int AddressStart => OperationStart + Math.Max(Parser.MinOpLength, OpField.Length) + Parser.FieldSpacing;
 		private int CommentStart => AddressStart + Math.Max(Parser.MinAddressLength, AddressField.Length) + Parser.FieldSpacing;

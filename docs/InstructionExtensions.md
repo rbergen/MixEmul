@@ -53,7 +53,7 @@ All ten predefined operations follow the same selection rules. The [supplied mod
 
 Open **Tools → Instruction extensions** to edit the file. MixEmul looks beside `config.json` first. If that file is absent, it reads `instructions.json` beside the executable. The **Save to** field shows the destination. If MixEmul reads a different file, **Loaded from** shows its path. You can select and copy either path.
 
-Choose **Open...** to inspect or import another file. MixEmul parses and validates it immediately. Select an error in the list to locate it in the numbered preview. Choose **Edit** to change the plain text, then **Parse** to check it again. **Save** stays disabled while editing or while errors remain. Saving validates the complete instruction set again and replaces the destination file as a unit. Restart MixEmul to apply it. Reset retains the startup selection.
+Choose **Open...** to inspect or import another file. MixEmul parses and validates it immediately. Select an error in the list to locate it in the numbered preview. Choose **Edit** to change the plain text. The error list stays visible. Select an error to highlight its location in the draft. Choose **Parse** to refresh the list after editing. **Save** stays disabled while editing or while errors remain. Saving validates the complete instruction set again and replaces the destination file as a unit. Restart MixEmul to apply it. Reset retains the startup selection.
 
 To try XOR, append `"XOR"` to the array after `"FCMP"`, separated by a comma. Save and restart. The supplied module already contains the routine. Try this program and inspect rA after the second instruction. Its value should be −6.
 

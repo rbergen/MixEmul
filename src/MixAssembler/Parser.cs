@@ -96,7 +96,7 @@ namespace MixAssembler
 			if (IsCommentLine(sourceLine))
 				return new ParsedSourceLine(status.LineNumber, sourceLine);
 
-			var (location, operation, address, comment) = SplitLine(sourceLine);
+			var (location, operation, address, comment) = SplitLine(sourceLine, out var starts);
 
 			if (operation == string.Empty)
 			{
@@ -120,7 +120,7 @@ namespace MixAssembler
 			if (instruction == null && !assemblyInstructionHandled)
 				status.ReportParsingError(LineSection.OpField, 0, operation.Length, "operation mnemonic unknown");
 
-			return new ParsedSourceLine(status.LineNumber, location, operation, address, comment, instruction, instructionParameters) { LocationCounter = locationCounter };
+			return new ParsedSourceLine(status.LineNumber, location, operation, address, comment, instruction, instructionParameters) { LocationCounter = locationCounter, SourceStarts = starts };
 		}
 
 		private static SymbolBase ParseLocField(string locField, ParsingStatus status)
@@ -204,7 +204,7 @@ namespace MixAssembler
 			}
 		}
 
-		private static (string Location, string Operation, string Address, string Comment) SplitLine(string sourceLine)
+		private static (string Location, string Operation, string Address, string Comment) SplitLine(string sourceLine, out (int Operation, int Address, int Comment) starts)
 		{
 			int position = 0;
 
@@ -230,8 +230,11 @@ namespace MixAssembler
 
 			// Leading whitespace denotes an empty location field.
 			string location = ReadField();
+			int operationStart = position;
 			string operation = ReadField();
+			int addressStart = position;
 			string address = ReadField(allowQuotes: true);
+			starts = (operationStart, addressStart, position);
 			return (location, operation, address, sourceLine[position..]);
 		}
 	}

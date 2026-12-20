@@ -64,7 +64,7 @@ The programs have different relationships to the machine. Control code uses the 
 
 ## 2. Assemble, inspect and load
 
-The Assembly dialog uses `ProgramLoader.ReadSource` to read the file once and `ProgramLoader.AssembleSource` to assemble those lines with the active instruction set. The assembler can return useful information even when it cannot supply an executable program.
+The Assembly dialog uses `ProgramLoader.ReadProgram` to read the file once and `ProgramLoader.AssembleSource` to assemble those lines with the active instruction set. The assembler can return useful information even when it cannot supply an executable program.
 
 | Stage | What it produces | Why it matters |
 |---|---|---|
@@ -75,7 +75,7 @@ The Assembly dialog uses `ProgramLoader.ReadSource` to read the file once and `P
 
 `Parser.AppendGeneratedWords` allocates in symbol-table order. Literals carry a sign and magnitude, while implicit variables start at zero. `ParsedSourceLine.Format` supplies the listing attached to an instruction. The text next to a memory word records its origin. After a store or an edit, the **current word** determines execution, even if the source text still describes the old value.
 
-**Edit** opens the original MIXAL lines, preserving spacing and comments that the formatted listing may change. Editing invalidates the previous result. **Parse** assembles the draft in memory and refreshes the listing and findings. **Load** and **Export** use the latest successful result and remain disabled during editing or after errors. Closing the dialog discards the draft. The source file stays unchanged.
+**Edit** opens the original MIXAL lines, preserving spacing and comments that the formatted listing may change. Editing disables the previous program but keeps its findings visible. Selecting a finding uses the original field positions to locate the offending text. Parse again after changing the source to refresh those positions. **Parse** assembles the draft in memory and refreshes the listing and findings. **Load** and **Export** use the latest successful result and remain disabled during editing or after errors. After a successful parse, MixEmul offers to save the source if it differs from the loaded or last saved version. Declining leaves the assembled program available to load or export. Closing the dialog discards any unsaved edits.
 
 When the user chooses **Load**, `ModuleBase.LoadInstructionInstances` collects writes and checks the address layout. A rejected layout leaves the previous program in place. Instruction validation findings during loading can be warnings. The decoder validates the actual word again at execution time.
 

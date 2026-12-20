@@ -118,6 +118,11 @@ public class InstructionSettingsTests : IDisposable
 		Assert.Equal(GuiSettings.GetColor(GuiSettings.ErrorText).ToArgb(), source.SelectionColor.ToArgb());
 		edit.PerformClick();
 		Assert.Equal("\"TEST\"", draft.SelectedText);
+		Assert.Equal(3, list.Items.Count);
+		list.Items[0].Selected = true;
+		Assert.Equal("\"UNKNOWN\"", draft.SelectedText);
+		list.Items[1].Selected = true;
+		Assert.Equal("\"FIX\"", draft.SelectedText);
 		draft.Text = """{"instructions":["FIX"]}""";
 		Assert.False(save.Enabled);
 		edit.PerformClick();

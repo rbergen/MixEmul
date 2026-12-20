@@ -15,6 +15,7 @@ namespace MixGui.Components
 		private readonly ColumnHeader mSeverityColumn = new();
 
 		public event SelectionChangedHandler SelectionChanged;
+		internal event Action<AssemblyFinding> FindingClicked;
 
 		public AssemblyFindingListView()
 		{
@@ -41,6 +42,12 @@ namespace MixGui.Components
 			mFindingsListView.TabIndex = 0;
 			mFindingsListView.View = View.Details;
 			mFindingsListView.SelectedIndexChanged += SelectedIndexChanged;
+			// Clicking the current row again should return the caret to the same diagnostic.
+			mFindingsListView.MouseClick += (_, args) =>
+			{
+				if (args.Button == MouseButtons.Left && mFindingsListView.GetItemAt(args.X, args.Y)?.Tag is AssemblyFinding finding)
+					FindingClicked?.Invoke(finding);
+			};
 
 			Controls.Add(mFindingsListView);
 			Name = "AssemblyFindingListView";

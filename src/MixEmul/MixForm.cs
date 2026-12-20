@@ -219,8 +219,8 @@ namespace MixGui
 			if (filePath == null)
 				return;
 
-			var lines = this.programLoader.ReadSource(filePath);
-			if (lines == null)
+			var source = this.programLoader.ReadProgram(filePath);
+			if (source == null)
 				return;
 
 			this.sourceAndFindingsForm ??= new SourceAndFindingsForm
@@ -228,7 +228,7 @@ namespace MixGui
 				SeverityImageList = this.severityImageList
 			};
 
-			this.sourceAndFindingsForm.SetSource(lines, this.programLoader);
+			this.sourceAndFindingsForm.SetSource(source, this.programLoader);
 			if (this.sourceAndFindingsForm.ShowDialog(this) != DialogResult.OK || this.sourceAndFindingsForm.Result is not { Instances: not null } result)
 				return;
 

@@ -1,6 +1,8 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
+using System.IO;
 using System.Windows.Forms;
 using MixAssembler;
 using MixAssembler.Finding;
@@ -26,10 +28,17 @@ namespace MixGui.Components
 			Title = "Specify export file name"
 		};
 		private ProgramLoader loader;
+		private MixalSource source;
+		private readonly Func<string, bool> confirmSave;
 		internal AssemblyResult Result { get; private set; }
 
-		public SourceAndFindingsForm()
+		public SourceAndFindingsForm() : this(null) { }
+
+		internal SourceAndFindingsForm(Func<string, bool> confirmSave)
 		{
+			this.confirmSave = confirmSave ?? (path => MessageBox.Show(this,
+				$"Assembly succeeded. Save the edited MIXAL source to the following file?\n\n{path}",
+				"Save MIXAL source", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes);
 			SuspendLayout();
 			var resources = new ComponentResourceManager(typeof(SourceAndFindingsForm));
 			Icon = (Icon)resources.GetObject("$this.Icon");
@@ -51,6 +60,7 @@ namespace MixGui.Components
 			ResumeLayout(true);
 			this.editButton.Click += (_, _) => ToggleEdit();
 			this.exportButton.Click += ExportButton_Click;
+			this.draft.BindFindings(this.findingListView, this.sourceControl.SourceColumn);
 			this.findingListView.SelectionChanged += FindingListView_SelectionChanged;
 		}
 
@@ -68,24 +78,39 @@ namespace MixGui.Components
 		}
 
 		private void FindingListView_SelectionChanged(AssemblyFindingListView sender, AssemblyFindingListView.SelectionChangedEventArgs args)
-			=> this.sourceControl.MarkedFinding = args.SelectedFinding;
+		{
+			if (Result != null)
+				this.sourceControl.MarkedFinding = args.SelectedFinding;
+			else
+				SelectFinding(args.SelectedFinding);
+		}
 
-		internal void SetSource(string[] lines, ProgramLoader loader)
+		private void SelectFinding(AssemblyFinding finding)
+		{
+			if (finding != null)
+				this.draft.SelectFinding(finding, this.sourceControl.SourceColumn(finding));
+		}
+
+		internal void SetSource(MixalSource source, ProgramLoader loader)
 		{
 			this.loader = loader;
+			this.source = source;
 			// A native text box would silently truncate the source at a NUL.
-			this.editButton.Enabled = !Array.Exists(lines, line => line.Contains('\0'));
-			this.draft.Input.Lines = this.editButton.Enabled ? lines : [];
+			this.editButton.Enabled = !source.Text.Contains('\0');
+			this.draft.Input.Text = this.editButton.Enabled ? source.Text : string.Empty;
 			this.draft.Input.ClearUndo();
 			this.draft.Input.Select(0, 0);
-			ShowResult(loader.AssembleSource(lines));
+			Parse(source.Text);
 		}
 
 		private void ToggleEdit()
 		{
 			if (Result == null)
 			{
-				ShowResult(this.loader.AssembleSource(this.draft.Input.Lines));
+				string text = this.draft.Input.Text;
+				Parse(text);
+				if (Result.Instances != null && text != this.source.Text)
+					OfferSave(text);
 				return;
 			}
 
@@ -93,31 +118,44 @@ namespace MixGui.Components
 			this.loadButton.Enabled = this.exportButton.Enabled = false;
 			this.editButton.Text = "&Parse";
 			var finding = this.findingListView.SelectedFinding;
-			this.findingListView.Findings = null;
 			this.sourceControl.Visible = false;
 			this.draft.Visible = true;
 			this.draft.Input.Focus();
-			if (finding is { LineNumber: >= 0 })
-			{
-				int start = this.draft.Input.GetFirstCharIndexFromLine(finding.LineNumber);
-				if (start >= 0)
-					this.draft.Input.Select(start, 0);
-			}
-			this.draft.Input.ScrollToCaret();
-			this.toolStripStatusLabel.Text = "Editing MIXAL. Parse to check changes. The source file stays unchanged.";
+			this.draft.Input.Select(this.draft.Input.SelectionStart, 0);
+			SelectFinding(finding);
+			this.toolStripStatusLabel.Text = "Editing MIXAL. Parse to check changes and optionally save.";
 		}
 
-		private void ShowResult(AssemblyResult result)
+		private void OfferSave(string text)
 		{
-			Result = result;
+			if (!this.confirmSave(this.source.Path))
+				return;
+			try
+			{
+				this.source.Save(text);
+			}
+			catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+			{
+				MessageBox.Show(this, error.Message, "Could not save MIXAL source", MessageBoxButtons.OK, MessageBoxIcon.Error);
+			}
+		}
+
+		private void Parse(string text)
+		{
+			// Match File.ReadAllLines even when the file ends in a newline.
+			using var reader = new StringReader(text);
+			var lines = new List<string>();
+			while (reader.ReadLine() is { } line)
+				lines.Add(line);
+			Result = this.loader.AssembleSource([.. lines]);
 			this.draft.Visible = false;
 			this.sourceControl.Visible = true;
 			this.editButton.Text = "&Edit";
-			this.sourceControl.Instructions = result.PreInstructions;
-			this.sourceControl.Findings = result.Findings;
-			this.findingListView.Findings = result.Findings;
-			SetStatusBarText(result.Findings);
-			this.loadButton.Enabled = this.exportButton.Enabled = result.Instances != null;
+			this.sourceControl.Instructions = Result.PreInstructions;
+			this.sourceControl.Findings = Result.Findings;
+			this.findingListView.Findings = Result.Findings;
+			SetStatusBarText(Result.Findings);
+			this.loadButton.Enabled = this.exportButton.Enabled = Result.Instances != null;
 		}
 
 		private void SetStatusBarText(AssemblyFindingCollection findings)

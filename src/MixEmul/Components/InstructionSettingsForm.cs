@@ -44,7 +44,14 @@ internal sealed class InstructionSettingsForm : Form
 		CancelButton = close;
 		var split = CreateSplit(this.listing, this.draft, this.findings, this.edit, this.save, close);
 		this.findings.SeverityImageList = severityImages;
-		this.findings.SelectionChanged += (_, args) => this.preview.Mark(args.SelectedFinding);
+		this.draft.BindFindings(this.findings);
+		this.findings.SelectionChanged += (_, args) =>
+		{
+			if (this.editing)
+				this.draft.SelectFinding(args.SelectedFinding);
+			else
+				this.preview.Mark(args.SelectedFinding);
+		};
 
 		var open = ActionButton("openJson", "&Open...");
 		open.Click += (_, _) => OpenFile();
@@ -179,18 +186,11 @@ internal sealed class InstructionSettingsForm : Form
 		this.edit.Text = "&Parse";
 		this.save.Enabled = this.append.Enabled = false;
 		var finding = this.findings.SelectedFinding;
-		this.findings.Findings = null;
 		this.listing.Visible = false;
 		this.draft.Visible = true;
 		this.draft.Input.Focus();
-		if (finding != null)
-		{
-			int start = this.draft.Input.GetFirstCharIndexFromLine(finding.LineNumber);
-			this.draft.Input.Select(Math.Max(0, start + finding.StartCharIndex), finding.Length);
-		}
-		else
-			this.draft.Input.Select(this.draft.Input.SelectionStart, 0);
-		this.draft.Input.ScrollToCaret();
+		this.draft.Input.Select(this.draft.Input.SelectionStart, 0);
+		this.draft.SelectFinding(finding);
 		this.status.Text = "Editing JSON. Click Parse to check your changes.";
 	}
 

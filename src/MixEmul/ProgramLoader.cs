@@ -15,11 +15,15 @@ internal sealed class ProgramLoader(Action<LogLine> log, InstructionSet instruct
 	private AssemblyResult AssembleFile(string path, InstructionSet instructions)
 		=> ReadSource(path) is { } lines ? Assembler.Assemble(lines, instructions) : null;
 
-	public string[] ReadSource(string path)
+	public MixalSource ReadProgram(string path) => Read(path, file => new MixalSource(file));
+
+	public string[] ReadSource(string path) => Read(path, File.ReadAllLines);
+
+	private T Read<T>(string path, Func<string, T> read) where T : class
 	{
 		try
 		{
-			return File.ReadAllLines(path);
+			return read(path);
 		}
 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
 		{

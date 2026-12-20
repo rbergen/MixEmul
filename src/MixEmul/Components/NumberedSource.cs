@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using MixGui.Settings;
+using MixAssembler.Finding;
 
 namespace MixGui.Components;
 
@@ -13,7 +14,7 @@ internal sealed class NumberedSource : Panel
 
 	public static NumberedSource CreateDraft(string name) => new(new DraftTextBox
 	{
-		Name = name, Multiline = true, AcceptsReturn = true, ScrollBars = ScrollBars.Both, MaxLength = 0
+		Name = name, HideSelection = false, Multiline = true, AcceptsReturn = true, ScrollBars = ScrollBars.Both, MaxLength = 0
 	}) { Visible = false };
 
 	public NumberedSource(TextBoxBase input)
@@ -32,6 +33,36 @@ internal sealed class NumberedSource : Panel
 		Input.FontChanged += (_, _) => UpdateNumbers();
 		Input.SizeChanged += (_, _) => this.numbers.Invalidate();
 		ApplySettings();
+	}
+
+	public void BindFindings(AssemblyFindingListView findings, Func<AssemblyFinding, int> fieldStart = null)
+	{
+		findings.FindingClicked += finding =>
+		{
+			if (Visible)
+			{
+				Input.Focus();
+				SelectFinding(finding, fieldStart?.Invoke(finding) ?? 0);
+			}
+		};
+	}
+
+	public void SelectFinding(AssemblyFinding finding, int fieldStart = 0)
+	{
+		if (finding is not { LineNumber: >= 0 })
+			return;
+
+		// Findings belong to the last parse. An edit may have shortened or removed the line.
+		int row = Input.GetFirstCharIndexFromLine(finding.LineNumber);
+		if (row < 0)
+			return;
+
+		string text = Input.Text;
+		int end = text.IndexOfAny(['\r', '\n'], row);
+		int length = (end < 0 ? text.Length : end) - row;
+		int column = Math.Clamp(fieldStart + Math.Max(0, finding.StartCharIndex), 0, length);
+		Input.Select(row + column, Math.Clamp(finding.Length, 0, length - column));
+		Input.ScrollToCaret();
 	}
 
 	public void ApplySettings()

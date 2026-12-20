@@ -66,6 +66,11 @@ namespace MixGui.Components
 			ApplySyntaxColoring(processedLine);
 		}
 
+		internal int SourceColumn(AssemblyFinding finding)
+			=> finding.LineNumber >= 0 && finding.LineNumber < this.instructions.Count
+				? this.instructions[finding.LineNumber].SourceLine.GetSourceStart(finding.LineSection)
+				: 0;
+
 		private void ApplyFindingColoring(AssemblyFinding finding, MarkOperation mark)
 		{
 			if (finding == null || finding.LineNumber < 0 || finding.LineNumber >= this.instructions.Count)
