@@ -41,6 +41,7 @@ namespace MixGui.Components
 			KeyDown += This_KeyDown;
 			KeyPress += This_KeyPress;
 			Leave += This_Leave;
+			ReadOnlyChanged += This_ReadOnlyChanged;
 			TextChanged += This_TextChanged;
 
 			ResumeLayout(false);
@@ -69,7 +70,18 @@ namespace MixGui.Components
 			=> ValueChanged?.Invoke(this, args);
 
 		private void This_Leave(object sender, EventArgs e)
-			=> UpdateValue();
+		{
+			if (this.editMode && !ReadOnly)
+				UpdateValue();
+			else
+				Update();
+		}
+
+		private void This_ReadOnlyChanged(object sender, EventArgs e)
+		{
+			if (ReadOnly && this.editMode)
+				Update();
+		}
 
 		private void This_KeyDown(object sender, KeyEventArgs e)
 		{

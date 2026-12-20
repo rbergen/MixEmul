@@ -98,7 +98,7 @@ namespace MixGui.Components
 				return;
 
 			FieldTypes editorField = FieldTypes.Word;
-			int? index = null;
+			int? index = (e as IndexKeyEventArgs)?.Index;
 
 			if (sender == this.longValueTextBox)
 			{
@@ -141,12 +141,9 @@ namespace MixGui.Components
 
 			this.equalsLabel.Location = new Point(this.wordEditor.Width, 2);
 			this.longValueTextBox.AutoSize = false;
-			this.longValueTextBox.MinValue = IncludeSign ? -this.wordEditor.WordValue.MaxMagnitude : 0L;
-			this.longValueTextBox.MaxValue = this.wordEditor.WordValue.MaxMagnitude;
+			this.longValueTextBox.BindWord(this.wordEditor.WordValue, IncludeSign);
 			this.longValueTextBox.Location = new Point(this.equalsLabel.Left + this.equalsLabel.Width, 0);
 			this.longValueTextBox.Size = new Size(TextBoxWidth, this.wordEditor.Height);
-			this.longValueTextBox.Magnitude = this.wordEditor.WordValue.MagnitudeLongValue;
-			this.longValueTextBox.Sign = this.wordEditor.WordValue.Sign;
 			Size = new Size(this.longValueTextBox.Left + TextBoxWidth, this.wordEditor.Height);
 
 			ResumeLayout(false);
@@ -248,14 +245,16 @@ namespace MixGui.Components
 			get => this.wordEditor.WordValue;
 			set
 			{
+				bool changed = !ReferenceEquals(WordValue, value);
 				int byteCount = ByteCount;
 				this.wordEditor.WordValue = value;
 
-				if (byteCount == value.ByteCount)
-					Update();
-
-				else
+				if (byteCount != value.ByteCount)
 					SizeComponent();
+				else if (changed)
+					this.longValueTextBox.BindWord(value, IncludeSign);
+				else
+					Update();
 			}
 		}
 

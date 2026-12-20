@@ -47,6 +47,7 @@ namespace MixGui.Components
 			UpdateLayout();
 
 			Leave += This_Leave;
+			ReadOnlyChanged += This_ReadOnlyChanged;
 			Enter += This_Enter;
 			KeyPress += This_KeyPress;
 			KeyDown += This_KeyDown;
@@ -62,12 +63,15 @@ namespace MixGui.Components
 		private void This_Leave(object sender, EventArgs e)
 			=> CheckAndUpdateValue(Text);
 
-		private void CheckAndUpdateValue(byte byteValue)
+		private void This_ReadOnlyChanged(object sender, EventArgs e)
+		{
+			if (ReadOnly && this.editMode)
+				CheckAndUpdateValue(this.byteValue);
+		}
+
+		private void CheckAndUpdateValue(byte byteValue, bool notify = true)
 		{
 			this.editMode = false;
-
-			if (byteValue > byte.MaxValue)
-				byteValue = byte.MaxValue;
 
 			byte oldByteValue = this.byteValue;
 			this.byteValue = byteValue;
@@ -82,8 +86,8 @@ namespace MixGui.Components
 
 			this.updating = false;
 
-			if (oldByteValue != this.byteValue)
-				OnValueChanged(new ValueChangedEventArgs(this.byteValue, this.byteValue));
+			if (notify && oldByteValue != this.byteValue)
+				OnValueChanged(new ValueChangedEventArgs(oldByteValue, this.byteValue));
 		}
 
 		private void This_KeyDown(object sender, KeyEventArgs e)
@@ -96,13 +100,16 @@ namespace MixGui.Components
 			}
 		}
 
+		private static bool TryParseByte(string text, out byte value)
+		{
+			value = 0;
+			return string.IsNullOrEmpty(text) || (byte.TryParse(text, out value) && value <= MixByte.MaxValue);
+		}
+
 		private void CheckAndUpdateValue(string newValue)
 		{
-			try
-			{
-				CheckAndUpdateValue(newValue == string.Empty ? (byte)0 : byte.Parse(newValue));
-			}
-			catch (FormatException) { }
+			if (TryParseByte(newValue, out var value))
+				CheckAndUpdateValue(value);
 		}
 
 		private void This_KeyPress(object sender, KeyPressEventArgs e)
@@ -132,24 +139,7 @@ namespace MixGui.Components
 			if (this.updating)
 				return;
 
-			bool textIsValid = true;
-
-			try
-			{
-				string text = Text;
-
-				if (text != string.Empty)
-				{
-					var byteValue = byte.Parse(text);
-					textIsValid = byteValue >= 0 && byteValue <= MixByte.MaxValue;
-				}
-			}
-			catch (FormatException)
-			{
-				textIsValid = false;
-			}
-
-			if (!textIsValid)
+			if (!TryParseByte(Text, out _))
 			{
 				this.updating = true;
 				base.Text = this.lastValidText;
@@ -186,11 +176,7 @@ namespace MixGui.Components
 		public MixByte MixByteValue
 		{
 			get => this.byteValue;
-			set
-			{
-				this.byteValue = value;
-				CheckAndUpdateValue(this.byteValue);
-			}
+			set => CheckAndUpdateValue(value, notify: false);
 		}
 
 		public sealed override string Text

@@ -62,14 +62,14 @@ namespace MixGui.Components
 		}
 
 		public int? CaretIndex
-			=> null;
+			=> ActiveControl is MixByteTextBox box ? box.Index : null;
 
 		public Control EditorControl
 			=> this;
 
 		public bool Focus(FieldTypes? field, int? index)
 			=> ByteCount > 0
-			? this.byteTextBoxes[field == FieldTypes.LastByte ? ByteCount - 1 : 0].Focus()
+			? this.byteTextBoxes[field == FieldTypes.LastByte ? ByteCount - 1 : Math.Clamp(index ?? 0, 0, ByteCount - 1)].Focus()
 			: this.signButton.Focus();
 
 		protected virtual void OnValueChanged(WordEditorValueChangedEventArgs args)
@@ -98,7 +98,7 @@ namespace MixGui.Components
 		{
 			char keyChar = e.KeyChar;
 
-			if (IncludeSign && (keyChar == '-' || (keyChar == '+' && this.word.Sign.IsNegative())))
+			if (!ReadOnly && IncludeSign && (keyChar == '-' || (keyChar == '+' && this.word.Sign.IsNegative())))
 				NegateSign();
 		}
 
@@ -170,7 +170,7 @@ namespace MixGui.Components
 				case Keys.Next:
 				case Keys.Up:
 				case Keys.Down:
-					NavigationKeyDown?.Invoke(this, e);
+					NavigationKeyDown?.Invoke(this, new IndexKeyEventArgs(e.KeyData, (sender as MixByteTextBox)?.Index));
 					break;
 
 				case Keys.Right:
@@ -337,6 +337,8 @@ namespace MixGui.Components
 			set
 			{
 				int byteCount = ByteCount;
+				if (!ReferenceEquals(this.word, value))
+					this.lastRenderedMagnitude = Unrendered;
 				this.word = value;
 
 				if (byteCount == value.ByteCount)

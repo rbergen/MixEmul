@@ -359,7 +359,7 @@ namespace MixGui.Components
 
 		private void This_LostFocus(object sender, EventArgs e)
 		{
-			if (this.editMode && AssembleInstruction(false))
+			if (!ReadOnly && this.editMode && AssembleInstruction(false))
 				return;
 
 			this.editMode = false;
@@ -368,7 +368,12 @@ namespace MixGui.Components
 
 		private void This_ReadOnlyChanged(object sender, EventArgs e)
 		{
-			if (Focused)
+			if (ReadOnly && this.editMode)
+			{
+				this.editMode = false;
+				Update();
+			}
+			else if (Focused)
 				CheckContentsEditable();
 		}
 
