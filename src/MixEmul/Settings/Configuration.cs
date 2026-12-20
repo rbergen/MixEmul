@@ -13,10 +13,12 @@ namespace MixGui.Settings
 	{
 		private const string FileName = "config.json";
 
-		private string deviceFilesDirectory;
+		internal const int MaximumPreferenceCount = 99_999;
+		internal string LoadError { get; private set; }
+		public string DeviceFilesDirectory { get; set; }
 
-		public Dictionary<string, Color> Colors { get; set; }
-		public Dictionary<int, string> DeviceFilePaths { get; set; }
+		public Dictionary<string, Color> Colors { get; set; } = [];
+		public Dictionary<int, string> DeviceFilePaths { get; set; } = [];
 		public string[] LoaderCards { get; set; }
 		public bool DeviceEditorVisible { get; set; }
 		public Point DeviceEditorWindowLocation { get; set; }
@@ -24,40 +26,65 @@ namespace MixGui.Settings
 		public Point MainWindowLocation { get; set; }
 		public Size MainWindowSize { get; set; }
 		public FormWindowState MainWindowState { get; set; }
-		public bool TeletypeEchoInput { get; set; }
+		public bool TeletypeEchoInput { get; set; } = true;
 		public bool TeletypeOnTop { get; set; }
 		public bool TeletypeVisible { get; set; }
 		public Point TeletypeWindowLocation { get; set; }
 		public Size TeletypeWindowSize { get; set; }
-		public int DeviceReloadInterval { get; set; }
+		public int DeviceReloadInterval { get; set; } = DeviceSettings.UnsetDeviceReloadInterval;
 		public int? FloatingPointMemoryWordCount { get; set; }
 		public bool ProfilingEnabled { get; set; }
-		public Dictionary<string, int> TickCounts { get; set; }
+		public Dictionary<string, int> TickCounts { get; set; } = [];
 		public GuiSettings.ProfilingInfoType ShowProfilingInfo { get; set; }
-		public bool ColorProfilingCounts { get; set; }
-		public bool ShowSourceInline { get; set; }
+		public bool ColorProfilingCounts { get; set; } = true;
+		public bool ShowSourceInline { get; set; } = true;
 
-		public Configuration()
-		{
-			TeletypeWindowSize = Size.Empty;
-			TeletypeWindowLocation = Point.Empty;
-			TeletypeEchoInput = true;
-			DeviceEditorWindowSize = Size.Empty;
-			DeviceEditorWindowLocation = Point.Empty;
-			MainWindowSize = Size.Empty;
-			MainWindowLocation = Point.Empty;
-			DeviceReloadInterval = DeviceSettings.UnsetDeviceReloadInterval;
-			FloatingPointMemoryWordCount = null;
-			ColorProfilingCounts = true;
-			ShowSourceInline = true;
-			FillEmptyMembers();
-		}
-
-		private void FillEmptyMembers()
+		internal void Normalize()
 		{
 			Colors ??= [];
 			TickCounts ??= [];
 			DeviceFilePaths ??= [];
+
+			if (DeviceReloadInterval <= 0)
+				DeviceReloadInterval = DeviceSettings.UnsetDeviceReloadInterval;
+			if (FloatingPointMemoryWordCount is < 1 or > MaximumPreferenceCount)
+				FloatingPointMemoryWordCount = null;
+			foreach (var (name, count) in TickCounts)
+				if (count is < 1 or > MaximumPreferenceCount)
+					TickCounts.Remove(name);
+
+			// A valid directory may be temporarily offline. Keep the configured destination.
+			if (!IsValidPath(DeviceFilesDirectory))
+				DeviceFilesDirectory = null;
+			foreach (var (id, path) in DeviceFilePaths)
+				if (!IsValidPath(path) || string.IsNullOrWhiteSpace(Path.GetFileName(path)))
+					DeviceFilePaths.Remove(id);
+
+			if (!Enum.IsDefined(MainWindowState))
+				MainWindowState = FormWindowState.Normal;
+			if (!Enum.IsDefined(ShowProfilingInfo))
+				ShowProfilingInfo = GuiSettings.ProfilingInfoType.Execution;
+			MainWindowSize = ValidSize(MainWindowSize);
+			DeviceEditorWindowSize = ValidSize(DeviceEditorWindowSize);
+			TeletypeWindowSize = ValidSize(TeletypeWindowSize);
+		}
+
+		private static Size ValidSize(Size size) => size.Width > 0 && size.Height > 0 ? size : Size.Empty;
+
+		private static bool IsValidPath(string path)
+		{
+			if (string.IsNullOrWhiteSpace(path))
+				return false;
+
+			try
+			{
+				_ = Path.GetFullPath(path);
+				return true;
+			}
+			catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
+			{
+				return false;
+			}
 		}
 
 		public static JsonSerializerOptions JsonSerializerOptions { get; } = new()
@@ -77,37 +104,37 @@ namespace MixGui.Settings
 
 		public static Configuration Load(string directory)
 		{
-			Configuration configuration = null;
-
 			try
 			{
-				var path = Path.Combine(directory, FileName);
-
-				if (File.Exists(path))
-					configuration = JsonSerializer.Deserialize<Configuration>(File.ReadAllBytes(path), JsonSerializerOptions);
+				var bytes = File.ReadAllBytes(Path.Combine(directory, FileName));
+				var configuration = JsonSerializer.Deserialize<Configuration>(bytes, JsonSerializerOptions)
+					?? throw new JsonException("Expected a configuration object.");
+				configuration.Normalize();
+				return configuration;
 			}
-			catch (Exception)
-			{ }
+			catch (FileNotFoundException)
+			{
+				return new();
+			}
+			catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or FormatException)
+			{
+				return new() { LoadError = error.Message };
+			}
+		}
 
-			configuration ??= new();
-
-			configuration.FillEmptyMembers();
-
-			return configuration;
+		internal void SaveOnExit(string directory)
+		{
+			// Only an explicit Preferences save may replace an unreadable configuration.
+			if (LoadError == null)
+				Save(directory);
 		}
 
 		public void Save(string directory)
-			=> FileReplacement.Write(Path.Combine(directory, FileName),
-				stream => JsonSerializer.Serialize(stream, this, JsonSerializerOptions));
-
-		public string DeviceFilesDirectory
 		{
-			get => this.deviceFilesDirectory;
-			set
-			{
-				if (value == null || Directory.Exists(value))
-					this.deviceFilesDirectory = value;
-			}
+			Normalize();
+			FileReplacement.Write(Path.Combine(directory, FileName),
+				stream => JsonSerializer.Serialize(stream, this, JsonSerializerOptions));
+			LoadError = null;
 		}
 	}
 }

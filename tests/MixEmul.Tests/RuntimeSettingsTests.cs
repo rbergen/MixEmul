@@ -82,6 +82,26 @@ public class RuntimeSettingsTests : IDisposable
 	}
 
 	[Fact]
+	public void InvalidPreferencesUseTheSameDefaultsAtStartupAndDuringUpdates()
+	{
+		var config = new Configuration { FloatingPointMemoryWordCount = -1, DeviceReloadInterval = 0 };
+		config.TickCounts[DeviceSettings.TeletypeInitialization] = -1;
+		RuntimeSettings.Initialize(config, defaultDirectory);
+		using var machine = Mix.CreateSynchronous();
+		Assert.Equal(ModuleSettings.FloatingPointMemoryWordCountDefault, machine.FloatingPointModule.Memory.WordCount);
+		Assert.Equal(DeviceSettings.DefaultDeviceReloadInterval, DeviceSettings.DeviceReloadInterval);
+		int ticks = OutputTicks(machine);
+		config.TickCounts[DeviceSettings.TeletypeInitialization] = 3;
+		RuntimeSettings.UpdatePreferences(config, machine.Devices);
+		Assert.NotEqual(ticks, OutputTicks(machine));
+		config.TickCounts[DeviceSettings.TeletypeInitialization] = 0;
+		config.DeviceReloadInterval = -10;
+		RuntimeSettings.UpdatePreferences(config, machine.Devices);
+		Assert.Equal(ticks, OutputTicks(machine));
+		Assert.Equal(DeviceSettings.DefaultDeviceReloadInterval, DeviceSettings.DeviceReloadInterval);
+	}
+
+	[Fact]
 	public void DisplayOptionsCanChangeWithoutApplyingDevicePreferences()
 	{
 		RuntimeSettings.Initialize(new Configuration(), defaultDirectory);

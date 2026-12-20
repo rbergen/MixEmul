@@ -7,6 +7,7 @@ using MixGui.Components;
 using MixGui.Settings;
 using MixLib;
 using MixLib.Instruction;
+using MixLib.Misc;
 using MixLib.Modules;
 using MixLib.Modules.Settings;
 using MixLib.Type;
@@ -44,6 +45,10 @@ namespace MixGui
 			RuntimeSettings.Initialize(this.configuration, this.defaultDirectory);
 
 			InitializeComponent();
+
+			if (this.configuration.LoadError is string error)
+				this.logListView.AddLogLine(new LogLine("Configuration", Severity.Warning, "Using default settings",
+					$"Could not read config.json. Automatic saving is disabled until Preferences are saved. {error}"));
 
 			this.programLoader = new ProgramLoader(this.logListView.AddLogLine);
 			this.mix = new Mix();

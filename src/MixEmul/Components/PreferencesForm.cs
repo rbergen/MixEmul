@@ -27,6 +27,7 @@ namespace MixGui.Components
 		private readonly Devices devices;
 		private SaveFileDialog selectDeviceFileDialog;
 		private MixByteCollectionCharTextBox[] loaderCardTextBoxes;
+		private string[] loaderCards;
 		private int deviceReloadInterval;
 		private int? floatingPointMemoryWordCount;
 
@@ -37,6 +38,7 @@ namespace MixGui.Components
 
 			FillDeviceReloadIntervalSelectionBox();
 
+			configuration.Normalize();
 			this.configuration = configuration;
 			this.devices = devices;
 			this.defaultDirectory = defaultDirectory;
@@ -46,7 +48,7 @@ namespace MixGui.Components
 		}
 
 		private string GetCurrentDeviceFilesDirectory()
-			=> this.deviceFilesDirectory ?? DeviceSettings.DefaultDeviceFilesDirectory;
+			=> this.deviceFilesDirectory ?? this.defaultDirectory;
 
 		public void UpdateLayout()
 			=> this.tickCountBox.UpdateLayout();
@@ -64,7 +66,7 @@ namespace MixGui.Components
 			=> SetTickCountValue();
 
 		private void LoaderCardsDefaultButton_Click(object sender, EventArgs e)
-			=> LoadDefaultLoaderCards();
+			=> LoadLoaderCards(null);
 
 		private void InitializeLoaderCardTextBoxes()
 		{
@@ -80,7 +82,14 @@ namespace MixGui.Components
 		}
 
 		private void LoaderCardTextBox_ValueChanged(IMixByteCollectionEditor sender, MixByteCollectionEditorValueChangedEventArgs args)
-			=> this.loaderCardsDefaultButton.Enabled = true;
+		{
+			int index = Array.IndexOf(this.loaderCardTextBoxes, (MixByteCollectionCharTextBox)sender);
+			this.loaderCards ??= [.. CardDeckExporter.DefaultLoaderCards];
+			if (index >= this.loaderCards.Length)
+				Array.Resize(ref this.loaderCards, index + 1);
+			this.loaderCards[index] = sender.MixByteCollectionValue.ToString(true);
+			this.loaderCardsDefaultButton.Enabled = true;
+		}
 
 		private void This_KeyDown(object sender, KeyEventArgs e)
 		{
@@ -127,12 +136,8 @@ namespace MixGui.Components
 
 		private void FillDeviceReloadIntervalSelectionBox()
 		{
-			this.deviceReloadIntervalComboBox.Items.Add(new DeviceReloadIntervalComboBoxItem(250));
-			this.deviceReloadIntervalComboBox.Items.Add(new DeviceReloadIntervalComboBoxItem(500));
-			this.deviceReloadIntervalComboBox.Items.Add(new DeviceReloadIntervalComboBoxItem(750));
-			this.deviceReloadIntervalComboBox.Items.Add(new DeviceReloadIntervalComboBoxItem(1000));
-			this.deviceReloadIntervalComboBox.Items.Add(new DeviceReloadIntervalComboBoxItem(1500));
-			this.deviceReloadIntervalComboBox.Items.Add(new DeviceReloadIntervalComboBoxItem(2000));
+			foreach (int interval in new[] { 250, DeviceSettings.DefaultDeviceReloadInterval, 750, 1000, 1500, 2000 })
+				this.deviceReloadIntervalComboBox.Items.Add(new DeviceReloadIntervalComboBoxItem(interval));
 		}
 
 		private static string GetDisplayName(string name)
@@ -326,7 +331,7 @@ namespace MixGui.Components
 			this.floatingPointMemoryWordCount = null;
 			UpdateFloatingPointControls();
 
-			LoadDefaultLoaderCards();
+			LoadLoaderCards(null);
 		}
 
 		private void UpdateFloatingPointControls()
@@ -409,6 +414,17 @@ namespace MixGui.Components
 
 		internal bool SavePreferences()
 		{
+			CommitInput(this.tickCountBox);
+			CommitInput(this.floatingPointMemoryWordCountBox);
+			foreach (var card in this.loaderCardTextBoxes)
+				CommitInput(card);
+
+			static void CommitInput(IPendingEdit input)
+			{
+				if (input.IsEditing)
+					input.CommitEdit();
+			}
+
 			this.configuration.Colors = this.colorSelectionBox.Items.Cast<ColorComboBoxItem>()
 				.Where(item => !item.IsDefault).ToDictionary(item => item.Name, item => item.Color);
 			this.configuration.DeviceFilePaths = this.deviceFileSelectionBox.Items.Cast<DeviceFileComboBoxItem>()
@@ -419,9 +435,7 @@ namespace MixGui.Components
 			this.configuration.DeviceFilesDirectory = this.deviceFilesDirectory;
 			this.configuration.DeviceReloadInterval = this.deviceReloadInterval;
 			this.configuration.FloatingPointMemoryWordCount = this.floatingPointMemoryWordCount;
-			this.configuration.LoaderCards = this.loaderCardsDefaultButton.Enabled
-				? [.. this.loaderCardTextBoxes.Select(box => box.MixByteCollectionValue.ToString(true))]
-				: null;
+			this.configuration.LoaderCards = this.loaderCards;
 
 			if (BeforeSave?.Invoke(this.configuration) == false)
 				return false;
@@ -475,12 +489,13 @@ namespace MixGui.Components
 			UpdateDeviceReloadIntervalControls();
 			this.floatingPointMemoryWordCount = this.configuration.FloatingPointMemoryWordCount;
 			UpdateFloatingPointControls();
-			LoadLoaderCards();
+			LoadLoaderCards(this.configuration.LoaderCards);
 		}
 
-		private void LoadLoaderCards()
+		private void LoadLoaderCards(string[] cards)
 		{
-			string[] loaderCards = this.configuration.LoaderCards ?? CardDeckExporter.DefaultLoaderCards;
+			this.loaderCards = cards == null ? null : [.. cards];
+			string[] loaderCards = cards ?? CardDeckExporter.DefaultLoaderCards;
 
 			for (int index = 0; index < this.loaderCardTextBoxes.Length; index++)
 			{
@@ -490,7 +505,7 @@ namespace MixGui.Components
 				loaderCardTextBox.Update();
 			}
 
-			this.loaderCardsDefaultButton.Enabled = this.configuration.LoaderCards != null;
+			this.loaderCardsDefaultButton.Enabled = cards != null;
 		}
 
 		private void UpdateColorControls(ColorComboBoxItem item)
@@ -539,19 +554,23 @@ namespace MixGui.Components
 		{
 			foreach (DeviceReloadIntervalComboBoxItem item in this.deviceReloadIntervalComboBox.Items)
 			{
-				if (item.MilliSeconds >= interval)
+				if (item.MilliSeconds == interval)
 				{
 					this.deviceReloadIntervalComboBox.SelectedItem = item;
 					return;
 				}
 			}
+
+			var custom = new DeviceReloadIntervalComboBoxItem(interval);
+			this.deviceReloadIntervalComboBox.Items.Add(custom);
+			this.deviceReloadIntervalComboBox.SelectedItem = custom;
 		}
 
 		private void UpdateDeviceDirectoryControls()
 		{
 			if (this.deviceFilesDirectory == null)
 			{
-				this.deviceDirectoryBox.Text = DeviceSettings.DefaultDeviceFilesDirectory;
+				this.deviceDirectoryBox.Text = this.defaultDirectory;
 				this.deviceDirectoryDefaultButton.Enabled = false;
 			}
 			else
@@ -603,19 +622,6 @@ namespace MixGui.Components
 		{
 			this.deviceReloadInterval = ((DeviceReloadIntervalComboBoxItem)this.deviceReloadIntervalComboBox.SelectedItem).MilliSeconds;
 			this.deviceReloadIntervalDefaultButton.Enabled = true;
-		}
-
-		private void LoadDefaultLoaderCards()
-		{
-			string[] defaultLoaderCards = CardDeckExporter.DefaultLoaderCards;
-
-			for (int index = 0; index < this.loaderCardTextBoxes.Length; index++)
-			{
-				this.loaderCardTextBoxes[index].MixByteCollectionValue.Load(index < defaultLoaderCards.Length ? defaultLoaderCards[index] : string.Empty);
-				this.loaderCardTextBoxes[index].Update();
-			}
-
-			this.loaderCardsDefaultButton.Enabled = false;
 		}
 
 		private void FloatingPointMemoryWordCountDefaultButton_Click(object sender, EventArgs e)
@@ -719,8 +725,7 @@ namespace MixGui.Components
 				if (MilliSeconds < 1000)
 					return MilliSeconds.ToString("##0 ms");
 
-				float seconds = MilliSeconds / 1000f;
-				return seconds.ToString("0.## s");
+				return (MilliSeconds / 1000m).ToString("0.### s");
 			}
 		}
 	}

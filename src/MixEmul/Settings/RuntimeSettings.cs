@@ -15,6 +15,7 @@ internal static class RuntimeSettings
 	// Controls and devices read their settings during construction.
 	public static void Initialize(Configuration configuration, string defaultDirectory)
 	{
+		configuration.Normalize();
 		DeviceSettings.DefaultDeviceFilesDirectory = defaultDirectory;
 		if (configuration.FloatingPointMemoryWordCount is int count)
 			ModuleSettings.FloatingPointMemoryWordCount = count;
@@ -34,6 +35,7 @@ internal static class RuntimeSettings
 
 	public static void UpdatePreferences(Configuration configuration, Devices devices)
 	{
+		configuration.Normalize();
 		ApplyPreferences(configuration);
 		devices.UpdateSettings();
 		ApplyDevicePaths(configuration, devices);

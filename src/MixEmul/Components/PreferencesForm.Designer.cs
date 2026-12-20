@@ -489,7 +489,7 @@ namespace MixGui.Components
 			this.floatingPointMemoryWordCountBox.LongValue = 200;
 			this.floatingPointMemoryWordCountBox.Magnitude = 200;
 			this.floatingPointMemoryWordCountBox.MaxLength = 5;
-			this.floatingPointMemoryWordCountBox.MaxValue = 99999;
+			this.floatingPointMemoryWordCountBox.MaxValue = MixGui.Settings.Configuration.MaximumPreferenceCount;
 			this.floatingPointMemoryWordCountBox.MinValue = 1;
 			this.floatingPointMemoryWordCountBox.Name = "mFloatingPointMemoryWordCountBox";
 			this.floatingPointMemoryWordCountBox.Sign = Word.Signs.Positive;
@@ -576,7 +576,7 @@ namespace MixGui.Components
 			this.tickCountBox.LongValue = 1;
 			this.tickCountBox.Magnitude = 1;
 			this.tickCountBox.MaxLength = 5;
-			this.tickCountBox.MaxValue = 99999;
+			this.tickCountBox.MaxValue = MixGui.Settings.Configuration.MaximumPreferenceCount;
 			this.tickCountBox.MinValue = 1;
 			this.tickCountBox.Name = "mTickCountBox";
 			this.tickCountBox.Sign = Word.Signs.Positive;

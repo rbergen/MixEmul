@@ -267,9 +267,12 @@ namespace MixGui
 
 			try
 			{
-				this.configuration.Save(this.defaultDirectory);
+				this.configuration.SaveOnExit(this.defaultDirectory);
 			}
-			catch (Exception) { }
+			catch (Exception error)
+			{
+				MessageBox.Show(this, error.Message, "Unable to save settings", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+			}
 
 			// Keep the UI thread available to service outstanding synchronous device callbacks.
 			await Task.Yield();
