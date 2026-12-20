@@ -1,10 +1,9 @@
 ﻿using System;
 using System.ComponentModel;
 using System.Windows.Forms;
+using MixAssembler;
 using MixAssembler.Finding;
-using MixAssembler.Instruction;
 using MixGui.Utils;
-using MixLib.Instruction;
 using MixLib.Misc;
 
 namespace MixGui.Components
@@ -21,16 +20,31 @@ namespace MixGui.Components
 		private Button exportButton;
 		private SaveFileDialog saveExportFileDialog;
 		private ToolStripStatusLabel toolStripStatusLabel;
-		private InstructionInstanceBase[] instances;
+		private readonly DraftTextBox draft = new("assemblyDraft");
+		private readonly Button editButton = new();
+		private ProgramLoader loader;
+		internal AssemblyResult Result { get; private set; }
 
 		public SourceAndFindingsForm()
 		{
 			InitializeComponent();
+			this.editButton.Click += (_, _) => ToggleEdit();
+			this.exportButton.Click += ExportButton_Click;
 			this.findingListView.SelectionChanged += FindingListView_SelectionChanged;
 		}
 
 		public void UpdateLayout()
-			=> this.sourceControl.UpdateLayout();
+		{
+			this.sourceControl.UpdateLayout();
+			this.draft.ApplySettings();
+		}
+
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing)
+				this.saveExportFileDialog?.Dispose();
+			base.Dispose(disposing);
+		}
 
 		private void InitializeComponent()
 		{
@@ -64,14 +78,15 @@ namespace MixGui.Components
 			// 
 			// this.listPanel
 			// 
+			this.listPanel.Controls.Add(this.editButton);
 			this.listPanel.Controls.Add(this.closeButton);
 			this.listPanel.Controls.Add(this.exportButton);
 			this.listPanel.Controls.Add(this.loadButton);
 			this.listPanel.Controls.Add(this.findingListView);
 			this.listPanel.Dock = System.Windows.Forms.DockStyle.Bottom;
-			this.listPanel.Location = new System.Drawing.Point(0, 303);
+			this.listPanel.Location = new System.Drawing.Point(0, 275);
 			this.listPanel.Name = "_listPanel";
-			this.listPanel.Size = new System.Drawing.Size(568, 80);
+			this.listPanel.Size = new System.Drawing.Size(568, 108);
 			this.listPanel.TabIndex = 2;
 			// 
 			// this.closeButton
@@ -79,20 +94,20 @@ namespace MixGui.Components
 			this.closeButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
 			this.closeButton.DialogResult = System.Windows.Forms.DialogResult.Cancel;
 			this.closeButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-			this.closeButton.Location = new System.Drawing.Point(498, 56);
+			this.closeButton.Location = new System.Drawing.Point(498, 84);
 			this.closeButton.Name = "_closeButton";
 			this.closeButton.Size = new System.Drawing.Size(62, 23);
-			this.closeButton.TabIndex = 3;
+			this.closeButton.TabIndex = 4;
 			this.closeButton.Text = "&Close";
 			// 
 			// this.exportButton
 			// 
 			this.exportButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
 			this.exportButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-			this.exportButton.Location = new System.Drawing.Point(498, 28);
+			this.exportButton.Location = new System.Drawing.Point(498, 56);
 			this.exportButton.Name = "_exportButton";
 			this.exportButton.Size = new System.Drawing.Size(62, 23);
-			this.exportButton.TabIndex = 2;
+			this.exportButton.TabIndex = 3;
 			this.exportButton.Text = "&Export...";
 			// 
 			// this.loadButton
@@ -100,11 +115,19 @@ namespace MixGui.Components
 			this.loadButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
 			this.loadButton.DialogResult = System.Windows.Forms.DialogResult.OK;
 			this.loadButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-			this.loadButton.Location = new System.Drawing.Point(498, 0);
+			this.loadButton.Location = new System.Drawing.Point(498, 28);
 			this.loadButton.Name = "_loadButton";
 			this.loadButton.Size = new System.Drawing.Size(62, 23);
-			this.loadButton.TabIndex = 1;
+			this.loadButton.TabIndex = 2;
 			this.loadButton.Text = "&Load";
+
+			this.editButton.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+			this.editButton.FlatStyle = FlatStyle.Flat;
+			this.editButton.Location = new System.Drawing.Point(498, 0);
+			this.editButton.Size = this.loadButton.Size;
+			this.editButton.Name = "_editButton";
+			this.editButton.TabIndex = 1;
+			this.editButton.Text = "&Edit";
 			// 
 			// this.findingListView
 			// 
@@ -114,15 +137,15 @@ namespace MixGui.Components
 			this.findingListView.Location = new System.Drawing.Point(0, 0);
 			this.findingListView.Name = "_findingListView";
 			this.findingListView.SeverityImageList = null;
-			this.findingListView.Size = new System.Drawing.Size(492, 80);
+			this.findingListView.Size = new System.Drawing.Size(492, 108);
 			this.findingListView.TabIndex = 0;
 			// 
 			// this.splitter
 			// 
 			this.splitter.Dock = System.Windows.Forms.DockStyle.Bottom;
-			this.splitter.Location = new System.Drawing.Point(0, 295);
+			this.splitter.Location = new System.Drawing.Point(0, 267);
 			this.splitter.MinExtra = 100;
-			this.splitter.MinSize = 80;
+			this.splitter.MinSize = 108;
 			this.splitter.Name = "_splitter";
 			this.splitter.Size = new System.Drawing.Size(568, 8);
 			this.splitter.TabIndex = 1;
@@ -140,19 +163,20 @@ namespace MixGui.Components
 			this.sourceControl.Location = new System.Drawing.Point(0, 0);
 			this.sourceControl.MarkedFinding = null;
 			this.sourceControl.Name = "_sourceControl";
-			this.sourceControl.Size = new System.Drawing.Size(568, 295);
+			this.sourceControl.Size = new System.Drawing.Size(568, 267);
 			this.sourceControl.TabIndex = 0;
 			// 
 			// SourceAndFindingsForm
 			// 
 			this.ClientSize = new System.Drawing.Size(568, 405);
 			this.Controls.Add(this.sourceControl);
+			this.Controls.Add(this.draft);
 			this.Controls.Add(this.splitter);
 			this.Controls.Add(this.listPanel);
 			this.Controls.Add(this.statusStrip);
 			this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
 			this.MinimizeBox = false;
-			this.MinimumSize = new System.Drawing.Size(400, 224);
+			this.MinimumSize = new System.Drawing.Size(400, 280);
 			this.Name = "SourceAndFindingsForm";
 			this.ShowInTaskbar = false;
 			this.Text = "Assembly result";
@@ -167,15 +191,54 @@ namespace MixGui.Components
 		private void FindingListView_SelectionChanged(AssemblyFindingListView sender, AssemblyFindingListView.SelectionChangedEventArgs args)
 			=> this.sourceControl.MarkedFinding = args.SelectedFinding;
 
-		public void SetInstructionsAndFindings(PreInstruction[] instructions, InstructionInstanceBase[] instances, AssemblyFindingCollection findings)
+		internal void SetSource(string[] lines, ProgramLoader loader)
 		{
-			this.sourceControl.Instructions = instructions;
-			this.sourceControl.Findings = findings;
-			this.findingListView.Findings = findings;
-			SetStatusBarText(findings);
-			this.instances = instances;
-			this.loadButton.Enabled = !findings.ContainsErrors;
-			this.exportButton.Enabled = this.loadButton.Enabled;
+			this.loader = loader;
+			// A native text box would silently truncate the source at a NUL.
+			this.editButton.Enabled = !Array.Exists(lines, line => line.Contains('\0'));
+			this.draft.Lines = this.editButton.Enabled ? lines : [];
+			this.draft.ClearUndo();
+			this.draft.Select(0, 0);
+			ShowResult(loader.AssembleSource(lines));
+		}
+
+		private void ToggleEdit()
+		{
+			if (Result == null)
+			{
+				ShowResult(this.loader.AssembleSource(this.draft.Lines));
+				return;
+			}
+
+			Result = null;
+			this.loadButton.Enabled = this.exportButton.Enabled = false;
+			this.editButton.Text = "&Parse";
+			var finding = this.findingListView.SelectedFinding;
+			this.findingListView.Findings = null;
+			this.sourceControl.Visible = false;
+			this.draft.Visible = true;
+			this.draft.Focus();
+			if (finding is { LineNumber: >= 0 })
+			{
+				int start = this.draft.GetFirstCharIndexFromLine(finding.LineNumber);
+				if (start >= 0)
+					this.draft.Select(start, 0);
+			}
+			this.draft.ScrollToCaret();
+			this.toolStripStatusLabel.Text = "Editing MIXAL. Parse to check changes. The source file stays unchanged.";
+		}
+
+		private void ShowResult(AssemblyResult result)
+		{
+			Result = result;
+			this.draft.Visible = false;
+			this.sourceControl.Visible = true;
+			this.editButton.Text = "&Edit";
+			this.sourceControl.Instructions = result.PreInstructions;
+			this.sourceControl.Findings = result.Findings;
+			this.findingListView.Findings = result.Findings;
+			SetStatusBarText(result.Findings);
+			this.loadButton.Enabled = this.exportButton.Enabled = result.Instances != null;
 		}
 
 		private void SetStatusBarText(AssemblyFindingCollection findings)
@@ -228,7 +291,7 @@ namespace MixGui.Components
 			{
 				try
 				{
-					CardDeckExporter.ExportInstructions(this.saveExportFileDialog.FileName, this.instances);
+					CardDeckExporter.ExportInstructions(this.saveExportFileDialog.FileName, Result.Instances);
 					MessageBox.Show(this, "Program successfully exported.", "Export successful", MessageBoxButtons.OK, MessageBoxIcon.Information);
 				}
 				catch (Exception ex)

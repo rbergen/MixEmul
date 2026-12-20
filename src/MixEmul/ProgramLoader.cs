@@ -10,12 +10,12 @@ namespace MixGui;
 
 internal sealed class ProgramLoader(Action<LogLine> log, InstructionSet instructions = null)
 {
-	public AssemblyResult AssembleFile(string path) => AssembleFile(path, instructions ?? InstructionSet.Instance);
+	public AssemblyResult AssembleSource(string[] lines) => Assembler.Assemble(lines, instructions ?? InstructionSet.Instance);
 
 	private AssemblyResult AssembleFile(string path, InstructionSet instructions)
 		=> ReadSource(path) is { } lines ? Assembler.Assemble(lines, instructions) : null;
 
-	private string[] ReadSource(string path)
+	public string[] ReadSource(string path)
 	{
 		try
 		{

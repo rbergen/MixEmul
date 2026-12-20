@@ -64,7 +64,7 @@ public sealed class ProgramLoaderTests : IDisposable
 		var module = new MixLib.Modules.FloatingPointModule(machine);
 		File.WriteAllLines(path, [" [NAND] 1", "EXIT HLT 0", " END 0"]);
 
-		Assert.True(loader.AssembleFile(path).Findings.ContainsErrors);
+		Assert.True(loader.AssembleSource(loader.ReadSource(path)).Findings.ContainsErrors);
 		var image = loader.PrepareModule(path, machine.Memory.Instructions, discover: false);
 		Assert.True(loader.Load(module, image.Program, "module"));
 		Assert.Empty(log);
@@ -74,7 +74,7 @@ public sealed class ProgramLoaderTests : IDisposable
 	[Fact]
 	public void MissingInteractiveFileIsReportedWithoutThrowing()
 	{
-		Assert.Null(loader.AssembleFile(Path.Combine(path, "missing.mixal")));
+		Assert.Null(loader.ReadSource(Path.Combine(path, "missing.mixal")));
 		Assert.Equal("Read failed", Assert.Single(log).Title);
 	}
 }

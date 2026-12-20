@@ -208,6 +208,7 @@ namespace MixGui
 				this.mix?.Dispose();
 				this.teletype?.Dispose();
 				this.deviceEditor?.Dispose();
+				this.sourceAndFindingsForm?.Dispose();
 			}
 
 			base.Dispose(disposing);
@@ -218,8 +219,8 @@ namespace MixGui
 			if (filePath == null)
 				return;
 
-			var result = this.programLoader.AssembleFile(filePath);
-			if (result == null)
+			var lines = this.programLoader.ReadSource(filePath);
+			if (lines == null)
 				return;
 
 			this.sourceAndFindingsForm ??= new SourceAndFindingsForm
@@ -227,8 +228,8 @@ namespace MixGui
 				SeverityImageList = this.severityImageList
 			};
 
-			this.sourceAndFindingsForm.SetInstructionsAndFindings(result.PreInstructions, result.Instances, result.Findings);
-			if (this.sourceAndFindingsForm.ShowDialog(this) != DialogResult.OK || result.Instances == null)
+			this.sourceAndFindingsForm.SetSource(lines, this.programLoader);
+			if (this.sourceAndFindingsForm.ShowDialog(this) != DialogResult.OK || this.sourceAndFindingsForm.Result is not { Instances: not null } result)
 				return;
 
 			if (this.programLoader.Load(this.mix, result, filePath))

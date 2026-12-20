@@ -13,12 +13,7 @@ internal sealed class InstructionSettingsForm : Form
 	private readonly InstructionJsonView preview = new();
 	private readonly AssemblyFindingListView findings = new();
 	private readonly ToolStripStatusLabel status = new();
-	private readonly TextBox draft = new()
-	{
-		Name = "jsonDraft", Multiline = true, AcceptsReturn = true, ScrollBars = ScrollBars.Both, WordWrap = false,
-		Dock = DockStyle.Fill, MaxLength = 0, BorderStyle = BorderStyle.FixedSingle, Visible = false,
-		Font = GuiSettings.GetFont(GuiSettings.FixedWidth), BackColor = GuiSettings.GetColor(GuiSettings.EditorBackground)
-	};
+	private readonly DraftTextBox draft = new("jsonDraft");
 	private readonly Button save = ActionButton("saveJson", "&Save");
 	private readonly Button edit = ActionButton("editJson", "&Edit");
 	private readonly Button append = ActionButton("appendDeclarations", "&Add to JSON");
