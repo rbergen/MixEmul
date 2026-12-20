@@ -39,7 +39,17 @@ Keep two questions separate. **Who defines the instruction?** determines its ide
 
 A bare `FADD` in a definition source is a selection, never a request to register an unknown operation. Supplying a full definition for `FADD` is a redefinition even if every property happens to match. An omitted mnemonic is absent from the active instruction set, exactly as if it had never been defined. Its catalogue entry supplies metadata only when selected. For instance, without `FADD`, `ADD 100(6)` remains an integer operation. The [encoding map](InstructionEncoding.md) explains why this matters for `ADD` with field 6.
 
-All ten predefined operations follow the same rules. Seven have MIXAL implementations in 0.6.0.0. The three bitwise operations are proposed additions. Sharing one routine does not require selecting the entire family. For example, selecting `XOR` alone does not install `AND` or `OR`.
+All ten predefined operations follow the same selection rules. The [supplied module](../src/MixEmul/floatingpoint.mixal) contains all ten entry points. The default machine activates only the seven floating-point operations. The three bitwise operations are opt-in, independently of one another.
+
+The JSON file distributed with the application when configuration support is added should mirror this default exactly. The example below is the intended shipped configuration. The current implementation selects the same names in [InstructionSet](../src/MixLib/InstructionSet.cs).
+
+~~~json
+{
+  "instructions": ["FADD", "FSUB", "FMUL", "FDIV", "FLOT", "FIX", "FCMP"]
+}
+~~~
+
+Keep activation comments out of the bundled module so enabling comment discovery alone cannot activate bitwise operations.
 
 Selecting only `FLOT` and `FIX` is legitimate. The image may still contain `FADD` as a label or use its code as a local subroutine. Neither makes `FADD` available to a caller. Omitting an operation from JSON is sufficient only if no enabled comment selects it. With comment discovery off, JSON is the sole source of selections.
 
@@ -131,10 +141,10 @@ A reload starts from the **startup JSON snapshot**, then adds comments from the 
 ## Implementation order
 
 1. **Completed.** The seven floating-point operations use the [general calling convention](FloatingPoint.md).
-2. **Implement AND, OR and XOR before FSQRT.** Establish the arithmetic version as a reference. Add the module-only NAND primitive and test the Boolean version against it. Prefer the shorter NAND routines for the supplied image and retain the arithmetic listing as a runnable alternative. Verify independent selection alongside every floating-point subset. The host implements NAND once. The three public algorithms stay in MIXAL.
+2. **Completed.** The supplied module includes the NAND implementations of AND, OR and XOR. The [arithmetic alternative](../src/MixEmul/bitwise-arithmetic.mixal) replaces the bitwise section as a group. Both use the same calling convention.
 3. Develop `FSQRT` as a custom instruction. This tests the complete comment-to-JSON workflow and local reuse of arithmetic subroutines, without adding a predefined entry.
 
-Choose the default memory allocation after assembling the combined program, including generated words, working storage and input slots. The current 200-word default was chosen around the original floating-point listing. Retain the configurable limit and diagnose insufficient space for a particular image. There is no design requirement to squeeze the new listing into 200 words.
+The default allocation is 256 words, enough for either combined listing, including its literals and scratch words. Explicitly configured limits still apply. If an older configuration specifies 200 words, restore the default or increase the limit before loading the combined module.
 
 ## Migration and review
 

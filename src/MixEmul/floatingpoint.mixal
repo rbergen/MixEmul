@@ -1,4 +1,4 @@
-* Floating-point extensions. A holds the first operand, [V] the second.
+* Floating-point and bitwise extensions. A holds the first operand, [V] the second.
 * Arithmetic and conversions return A and OV. FCMP returns CI and OV.
 * I3 distinguishes preparation from final normalization. I4 starts at
 * zero on every call and remembers exponent overflow during preparation.
@@ -192,4 +192,35 @@ FCMP	JOV	OFLO
 3H	ENTA	0
 4H	CMPA	=0=
 	JMP	EXIT
-	END 	EXIT
+* BITWISE ROUTINES
+* To use ordinary MIX arithmetic instead, replace this section through
+* END with the contents of bitwise-arithmetic.mixal.
+* NAND preserves the sign of A. OR and XOR restore it from ORIGA.
+AND	[NAND]	[V]
+	STA	BITTMP
+	[NAND]	BITTMP
+	JMP	EXIT
+OR	STA	ORIGA
+	[NAND]	ORIGA
+	STA	BITTMP
+	LDA	[V](1:5)
+	[NAND]	[V]
+	[NAND]	BITTMP
+	STA	ORIGA(1:5)
+	LDA	ORIGA
+	JMP	EXIT
+XOR	STA	ORIGA
+	[NAND]	[V]
+	STA	BOTH
+	[NAND]	ORIGA
+	STA	BITTMP
+	LDA	[V](1:5)
+	[NAND]	BOTH
+	[NAND]	BITTMP
+	STA	ORIGA(1:5)
+	LDA	ORIGA
+	JMP	EXIT
+ORIGA	CON	0
+BOTH	CON	0
+BITTMP	CON	0
+	END	EXIT

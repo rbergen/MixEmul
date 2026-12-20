@@ -3,7 +3,7 @@ namespace MixLib.Modules.Settings
 {
 	public static class ModuleSettings
 	{
-		public const int FloatingPointMemoryWordCountDefault = 200;
+		public const int FloatingPointMemoryWordCountDefault = 256;
 		public const bool FloatingPointEnabledDefault = true;
 		public const string FloatingPointProgramFileDefault = "floatingpoint.mixal";
 		public const string ControlProgramFileDefault = "control.mixal";

@@ -41,7 +41,7 @@ There is no general status word, continuation address, memory destination or dev
 
 `[V]` is a snapshot. For `MAX 198,2` with rI2 = 2, the host reads word 200 **before** initializing the working registers. The module need not request `I2`. It would have to request `I2` separately to inspect the register. Use the original caller's memory bounds, including negative addresses for a Control caller. Validate the index even without V. Without V, perform no memory lookup and do not reject an unused address merely because it lies outside memory.
 
-I propose resolving the two tokens as complete address parts in extension source only, with ordinary field selection and no indexing of the tokens. Reserve two readable words inside the module's encodable address range, report their positions and available capacity in the listing, and reject layout overlaps. The final placement and whether these words count against configured capacity remain open. The [current module](../src/MixLib/Modules/FloatingPointModule.cs) has a default 200-word program view and nine private save words beyond it. Simply putting tokens beyond that view would make normal loads fail.
+The module assembler accepts `[I]` and `[V]` as complete address parts on memory reads, with ordinary field selection and no indexing of the tokens. Their read-only addresses are −2 and −1 respectively. Neither consumes program space. The [module](../src/MixLib/Modules/FloatingPointModule.cs) has a default 256-word program view and nine private save words beyond it.
 
 A shared routine can serve callers with different inputs. Resolve the token during assembly, then check access against the current call. A missing input must never expose an earlier call's value. Protect the underlying addresses for direct, indexed, `MOVE` and self-modified instructions too. Checking the spelling of `STA [V]` alone is insufficient. Neither special address can alias the caller's save area. Whether to trap a read of an undeclared slot or present a cleared word remains open. Trapping makes a faulty definition easier to diagnose.
 
@@ -116,7 +116,7 @@ The [exception paths](FloatingPoint.md#arithmetic-exceptions-and-faults) use rI4
 
 **Implement these three predefined instructions before `FSQRT`.** Each takes A and V, returns A alone and works on the 30 magnitude bits. Preserve the sign of rA even when the magnitude becomes zero. Ignore the sign of V. The caller's overflow toggle and comparison indicator survive, although the routine uses overflow internally.
 
-| Entry | C,F | Proposed main ticks | Inputs | Outputs | Result bit |
+| Entry | C,F | Main ticks | Inputs | Outputs | Result bit |
 |---|---|---:|---|---|---|
 | AND | 5,3 | 2 | A,V | A | Both bits set |
 | OR | 5,4 | 2 | A,V | A | At least one set |
@@ -204,7 +204,7 @@ The standalone listing uses 43 words. Of these, **41 words** are shared code, ta
 
 Each operation used 25 pairs drawn from zero, one, all ones and the two alternating masks, all 900 pairs of single-bit positions, and 256 pseudorandom magnitude pairs. Each pair ran under all four sign combinations. The driver also varied initial overflow. This covers 14,172 trials, not every possible word pair. The bounds follow from the loop. Each set bit across both inputs costs one extra `INC2`, for at most 60 extra ticks. XOR falls through into setup, saving one jump.
 
-For an ordinary program, spending roughly 800 ticks to combine two words is expensive. As a visible MIXAL model of a two-tick hardware instruction, the loop is practical to study and modest in storage. The host still executes hundreds of instructions per call. The proposed two-tick charge does not imply a corresponding wall-clock speedup. Profile extension-heavy programs before drawing conclusions about interactive speed.
+For an ordinary program, spending roughly 800 ticks to combine two words is expensive. As a visible MIXAL model of a two-tick hardware instruction, the loop is practical to study and modest in storage. The host still executes hundreds of instructions per call. The two-tick charge does not imply a corresponding wall-clock speedup. Profile extension-heavy programs before drawing conclusions about interactive speed.
 
 ## Bitwise operations with NAND
 
@@ -215,10 +215,10 @@ The board supplies 30 independent NAND gates. For each bit position the output i
 | Operands | rA and the full word at the indexed module address, including `[V]` when declared |
 | Result | Replace only the magnitude of rA with the low 30 bits of the complemented bitwise conjunction |
 | Preserved state | Sign of rA, other registers, CI, OV and memory. Ignore the operand sign |
-| Execution | Advance the module PC normally. Provisional cost of one module tick. No extra main ticks |
+| Execution | Advance the module PC normally. One module tick. No extra main ticks |
 | Validation | Valid MIX index and readable module address required. No field suffix. Fault before changing rA on a bad operand |
 
-The [module decoder](InstructionEncoding.md#decoding-inside-the-extension-module) recognizes this primitive without any entry in JSON. The public instructions still require independent selection. They have the same A,V inputs, A output, sign convention and proposed two main ticks as the arithmetic version.
+The [module decoder](InstructionEncoding.md#decoding-inside-the-extension-module) recognizes this primitive without any entry in JSON. The public instructions still require independent selection. They have the same A,V inputs, A output, sign convention and two main ticks as the arithmetic version.
 
 ### Deriving the three operations
 
@@ -246,7 +246,7 @@ flowchart LR
 
 ### Alternative module listing
 
-This listing uses the proposed syntax. Replace the three arithmetic entries and their private workspace as a group. Keep the module's single `EXIT` and `END`. Both listings define the same entry labels, so assembling both simultaneously would create duplicate symbols.
+The [shipped module](../src/MixEmul/floatingpoint.mixal) uses the NAND implementation below. To try the arithmetic version, replace everything from `* BITWISE ROUTINES` through `END` with the contents of [bitwise-arithmetic.mixal](../src/MixEmul/bitwise-arithmetic.mixal). This file supplies the replacement tail, including `END EXIT`. Both versions use the same shared `EXIT` and the same three labels. Changing the implementation leaves the default selection unchanged.
 
 ```text
 AND     [NAND]  [V]
@@ -288,9 +288,9 @@ BITTMP  CON     0
 | OR | 462–522 | 9 | 14 |
 | XOR | 461–521 | 11 | 17 |
 
-The NAND listing occupies 24 instructions and three scratch words. The arithmetic listing uses 41 words excluding its test operand and exit. Counts include the jump to `EXIT` but exclude the placeholder there. The proposed main instruction costs two ticks in either case. Swapping the routines changes the module profile while preserving the calling program.
+The NAND listing occupies 24 instructions and three scratch words. The arithmetic listing uses 41 words excluding its test operand and exit. Counts include the jump to `EXIT` but exclude the placeholder there. The main instruction costs two ticks in either case. Swapping the routines changes the module profile while preserving the calling program.
 
-The current release cannot assemble the bracket syntax. A separate test driver substituted a local word for `[V]` and used `CMPA` as an address-bearing placeholder for each NAND. The driver intercepted those words before execution, evaluated a masked 30-bit NAND, preserved the accumulator sign and charged one modeled tick. The unchanged emulator ran the remaining instructions. The same 4,724 cases per operation passed, including all sign combinations and negative zero. This verifies the Boolean construction and data movement. Real encoding, access checks, profiling, breakpoints and caller restoration still require integration tests once the module exists.
+[Integration tests](../tests/MixAssembler.Tests/BitwiseRoutineTests.cs) assemble the actual combined source with each implementation. They compare magnitudes and signs against bitwise results, check indexed operands and caller restoration, and interleave arithmetic and logical instructions. The [selection tests](../tests/MixLib.Tests/InstructionSetTests.cs) cover all 1,024 subsets of the ten predefined operations.
 
 ## Next experiment after the bitwise family
 

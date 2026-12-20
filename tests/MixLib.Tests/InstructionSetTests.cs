@@ -9,12 +9,13 @@ namespace MixLib.Tests;
 public class InstructionSetTests
 {
 	[Fact]
-	public void EveryFloatingPointSubsetSelectsOnlyTheRequestedDefinitions()
+	public void EveryPredefinedSubsetSelectsOnlyTheRequestedDefinitions()
 	{
 		(string Name, byte Opcode, int Field, string Fallback)[] choices =
 		[
 			("FADD", 1, 6, "ADD"), ("FSUB", 2, 6, "SUB"), ("FMUL", 3, 6, "MUL"),
-			("FDIV", 4, 6, "DIV"), ("FCMP", 56, 6, "CMPA"), ("FLOT", 5, 6, null), ("FIX", 5, 7, null)
+			("FDIV", 4, 6, "DIV"), ("FCMP", 56, 6, "CMPA"), ("FLOT", 5, 6, null), ("FIX", 5, 7, null),
+			("AND", 5, 3, null), ("OR", 5, 4, null), ("XOR", 5, 5, null)
 		];
 
 		for (int mask = 0; mask < 1 << choices.Length; mask++)

@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
+using MixLib.Modules.Settings;
 using MixLib.Type;
 
 namespace MixGui.Components
@@ -486,8 +487,8 @@ namespace MixGui.Components
 			this.floatingPointMemoryWordCountBox.ClearZero = true;
 			this.floatingPointMemoryWordCountBox.ForeColor = Color.Black;
 			this.floatingPointMemoryWordCountBox.Location = new Point(199, 16);
-			this.floatingPointMemoryWordCountBox.LongValue = 200;
-			this.floatingPointMemoryWordCountBox.Magnitude = 200;
+			this.floatingPointMemoryWordCountBox.LongValue = ModuleSettings.FloatingPointMemoryWordCountDefault;
+			this.floatingPointMemoryWordCountBox.Magnitude = ModuleSettings.FloatingPointMemoryWordCountDefault;
 			this.floatingPointMemoryWordCountBox.MaxLength = 5;
 			this.floatingPointMemoryWordCountBox.MaxValue = MixGui.Settings.Configuration.MaximumPreferenceCount;
 			this.floatingPointMemoryWordCountBox.MinValue = 1;

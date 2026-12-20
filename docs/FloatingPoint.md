@@ -65,15 +65,15 @@ A denotes the accumulator, CI the comparison indicator and OV the overflow toggl
 
 ### Two address spaces, one register bank
 
-[ModuleSettings](../src/MixLib/Modules/Settings/ModuleSettings.cs) enables floating point by default and supplies the filename `floatingpoint.mixal` and a default size of 200 words. The constructor fixes the size for the module’s lifetime. Let N be the configured word count.
+[ModuleSettings](../src/MixLib/Modules/Settings/ModuleSettings.cs) enables floating point by default and supplies the filename `floatingpoint.mixal` and a default size of 256 words. The constructor fixes the size for the module’s lifetime. Let N be the configured word count.
 
 | Module addresses | Default | Contents |
 |---|---|---|
-| 0 through N−1 | 0–199 | MIXAL instructions, constants, generated words and working storage |
-| N | 200 | Caller’s `rA` |
-| N+1 through N+6 | 201–206 | Caller’s index registers in order |
-| N+7 | 207 | Caller’s `rX` |
-| N+8 | 208 | Packed address, indicators and `rJ` |
+| 0 through N−1 | 0–255 | MIXAL instructions, constants, generated words and working storage |
+| N | 256 | Caller’s `rA` |
+| N+1 through N+6 | 257–262 | Caller’s index registers in order |
+| N+7 | 263 | Caller’s `rX` |
+| N+8 | 264 | Packed address, indicators and `rJ` |
 
 The module’s `Memory` view excludes the nine save words. `FullMemory` includes them and backs the GUI’s floating-point editor. Treat the last nine words as reserved even if the editor displays them. Altering the saved copy while stopped can change what the caller gets back.
 
@@ -107,7 +107,7 @@ While the call is active the main timer and devices do not advance on module-onl
 
 ## The symbol contract
 
-`ProgramLoader.LoadFloatingPoint` assembles with the module vocabulary. Before replacing memory the module binds `EXIT` and every selected mnemonic to in-range addresses. No entry may coincide with `EXIT`. The default machine selects all seven operations. Labels such as `ACC`, `PRENORM` and `OFLO` are private to MIXAL.
+`ProgramLoader.LoadFloatingPoint` assembles with the module vocabulary. Before replacing memory the module binds `EXIT` and every selected mnemonic to in-range addresses. No entry may coincide with `EXIT`. The default machine selects all seven floating-point operations. The [bitwise routines](ExtensionContract.md#bitwise-operations-in-plain-mixal) share this image and remain inactive by default. Labels such as `ACC`, `PRENORM` and `OFLO` are private to MIXAL.
 
 The supplied program places `EXIT HLT 0` at address zero. Reaching that address returns before fetch. Executing a halt elsewhere during a call reports a module fault with the halt operand as a diagnostic code.
 
