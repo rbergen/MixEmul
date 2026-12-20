@@ -11,6 +11,8 @@ namespace MixGui.Components;
 internal sealed class InstructionSettingsForm : Form
 {
 	private readonly InstructionSettings settings;
+	private readonly CheckBox discover = new() { Name = "discoverInstructions", Text = "Process",
+		AccessibleName = "Process instruction comments", AutoSize = true, Dock = DockStyle.Left };
 	private readonly NumberedSource listing;
 	private readonly InstructionJsonView preview = new();
 	private readonly AssemblyFindingListView findings = new();
@@ -92,6 +94,9 @@ internal sealed class InstructionSettingsForm : Form
 	{
 		switch (keyData)
 		{
+			case Keys.Alt | Keys.I:
+				this.discover.Checked = !this.discover.Checked;
+				return true;
 			case Keys.Control | Keys.O: OpenFile(); return true;
 			case Keys.Control | Keys.S: this.save.PerformClick(); return true;
 			default: return base.ProcessCmdKey(ref msg, keyData);
@@ -101,18 +106,26 @@ internal sealed class InstructionSettingsForm : Form
 	private Control CreateModuleRow(Configuration configuration, Func<IWin32Window, bool> reload)
 	{
 		var row = new Panel { Dock = DockStyle.Top, Height = ButtonHeight + ButtonGap + 8, Padding = new Padding(8, 8, RightMargin, ButtonGap) };
-		var discover = new CheckBox
+		this.discover.Checked = configuration.DiscoverInstructionComments;
+		var help = new LinkLabel
 		{
-			Name = "discoverInstructions", Text = "Process &instruction comments", AutoSize = true,
-			Checked = configuration.DiscoverInstructionComments, Dock = DockStyle.Left
+			Name = "instructionCommentsHelp", Text = "instruction comments", AutoSize = true,
+			AccessibleName = "Instruction comment format", Dock = DockStyle.Left, TextAlign = ContentAlignment.MiddleLeft
+		};
+		help.LinkClicked += (_, _) =>
+		{
+			using var dialog = new InstructionCommentsHelp();
+			dialog.ShowDialog(this);
 		};
 		var reloadButton = ActionButton("reloadExtensions", "&Reload");
 		reloadButton.Dock = DockStyle.Right;
 		reloadButton.Enabled = reload != null;
-		row.Controls.AddRange([discover, reloadButton]);
-		discover.CheckedChanged += (_, _) =>
+		row.Controls.AddRange([help, this.discover, reloadButton]);
+		this.discover.TabIndex = 0;
+		help.TabIndex = 1;
+		this.discover.CheckedChanged += (_, _) =>
 		{
-			configuration.DiscoverInstructionComments = discover.Checked;
+			configuration.DiscoverInstructionComments = this.discover.Checked;
 			this.status.Text = "Discovery preference changed. It applies on the next module load.";
 		};
 		reloadButton.Click += (_, _) =>

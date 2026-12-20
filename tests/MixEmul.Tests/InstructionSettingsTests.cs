@@ -41,6 +41,33 @@ public class InstructionSettingsTests : IDisposable
 		=> Assert.IsAssignableFrom<T>(Assert.Single(parent.Controls.Find(name, true)));
 
 	[Fact]
+	public Task HelpShowsValidExamplesWithoutChangingCommentProcessing() => UiThread.Run(() =>
+	{
+		this.settings.Save("""{"instructions":[]}""");
+		var configuration = new Configuration();
+		using var dialog = new InstructionSettingsForm(this.settings, configuration, null) { Opacity = 0 };
+		dialog.Show();
+		Application.DoEvents();
+		var check = Find<CheckBox>(dialog, "discoverInstructions");
+		var link = Find<LinkLabel>(dialog, "instructionCommentsHelp");
+		Assert.Equal(check.Right, link.Left);
+		bool before = check.Checked;
+		string[] examples = [];
+		dialog.BeginInvoke(() =>
+		{
+			var help = Application.OpenForms.OfType<InstructionCommentsHelp>().Single();
+			examples = help.Controls.OfType<FlowLayoutPanel>().Single().Controls.OfType<TextBox>()
+				.Where(box => box.ReadOnly && !box.Text.Contains("mnemonic")).Select(box => box.Text).ToArray();
+			help.Close();
+		});
+		((IButtonControl)link).PerformClick();
+		Assert.Equal(before, check.Checked);
+		Assert.Equal(before, configuration.DiscoverInstructionComments);
+		var parsed = new ModuleDeclarations(InstructionSet.CreateMain([]), examples, message => Assert.Fail(message));
+		Assert.Equal(["XOR", "MAX"], parsed.Accepted.Select(d => d.Definition.Mnemonic));
+	});
+
+	[Fact]
 	public Task EditorOpensTheLocalFileForRepairWithoutOverwritingIt() => UiThread.Run(() =>
 	{
 		File.WriteAllText(this.settings.PathForSave, "broken JSON");
