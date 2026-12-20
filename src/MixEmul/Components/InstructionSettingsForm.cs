@@ -103,7 +103,7 @@ internal sealed class InstructionSettingsForm : Form
 		var row = new Panel { Dock = DockStyle.Top, Height = ButtonHeight + ButtonGap + 8, Padding = new Padding(8, 8, RightMargin, ButtonGap) };
 		var discover = new CheckBox
 		{
-			Name = "discoverInstructions", Text = "&Discover instruction comments", AutoSize = true,
+			Name = "discoverInstructions", Text = "Process &instruction comments", AutoSize = true,
 			Checked = configuration.DiscoverInstructionComments, Dock = DockStyle.Left
 		};
 		var reloadButton = ActionButton("reloadExtensions", "&Reload");
