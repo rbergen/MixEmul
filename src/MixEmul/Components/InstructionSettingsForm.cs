@@ -11,8 +11,10 @@ namespace MixGui.Components;
 internal sealed class InstructionSettingsForm : Form
 {
 	private readonly InstructionSettings settings;
-	private readonly CheckBox discover = new() { Name = "discoverInstructions", Text = "Process",
-		AccessibleName = "Process instruction comments", AutoSize = true, Dock = DockStyle.Left };
+	private readonly CheckBox discover = new()
+	{
+		Name = "discoverInstructions", AccessibleName = CommentLabel.Caption, AutoSize = true, Dock = DockStyle.Left
+	};
 	private readonly NumberedSource listing;
 	private readonly InstructionJsonView preview = new();
 	private readonly AssemblyFindingListView findings = new();
@@ -103,15 +105,52 @@ internal sealed class InstructionSettingsForm : Form
 		}
 	}
 
+	// Lay out the entire caption in one text run so the link shares the checkbox label's baseline and spacing.
+	private sealed class CommentLabel : LinkLabel
+	{
+		private const string Prefix = "Process ";
+		private const string HelpText = "instruction comments";
+		internal const string Caption = Prefix + HelpText;
+		private readonly CheckBox check;
+		private bool pressed;
+
+		internal CommentLabel(CheckBox check)
+		{
+			this.check = check;
+			Name = "instructionCommentsHelp";
+			AccessibleName = "Instruction comment format";
+			Text = Caption;
+			LinkArea = new LinkArea(Prefix.Length, HelpText.Length);
+			TextAlign = ContentAlignment.MiddleLeft;
+			AutoSize = true;
+			Dock = DockStyle.Left;
+		}
+
+		protected override void OnMouseDown(MouseEventArgs e)
+		{
+			this.pressed = e.Button == MouseButtons.Left && PointInLink(e.X, e.Y) == null;
+			base.OnMouseDown(e);
+		}
+
+		protected override void OnMouseUp(MouseEventArgs e)
+		{
+			bool toggle = this.pressed && e.Button == MouseButtons.Left && ClientRectangle.Contains(e.Location)
+				&& PointInLink(e.X, e.Y) == null;
+			this.pressed = false;
+			base.OnMouseUp(e);
+			if (toggle)
+			{
+				this.check.Focus();
+				this.check.Checked = !this.check.Checked;
+			}
+		}
+	}
+
 	private Control CreateModuleRow(Configuration configuration, Func<IWin32Window, bool> reload)
 	{
 		var row = new Panel { Dock = DockStyle.Top, Height = ButtonHeight + ButtonGap + 8, Padding = new Padding(8, 8, RightMargin, ButtonGap) };
 		this.discover.Checked = configuration.DiscoverInstructionComments;
-		var help = new LinkLabel
-		{
-			Name = "instructionCommentsHelp", Text = "instruction comments", AutoSize = true,
-			AccessibleName = "Instruction comment format", Dock = DockStyle.Left, TextAlign = ContentAlignment.MiddleLeft
-		};
+		var help = new CommentLabel(this.discover);
 		help.LinkClicked += (_, _) =>
 		{
 			using var dialog = new InstructionCommentsHelp();

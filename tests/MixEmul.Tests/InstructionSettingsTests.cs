@@ -40,8 +40,13 @@ public class InstructionSettingsTests : IDisposable
 	private static T Find<T>(Control parent, string name) where T : Control
 		=> Assert.IsAssignableFrom<T>(Assert.Single(parent.Controls.Find(name, true)));
 
-	[Fact]
-	public Task HelpShowsValidExamplesWithoutChangingCommentProcessing() => UiThread.Run(() =>
+	[System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true)]
+	private static extern nint SendMessageW(nint window, int message, nint key, nint flags);
+
+	[Theory]
+	[InlineData(1f)]
+	[InlineData(1.3f)]
+	public Task HelpShowsValidExamplesWithoutChangingCommentProcessing(float scale) => UiThread.Run(() =>
 	{
 		this.settings.Save("""{"instructions":[]}""");
 		var configuration = new Configuration();
@@ -50,7 +55,28 @@ public class InstructionSettingsTests : IDisposable
 		Application.DoEvents();
 		var check = Find<CheckBox>(dialog, "discoverInstructions");
 		var link = Find<LinkLabel>(dialog, "instructionCommentsHelp");
+		using var font = new System.Drawing.Font(link.Font.FontFamily, link.Font.Size * scale);
+		link.Font = font;
+		dialog.Size = dialog.MinimumSize;
+		Application.DoEvents();
+		Assert.True(link.Right < Find<Button>(dialog, "reloadExtensions").Left);
+
+		void ClickCaption(int x)
+		{
+			int point = (link.Height / 2 << 16) | x;
+			SendMessageW(link.Handle, 0x0200, 0, point); // Move over the link before pressing.
+			SendMessageW(link.Handle, 0x0201, 1, point);
+			SendMessageW(link.Handle, 0x0202, 0, point);
+		}
 		Assert.Equal(check.Right, link.Left);
+		Assert.Empty(check.Text);
+		Assert.Equal("Process instruction comments", link.Text);
+		Assert.Equal(link.Text, check.AccessibleName);
+		Assert.Equal("instruction comments", link.Text.Substring(link.LinkArea.Start, link.LinkArea.Length));
+
+		ClickCaption(link.Width / 8);
+		Assert.True(check.Checked);
+		Assert.True(configuration.DiscoverInstructionComments);
 		bool before = check.Checked;
 		string[] examples = [];
 		dialog.BeginInvoke(() =>
@@ -60,7 +86,7 @@ public class InstructionSettingsTests : IDisposable
 				.Where(box => box.ReadOnly && !box.Text.Contains("mnemonic")).Select(box => box.Text).ToArray();
 			help.Close();
 		});
-		((IButtonControl)link).PerformClick();
+		ClickCaption(link.Width * 2 / 3);
 		Assert.Equal(before, check.Checked);
 		Assert.Equal(before, configuration.DiscoverInstructionComments);
 		var parsed = new ModuleDeclarations(InstructionSet.CreateMain([]), examples, message => Assert.Fail(message));
