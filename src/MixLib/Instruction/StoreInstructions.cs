@@ -10,7 +10,7 @@ public static class StoreInstructions
 
 	public static bool StoreRegister(ModuleBase module, MixInstruction.Instance instance)
 	{
-		var destination = InstructionHelpers.GetMemoryOperand(module, instance);
+		var destination = InstructionHelpers.GetDestination(module, instance);
 		if (destination == null)
 			return false;
 
@@ -22,7 +22,7 @@ public static class StoreInstructions
 
 	public static bool StoreZero(ModuleBase module, MixInstruction.Instance instance)
 	{
-		var destination = InstructionHelpers.GetMemoryOperand(module, instance);
+		var destination = InstructionHelpers.GetDestination(module, instance);
 		if (destination == null)
 			return false;
 

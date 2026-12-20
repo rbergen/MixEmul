@@ -30,7 +30,7 @@ namespace MixLib.Instruction
 				return false;
 			}
 
-			var executionStatus = floatingPointModule.PendingCall;
+			var executionStatus = floatingPointModule.PendingCall as ExecutionStatus;
 			if (executionStatus == null)
 			{
 				executionStatus = new ExecutionStatus(module.Mode, instance);
@@ -151,11 +151,8 @@ namespace MixLib.Instruction
 			return true;
 		}
 
-		internal sealed class ExecutionStatus(ModuleBase.RunMode mode, MixInstruction.Instance instance)
+		internal sealed class ExecutionStatus(ModuleBase.RunMode mode, MixInstruction.Instance instance) : ModuleCall(mode, instance)
 		{
-			public ModuleBase.RunMode Mode => mode;
-			public string Mnemonic { get; } = instance.Instruction.Mnemonic;
-			public long InstructionValue { get; } = instance.InstructionWord.LongValue;
 			public Step CurrentStep { get; set; }
 			public IFullWord ParameterValue { get; set; }
 			public IFullWord RAValue { get; set; }

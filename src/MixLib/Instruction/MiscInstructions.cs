@@ -116,7 +116,7 @@ namespace MixLib.Instruction
 				if (count == 0)
 					return true;
 
-				int source = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
+				int source = InstructionHelpers.GetReadAddress(module, instance);
 				if (source == InstructionHelpers.InvalidAddress)
 					return false;
 
@@ -141,7 +141,8 @@ namespace MixLib.Instruction
 			}
 
 			var memory = module.Memory;
-			if (move.Source < memory.MinWordIndex || move.Source > memory.MaxWordIndex ||
+			bool input = module is FloatingPointModule && move.Source < 0;
+			if ((!input && move.Source < memory.MinWordIndex) || move.Source > memory.MaxWordIndex ||
 				move.Destination < memory.MinWordIndex || move.Destination > memory.MaxWordIndex)
 			{
 				module.PendingMove = null;
@@ -149,7 +150,13 @@ namespace MixLib.Instruction
 				return false;
 			}
 
-			memory[move.Destination] = memory[move.Source];
+			var word = InstructionHelpers.ReadWord(module, move.Source);
+			if (word == null)
+			{
+				module.PendingMove = null;
+				return false;
+			}
+			memory[move.Destination] = word;
 			move.Source++;
 			move.Destination++;
 			move.WordCopied = true;

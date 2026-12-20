@@ -9,6 +9,32 @@ namespace MixLib.Instruction
 
 		internal static IMemoryFullWord GetMemoryOperand(ModuleBase module, MixInstruction.Instance instance)
 		{
+			int address = GetReadAddress(module, instance);
+			return address == InvalidAddress ? null : ReadWord(module, address);
+		}
+
+		internal static int GetReadAddress(ModuleBase module, MixInstruction.Instance instance)
+			=> GetValidIndexedAddress(module, instance.AddressValue, instance.Index, true, allowInput: true);
+
+		internal static IMemoryFullWord ReadWord(ModuleBase module, int address)
+		{
+			if (module is FloatingPointModule && address < 0)
+				return ReadInput(module, address);
+
+			return module.Memory[address];
+		}
+
+		private static IMemoryFullWord ReadInput(ModuleBase module, int address)
+		{
+			if (module is FloatingPointModule { PendingCall: ExtensionCall call } && call.Read(address) is { } word)
+				return word;
+
+			module.ReportRuntimeError($"Unavailable module input at {address}");
+			return null;
+		}
+
+		internal static IMemoryFullWord GetDestination(ModuleBase module, MixInstruction.Instance instance)
+		{
 			int address = GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
 			return address == InvalidAddress ? null : module.Memory[address];
 		}
@@ -50,6 +76,9 @@ namespace MixLib.Instruction
 			=> instance.Index > 6 ? [new InstanceValidationError(InstanceValidationError.Sources.Index, 0, 6)] : null;
 
 		public static int GetValidIndexedAddress(ModuleBase module, int addressBase, int registerIndex, bool reportErrors)
+			=> GetValidIndexedAddress(module, addressBase, registerIndex, reportErrors, allowInput: false);
+
+		private static int GetValidIndexedAddress(ModuleBase module, int addressBase, int registerIndex, bool reportErrors, bool allowInput)
 		{
 			if (registerIndex < 0 || registerIndex > (int)Registers.Offset.rI6)
 			{
@@ -60,6 +89,9 @@ namespace MixLib.Instruction
 			}
 
 			var indexedAddress = module.Registers.GetIndexedAddress(addressBase, registerIndex);
+
+			if (allowInput && module is FloatingPointModule && indexedAddress is ExtensionDefinition.InstructionAddress or ExtensionDefinition.ValueAddress)
+				return indexedAddress;
 
 			if (indexedAddress >= module.Memory.MinWordIndex && indexedAddress <= module.Memory.MaxWordIndex)
 				return indexedAddress;

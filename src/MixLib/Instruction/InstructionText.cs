@@ -30,6 +30,14 @@ namespace MixLib.Instruction
 		{
 			get
 			{
+				if (instance.AddressSign.IsNegative() && instance.Index == 0 && instance.MixInstruction.AcceptsModuleInput)
+				{
+					if (instance.AddressValue == ExtensionDefinition.InstructionAddress)
+						return "[I]";
+					if (instance.AddressValue == ExtensionDefinition.ValueAddress)
+						return "[V]";
+				}
+
 				var addressText = instance.AddressMagnitude.ToString();
 
 				if (instance.AddressSign.IsNegative())

@@ -24,7 +24,7 @@ namespace MixLib.Modules
 		protected bool IsBreakpointSet(int address)
 			=> BreakpointManager != null && BreakpointManager.IsBreakpointSet(address);
 
-		private bool RejectLoad(int location, string message)
+		protected bool RejectLoad(int location, string message)
 		{
 			AddLogLine(new LogLine(ModuleName, Severity.Error, location, "Loader error", message));
 			return false;

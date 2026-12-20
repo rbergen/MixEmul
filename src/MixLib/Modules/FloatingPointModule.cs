@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using MixLib.Instruction;
 using MixLib.Misc;
 using MixLib.Modules.Settings;
@@ -23,6 +24,7 @@ namespace MixLib.Modules
 		private readonly Memory fullMemory;
 		private readonly MemoryView memory;
 		private ModuleAddresses addresses;
+		private Dictionary<string, int> entries = [];
 
 		public SymbolCollection Symbols { get; private set; }
 
@@ -36,7 +38,7 @@ namespace MixLib.Modules
 		}
 
 		// The words after the module program hold the calling machine's registers.
-		internal void BeginCall(FloatingPointInstructions.ExecutionStatus call)
+		internal void BeginCall(ModuleCall call)
 		{
 			Registers.SaveToMemory(this.fullMemory, this.memoryWordCount, 0);
 			PendingCall = call;
@@ -81,12 +83,18 @@ namespace MixLib.Modules
 
 		public override void Halt(int code)
 		{
+			if (PendingCall is ExtensionCall)
+			{
+				ReportRuntimeError($"Unexpected module halt {code}");
+				return;
+			}
+
 			Status = RunStatus.Idle;
 			AddLogLine(new LogLine(ModuleName, Severity.Info, ProgramCounter, "Halt requested", "Halting Mix"));
 			this.mix.Halt(code);
 		}
 
-		internal FloatingPointInstructions.ExecutionStatus PendingCall { get; private set; }
+		internal ModuleCall PendingCall { get; private set; }
 
 		internal override void ClearInstructionState()
 		{
@@ -103,6 +111,7 @@ namespace MixLib.Modules
 			this.fullMemory.Reset();
 			Symbols = [];
 			this.addresses = default;
+			this.entries.Clear();
 		}
 
 		public override void Reset()
@@ -131,12 +140,34 @@ namespace MixLib.Modules
 
 		public override bool LoadInstructionInstances(InstructionInstanceBase[] instances, SymbolCollection symbols)
 		{
+			if (PendingCall is ExtensionCall)
+				return false;
+
+			var instructions = this.mix.Memory.Instructions;
+			var candidate = new Dictionary<string, int>();
+			var addresses = new ModuleAddresses(symbols);
+			if (instructions.UsesGeneralCalls)
+			{
+				if (addresses.Exit is not int exit || !ValidateAddress(Severity.Error, ExitSymbol, exit))
+					return RejectLoad(0, "A valid EXIT is required");
+
+				foreach (string name in instructions.ExtensionNames)
+				{
+					if (GetSymbolAddress(symbols, name) is not int entry || entry == exit ||
+						!ValidateAddress(Severity.Error, name, entry))
+						return RejectLoad(0, $"Expected a valid entry for {name} distinct from EXIT");
+					candidate.Add(name, entry);
+				}
+			}
+
 			if (!base.LoadInstructionInstances(instances, symbols))
 				return false;
 
 			Symbols = symbols;
-			this.addresses = new ModuleAddresses(symbols);
-			ValidateAddresses(Severity.Warning);
+			this.entries = candidate;
+			this.addresses = addresses;
+			if (!instructions.UsesGeneralCalls)
+				ValidateAddresses(Severity.Warning);
 			return true;
 		}
 
@@ -194,6 +225,14 @@ namespace MixLib.Modules
 		private bool PrepareEntry(int address, IFullWord value)
 		{
 			Registers.RA.CopyValueFrom(value);
+			return SelectEntry(address);
+		}
+
+		internal int? ResolveEntry(string mnemonic)
+			=> this.entries.TryGetValue(mnemonic, out int entry) ? entry : null;
+
+		internal bool SelectEntry(int address)
+		{
 			ProgramCounter = address;
 			if (!IsBreakpointSet(ProgramCounter))
 				return false;
@@ -228,28 +267,30 @@ namespace MixLib.Modules
 				return false;
 			}
 
-			if (ProgramCounter == this.addresses.UnexpectedOverflow)
+			// Only the shipped floating-point image assigns meaning to exceptional labels.
+			var legacy = PendingCall is ExtensionCall ? default : this.addresses;
+			if (ProgramCounter == legacy.UnexpectedOverflow)
 			{
 				ReportRuntimeError("Overflow set at instruction start");
 				return true;
 			}
 
-			if (ProgramCounter == this.addresses.ExponentOverflow)
+			if (ProgramCounter == legacy.ExponentOverflow)
 			{
 				AddLogLine(new LogLine(MyModuleName, Severity.Info, "Overflow", "Exponent overflow detected"));
 				overflowDetected = true;
 			}
-			else if (ProgramCounter == this.addresses.ExponentUnderflow)
+			else if (ProgramCounter == legacy.ExponentUnderflow)
 			{
 				AddLogLine(new LogLine(MyModuleName, Severity.Info, "Underflow", "Exponent underflow detected"));
 				overflowDetected = true;
 			}
-			else if (ProgramCounter == this.addresses.FixOverflow)
+			else if (ProgramCounter == legacy.FixOverflow)
 			{
 				AddLogLine(new LogLine(MyModuleName, Severity.Info, "Overflow", "Float to fix overflow detected"));
 				overflowDetected = true;
 			}
-			else if (ProgramCounter == this.addresses.DivisionByZero)
+			else if (ProgramCounter == legacy.DivisionByZero)
 			{
 				AddLogLine(new LogLine(MyModuleName, Severity.Info, "Overflow", "Division by zero detected"));
 				overflowDetected = true;

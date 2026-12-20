@@ -124,11 +124,12 @@ namespace MixAssembler.Instruction
 		/// <summary>
 		/// Creates an instance of this class by parsing the address field of a MIX instruction. 
 		/// </summary>
+		/// <param name="instruction">The operation that determines whether a module input is legal.</param>
 		/// <param name="addressField">The address field to parse.</param>
 		/// <param name="status">ParsingStatus object reflecting the current state of the parse process</param>
 		/// 
 		/// <returns></returns>
-		public static IInstructionParameters ParseAddressField(string addressField, ParsingStatus status)
+		public static IInstructionParameters ParseAddressField(string addressField, ParsingStatus status, MixInstruction instruction = null)
 		{
 			// A literal contains a W-value with its own commas and field specifications.
 			int suffixStart = 0;
@@ -152,7 +153,18 @@ namespace MixAssembler.Instruction
 			if (indexCharIndex < 0)
 				indexCharIndex = sectionCharIndex;
 
-			var address = status.ParseOperand(addressField[..indexCharIndex], 0, "address", APartValue.ParseValue);
+			string operand = addressField[..indexCharIndex];
+			if (operand is "[I]" or "[V]")
+			{
+				if (instruction?.AcceptsModuleInput != true || indexCharIndex != sectionCharIndex)
+				{
+					status.ReportParsingError(0, indexCharIndex, "module inputs require an unindexed memory read");
+					return null;
+				}
+				operand = (operand == "[I]" ? ExtensionDefinition.InstructionAddress : ExtensionDefinition.ValueAddress).ToString();
+			}
+
+			var address = status.ParseOperand(operand, 0, "address", APartValue.ParseValue);
 			if (address == null)
 				return null;
 

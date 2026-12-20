@@ -32,6 +32,10 @@ namespace MixLib.Instruction
 		public byte Opcode { get; private set; }
 		public int TickCount { get; private set; }
 
+		public bool AcceptsModuleInput =>
+			(Opcode is >= 1 and <= 4 or >= 7 and <= 23 or >= 56 || Mnemonic == "[NAND]") &&
+			InstructionSet.ExtensionModule[Mnemonic] == this;
+
 		/// <summary>
 		/// Create a MIX instruction with the specified opcode, fieldspec, mnemonic, tickCount, executor and validator.
 		/// The instruction's MetaFieldSpec will indicate that for this instruction, fieldspecs are forbidden in the MIXAL code.

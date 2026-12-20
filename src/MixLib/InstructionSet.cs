@@ -12,32 +12,31 @@ namespace MixLib
 		private readonly SortedDictionary<string, MixInstruction> mnemonicInstructionMap = [];
 		private readonly SortedDictionary<byte, List<MixInstruction>> opcodeInstructionMap = [];
 
-		private static readonly Dictionary<string, (byte Opcode, byte Field, int Ticks)> predefined = new(StringComparer.Ordinal)
-		{
-			["FADD"] = (1, 6, 4),
-			["FSUB"] = (2, 6, 4),
-			["FMUL"] = (3, 6, 9),
-			["FDIV"] = (4, 6, 11),
-			["FLOT"] = (5, 6, 3),
-			["FIX"] = (5, 7, 3),
-			[FloatingPointInstructions.FCMP_Mnemonic] = (56, 6, 4)
-		};
+		private static readonly string[] legacyNames = ["FADD", "FSUB", "FMUL", "FDIV", "FLOT", "FIX", "FCMP"];
+
+		private readonly List<string> extensionNames = [];
+		internal IEnumerable<string> ExtensionNames => this.extensionNames;
+		internal bool UsesGeneralCalls { get; }
 
 		public static InstructionSet Instance { get; } = new();
 
-		public static InstructionSet ExtensionModule { get; } = new(module: true, []);
+		public static InstructionSet ExtensionModule { get; } = new(module: true, [], []);
 
 		/// <summary>Build a main machine vocabulary with exactly the selected predefined extensions.</summary>
 		public static InstructionSet CreateMain(IEnumerable<string> selections)
+			=> CreateMain(selections, []);
+
+		public static InstructionSet CreateMain(IEnumerable<string> selections, IEnumerable<ExtensionDefinition> custom)
 		{
 			ArgumentNullException.ThrowIfNull(selections);
-			return new InstructionSet(module: false, selections);
+			ArgumentNullException.ThrowIfNull(custom);
+			return new InstructionSet(false, selections, custom);
 		}
 
 		// Existing callers retain the original seven floating-point operations.
-		public InstructionSet() : this(module: false, predefined.Keys) { }
+		public InstructionSet() : this(module: false, legacyNames, [], legacy: true) { }
 
-		private InstructionSet(bool module, IEnumerable<string> selections)
+		private InstructionSet(bool module, IEnumerable<string> selections, IEnumerable<ExtensionDefinition> custom, bool legacy = false)
 		{
 			var fullWord = new MetaFieldSpec(true, FullWordRegister.DefaultFieldSpec);
 			var indexWord = new MetaFieldSpec(true, IndexRegister.DefaultFieldSpec);
@@ -116,15 +115,31 @@ namespace MixLib
 			AddInstruction("JRED", 38, ioMetaSpec, 1, IOInstructions.JumpIfReady, IOInstructions.InstanceValid);
 
 			// Omission leaves no entry. An existing general definition such as ADD can still match.
+			UsesGeneralCalls = !legacy;
 			foreach (string name in selections)
 			{
-				if (name == null || !predefined.TryGetValue(name, out var definition))
+				if (name == null || !ExtensionDefinition.Predefined.TryGetValue(name, out var definition))
 					throw new ArgumentException($"Unknown predefined extension '{name}'.", nameof(selections));
 				if (this.mnemonicInstructionMap.ContainsKey(name))
 					throw new ArgumentException($"Duplicate extension '{name}'.", nameof(selections));
 
-				AddInstruction(name, definition.Opcode, new FieldSpec(definition.Field), definition.Ticks,
-					FloatingPointInstructions.DoFloatingPoint, validateIndex);
+				RegisterExtension(definition);
+			}
+
+			foreach (var definition in custom)
+			{
+				ArgumentNullException.ThrowIfNull(definition);
+				definition.Validate();
+				if (this[definition.Mnemonic] != null || FindInstruction((byte)definition.Opcode, (byte)definition.Field) != null)
+					throw new ArgumentException($"Instruction name or encoding already taken for {definition.Mnemonic}.");
+				RegisterExtension(definition);
+			}
+
+			void RegisterExtension(ExtensionDefinition definition)
+			{
+				this.extensionNames.Add(definition.Mnemonic);
+				AddInstruction(definition.Mnemonic, (byte)definition.Opcode, new FieldSpec(definition.Field), definition.Ticks,
+					UsesGeneralCalls ? definition.Execute : FloatingPointInstructions.DoFloatingPoint, validateIndex);
 			}
 		}
 

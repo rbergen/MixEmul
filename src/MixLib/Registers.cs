@@ -130,6 +130,20 @@ namespace MixLib
 			};
 		}
 
+		internal void CopySelectedFrom(Registers source, ExtensionResource selected)
+		{
+			for (int i = 0; i < this.registers.Length; i++)
+				if ((selected & (ExtensionResource)(1 << i)) != 0)
+					this[i].CopyValueFrom(source[i]);
+
+			if (selected.HasFlag(ExtensionResource.J))
+				RJ.CopyValueFrom(source.RJ);
+			if (selected.HasFlag(ExtensionResource.CI))
+				CompareIndicator = source.CompareIndicator;
+			if (selected.HasFlag(ExtensionResource.OV))
+				OverflowIndicator = source.OverflowIndicator;
+		}
+
 		public void Reset()
 		{
 			foreach (Register register in this.registers)

@@ -85,7 +85,7 @@ namespace MixAssembler
 
 			if (instruction != null)
 			{
-				instructionParameters = MixInstructionParameters.ParseAddressField(addressField, status);
+				instructionParameters = MixInstructionParameters.ParseAddressField(addressField, status, (MixInstruction)instruction);
 				status.LocationCounter++;
 			}
 		}
