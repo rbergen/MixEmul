@@ -20,7 +20,7 @@ namespace MixGui.Components
 		private Button exportButton;
 		private SaveFileDialog saveExportFileDialog;
 		private ToolStripStatusLabel toolStripStatusLabel;
-		private readonly DraftEditor draft = new("assemblyDraft");
+		private readonly NumberedSource draft = NumberedSource.CreateDraft("assemblyDraft");
 		private readonly Button editButton = new();
 		private ProgramLoader loader;
 		internal AssemblyResult Result { get; private set; }

@@ -17,11 +17,11 @@ public class SourceListingTests
 		var result = Assembler.Assemble(["START LDA 42 NOTE", " END START"]);
 		var annotation = result.Instances[0].SourceLine;
 		using var view = new SourceCodeControl { Instructions = result.PreInstructions };
-		var box = view.Controls.OfType<RichTextBox>().Single();
-		Assert.Equal("1 │ " + annotation, box.Lines[0]);
+		var box = Assert.IsType<RichTextBox>(view.Controls.Find("mSourceBox", true).Single());
+		Assert.Equal(annotation, box.Lines[0]);
 		view.Instructions = [new ParsedSourceLine(10, "* COMMENT")];
-		Assert.StartsWith(" 1 │ ", box.Lines[0]);
-		Assert.Equal("11 │ * COMMENT", box.Lines[10]);
+		Assert.True(string.IsNullOrWhiteSpace(box.Lines[0]));
+		Assert.Equal("* COMMENT", box.Lines[10]);
 		view.MarkedFinding = new AssemblyInfo("note", 10, LineSection.CommentField, 2, 7);
 		Assert.Equal(box.Text.IndexOf("COMMENT", System.StringComparison.Ordinal), box.SelectionStart);
 	});

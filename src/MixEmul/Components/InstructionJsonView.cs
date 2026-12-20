@@ -21,7 +21,6 @@ internal sealed class InstructionJsonView : RichTextBox
 	}
 
 	private readonly record struct Span(int Line, int Column, int Length);
-	private int prefixLength;
 
 	public InstructionJsonView()
 	{
@@ -39,32 +38,16 @@ internal sealed class InstructionJsonView : RichTextBox
 	public AssemblyFindingCollection ShowSource(string json)
 	{
 		string[] lines = json.ReplaceLineEndings("\n").Split('\n');
-		int width = lines.Length.ToString().Length;
-		this.prefixLength = width + 3;
-		var text = new StringBuilder();
-		for (int i = 0; i < lines.Length; i++)
-		{
-			if (i > 0)
-				text.Append('\n');
-			text.Append((i + 1).ToString().PadLeft(width)).Append(" │ ").Append(lines[i]);
-		}
-
-		Text = text.ToString();
+		Text = string.Join("\n", lines);
 		SelectAll();
 		SelectionFont = Font;
 		SelectionColor = GuiSettings.GetColor(GuiSettings.RenderedText);
-		for (int i = 0; i < lines.Length; i++)
-		{
-			int start = GetFirstCharIndexFromLine(i);
-			ColorRange(start, width, GuiSettings.LineNumberText);
-			ColorRange(start + width, 3, GuiSettings.LineNumberSeparator);
-		}
 
 		var entries = new List<Span>();
 		var findings = new AssemblyFindingCollection();
 		try
 		{
-			ColorTokens(Encoding.UTF8.GetBytes(string.Join("\n", lines)), entries);
+			ColorTokens(Encoding.UTF8.GetBytes(Text), entries);
 			InstructionConfiguration.ValidateEntries(json, (index, message) =>
 			{
 				var span = entries[index];
@@ -102,7 +85,7 @@ internal sealed class InstructionJsonView : RichTextBox
 
 	private void SelectFinding(AssemblyFinding finding)
 	{
-		int start = GetFirstCharIndexFromLine(finding.LineNumber) + this.prefixLength + finding.StartCharIndex;
+		int start = GetFirstCharIndexFromLine(finding.LineNumber) + finding.StartCharIndex;
 		if (start >= TextLength)
 			start = Math.Max(0, TextLength - 1);
 		Select(start, Math.Min(finding.Length, TextLength - start));
@@ -151,7 +134,7 @@ internal sealed class InstructionJsonView : RichTextBox
 				_ => null
 			};
 			if (color != null)
-				ColorRange(GetFirstCharIndexFromLine(line) + this.prefixLength + column, span.Length, color);
+				ColorRange(GetFirstCharIndexFromLine(line) + column, span.Length, color);
 		}
 	}
 }

@@ -8,13 +8,16 @@ using Xunit;
 namespace MixEmul.Tests;
 
 [Collection("Runtime settings")]
-public class DraftEditorTests
+public class NumberedSourceTests
 {
-	[Fact]
-	public Task NumbersFollowTheViewportWithoutChangingTheDraft() => UiThread.Run(() =>
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public Task NumbersFollowTheViewportWithoutChangingTheText(bool preview) => UiThread.Run(() =>
 	{
 		using var form = new Form { ShowInTaskbar = false, Opacity = 0, ClientSize = new Size(310, 245) };
-		var editor = new DraftEditor("draft") { Visible = true };
+		var editor = preview ? new NumberedSource(new RichTextBox { ReadOnly = true }) : NumberedSource.CreateDraft("draft");
+		editor.Visible = true;
 		form.Controls.Add(editor);
 		form.Show();
 		var input = editor.Input;
@@ -34,7 +37,7 @@ public class DraftEditorTests
 		input.SelectAll();
 		Assert.Equal(input.Text, input.SelectedText);
 		Assert.StartsWith("* source 1", input.SelectedText);
-		input.SelectedText = "one\r\n\r\nthree\r\n";
+		input.Text = "one\r\n\r\nthree\r\n";
 		Assert.Equal(width, gutter.Width);
 
 		Bitmap CaptureNumbers()

@@ -71,6 +71,12 @@ public class InstructionSettingsTests : IDisposable
 		path.SelectAll();
 		Assert.Equal(path.Text, path.SelectedText);
 		var source = Find<InstructionJsonView>(dialog, "jsonSource");
+		var reload = Find<Button>(dialog, "reloadExtensions");
+		var open = Find<Button>(dialog, "openJson");
+		Assert.Equal("&Reload", reload.Text);
+		Assert.Equal(open.Size, reload.Size);
+		Assert.Equal(open.PointToScreen(default).X, reload.PointToScreen(default).X);
+		Assert.StartsWith("{", source.Text);
 		var list = Find<ListView>(dialog, "mFindingsListView");
 		var save = Find<Button>(dialog, "saveJson");
 		Assert.True(save.Enabled);
@@ -115,7 +121,8 @@ public class InstructionSettingsTests : IDisposable
 		dialog.Size = dialog.MinimumSize;
 		Application.DoEvents();
 		Assert.True(path.Width < oldWidth);
-		Assert.True(source.Height >= split.Panel1MinSize);
+		Assert.Equal(open.PointToScreen(default).X, reload.PointToScreen(default).X);
+		Assert.True(Assert.IsType<NumberedSource>(source.Parent).Height >= split.Panel1MinSize);
 		Assert.True(save.Visible);
 		dialog.ShowFile("invalid.json", "{\n  \"instructions\": [}");
 		Assert.False(save.Enabled);

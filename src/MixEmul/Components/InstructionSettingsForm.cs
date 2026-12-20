@@ -10,10 +10,11 @@ namespace MixGui.Components;
 internal sealed class InstructionSettingsForm : Form
 {
 	private readonly InstructionSettings settings;
+	private readonly NumberedSource listing;
 	private readonly InstructionJsonView preview = new();
 	private readonly AssemblyFindingListView findings = new();
 	private readonly ToolStripStatusLabel status = new();
-	private readonly DraftEditor draft = new("jsonDraft");
+	private readonly NumberedSource draft = NumberedSource.CreateDraft("jsonDraft");
 	private readonly Button save = ActionButton("saveJson", "&Save");
 	private readonly Button edit = ActionButton("editJson", "&Edit");
 	private readonly Button append = ActionButton("appendDeclarations", "&Add to JSON");
@@ -42,7 +43,8 @@ internal sealed class InstructionSettingsForm : Form
 			Size = new Size(720, 400), SplitterWidth = 8, SplitterDistance = 274,
 			Panel1MinSize = 80, Panel2MinSize = 92, TabStop = false
 		};
-		split.Panel1.Controls.AddRange([this.preview, this.draft]);
+		this.listing = new NumberedSource(this.preview);
+		split.Panel1.Controls.AddRange([this.listing, this.draft]);
 		split.Panel2.Controls.Add(CreateResultsPanel());
 		this.findings.SeverityImageList = severityImages;
 		this.findings.SelectionChanged += (_, args) => this.preview.Mark(args.SelectedFinding);
@@ -97,7 +99,7 @@ internal sealed class InstructionSettingsForm : Form
 	private Control CreateResultsPanel()
 	{
 		var panel = new Panel { Dock = DockStyle.Fill, Height = 118 };
-		var buttons = new Panel { Dock = DockStyle.Right, Size = new Size(104, 118) };
+		var buttons = new Panel { Dock = DockStyle.Right, Size = new Size(102, 118) };
 		var close = ActionButton("close", "&Close");
 		close.DialogResult = DialogResult.Cancel;
 		CancelButton = close;
@@ -114,14 +116,14 @@ internal sealed class InstructionSettingsForm : Form
 
 	private Control CreateModuleRow(Configuration configuration, Func<IWin32Window, bool> reload)
 	{
-		var row = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(3), WrapContents = false };
+		var row = new Panel { Dock = DockStyle.Top, Height = 34, Padding = new Padding(6, 6, 6, 2) };
 		var discover = new CheckBox
 		{
 			Name = "discoverInstructions", Text = "&Discover instruction comments", AutoSize = true,
-			Checked = configuration.DiscoverInstructionComments, Anchor = AnchorStyles.Left
+			Checked = configuration.DiscoverInstructionComments, Dock = DockStyle.Left
 		};
-		var reloadButton = ActionButton("reloadExtensions", "&Reload module");
-		reloadButton.AutoSize = true;
+		var reloadButton = ActionButton("reloadExtensions", "&Reload");
+		reloadButton.Dock = DockStyle.Right;
 		reloadButton.Enabled = reload != null;
 		row.Controls.AddRange([discover, reloadButton]);
 		discover.CheckedChanged += (_, _) =>
@@ -201,7 +203,7 @@ internal sealed class InstructionSettingsForm : Form
 		this.save.Enabled = this.append.Enabled = false;
 		var finding = this.findings.SelectedFinding;
 		this.findings.Findings = null;
-		this.preview.Visible = false;
+		this.listing.Visible = false;
 		this.draft.Visible = true;
 		this.draft.Input.Focus();
 		if (finding != null)
@@ -217,7 +219,7 @@ internal sealed class InstructionSettingsForm : Form
 	{
 		this.editing = false;
 		this.draft.Visible = false;
-		this.preview.Visible = true;
+		this.listing.Visible = true;
 		this.edit.Text = "&Edit";
 		var errors = this.preview.ShowSource(this.draft.Input.Text);
 		this.findings.Findings = errors;

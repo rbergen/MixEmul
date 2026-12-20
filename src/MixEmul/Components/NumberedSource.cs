@@ -6,21 +6,26 @@ using MixGui.Settings;
 
 namespace MixGui.Components;
 
-internal sealed class DraftEditor : Panel
+internal sealed class NumberedSource : Panel
 {
 	private readonly LineNumbers numbers = new();
-	internal TextBox Input { get; }
+	internal TextBoxBase Input { get; }
 
-	public DraftEditor(string name)
+	public static NumberedSource CreateDraft(string name) => new(new DraftTextBox
+	{
+		Name = name, Multiline = true, AcceptsReturn = true, ScrollBars = ScrollBars.Both, MaxLength = 0
+	}) { Visible = false };
+
+	public NumberedSource(TextBoxBase input)
 	{
 		Dock = DockStyle.Fill;
 		BorderStyle = BorderStyle.FixedSingle;
-		Visible = false;
-		Input = new DraftTextBox(this.numbers)
-		{
-			Name = name, Multiline = true, AcceptsReturn = true, ScrollBars = ScrollBars.Both,
-			WordWrap = false, Dock = DockStyle.Fill, MaxLength = 0, BorderStyle = BorderStyle.None
-		};
+		Input = input;
+		input.WordWrap = false;
+		input.Dock = DockStyle.Fill;
+		input.BorderStyle = BorderStyle.None;
+		if (input is RichTextBox preview)
+			preview.VScroll += (_, _) => this.numbers.Invalidate();
 		Controls.AddRange([Input, this.numbers]);
 		Input.TextChanged += (_, _) => UpdateNumbers();
 		Input.HandleCreated += (_, _) => UpdateNumbers();
@@ -50,13 +55,13 @@ internal sealed class DraftEditor : Panel
 
 	// The native multiline edit control can scroll on typing, mouse selection or ScrollToCaret.
 	// Repaint the separate gutter whenever the text viewport is painted.
-	private sealed class DraftTextBox(LineNumbers numbers) : TextBox
+	private sealed class DraftTextBox : TextBox
 	{
 		protected override void WndProc(ref Message m)
 		{
 			base.WndProc(ref m);
-			if (m.Msg == 0x000F) // WM_PAINT
-				numbers.Invalidate();
+			if (m.Msg == 0x000F && Parent is NumberedSource view) // WM_PAINT
+				view.numbers.Invalidate();
 		}
 	}
 
@@ -72,7 +77,7 @@ internal sealed class DraftEditor : Panel
 
 		protected override void OnPaint(PaintEventArgs e)
 		{
-			var input = ((DraftEditor)Parent).Input;
+			var input = ((NumberedSource)Parent).Input;
 			int first = (int)SendMessageW(input.Handle, EM_GETFIRSTVISIBLELINE, 0, 0);
 			int count = (int)SendMessageW(input.Handle, EM_GETLINECOUNT, 0, 0);
 			const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.Right;
@@ -83,6 +88,14 @@ internal sealed class DraftEditor : Panel
 			e.Graphics.SetClip(new Rectangle(0, 0, Width, bottom));
 			for (int line = first, y = 0; line < count && y < bottom; line++, y += height)
 			{
+				// RichEdit can scroll by partial lines and uses its own font metrics.
+				if (input is RichTextBox)
+				{
+					int start = input.GetFirstCharIndexFromLine(line);
+					if (start < 0)
+						break;
+					y = input.GetPositionFromCharIndex(start).Y;
+				}
 				TextRenderer.DrawText(e.Graphics, (line + 1).ToString(), Font,
 					new Rectangle(0, y, Width - 10, height), ForeColor, flags);
 			}
