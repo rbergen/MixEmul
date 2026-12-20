@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -11,9 +12,15 @@ internal static class Program
 {
 	private static readonly Lock ReportLock = new();
 
+	[DllImport("shell32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+	private static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
+
 	[STAThread]
 	private static void Main()
 	{
+		// Give the shell a stable identity across launchers before creating any windows.
+		// A shell failure must not prevent the emulator from starting.
+		_ = SetCurrentProcessExplicitAppUserModelID("Rbergen.MixEmul");
 		Application.EnableVisualStyles();
 		Application.ThreadException += (_, e) => HandleException(e.Exception);
 		AppDomain.CurrentDomain.UnhandledException += (_, e) => HandleException((Exception)e.ExceptionObject);

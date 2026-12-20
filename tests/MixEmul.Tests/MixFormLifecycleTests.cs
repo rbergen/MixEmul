@@ -44,6 +44,18 @@ public class MixFormLifecycleTests
 	private static T Find<T>(Control parent, string name) where T : Control
 		=> Assert.IsAssignableFrom<T>(Assert.Single(parent.Controls.Find(name, true)));
 
+	[System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true)]
+	private static extern nint SendMessageW(nint window, int message, int key, nint flags);
+
+	[Fact]
+	public Task MainWindowSuppliesMixEmulIconToWindows() => WithForm(form =>
+	{
+		const int WM_GETICON = 0x007F, IconBig = 1, IconSmall = 0;
+		Assert.True(form.ShowIcon && form.ShowInTaskbar);
+		Assert.Equal(form.Icon.Handle, SendMessageW(form.Handle, WM_GETICON, IconBig, 0));
+		Assert.NotEqual(0, SendMessageW(form.Handle, WM_GETICON, IconSmall, 0));
+	});
+
 	[Fact]
 	public Task FileMenuOffersSeparateNewAndOpenShortcuts() => WithForm(form =>
 	{
