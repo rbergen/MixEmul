@@ -8,6 +8,7 @@ using MixGui.Components;
 using MixLib;
 using MixLib.Device;
 using MixLib.Device.Step;
+using MixLib.Misc;
 using Xunit;
 
 namespace MixEmul.Tests;
@@ -44,6 +45,55 @@ public sealed class DeviceFileMonitorTests : IDisposable
 		PumpUntil(() => attempts >= 12);
 		PumpFor(100);
 		Assert.Equal(12, attempts);
+	});
+
+	[Fact]
+	public Task PersistentReadFailureLogsOnceAndLaterChangesRecover() => UiThread.Run(() =>
+	{
+		using var owner = new Control();
+		_ = owner.Handle;
+		string path = Path.Combine(directory.FullName, "locked.mixdev");
+		var log = new System.Collections.Generic.List<LogLine>();
+		int attempts = 0;
+		using var monitor = new DeviceFileMonitor(owner, () =>
+		{
+			if (++attempts <= 6)
+				throw new IOException("Sharing conflict");
+			return true;
+		}) { Log = log.Add };
+		monitor.Watch(path, 30);
+		File.WriteAllText(path, "A");
+		PumpUntil(() => log.Count > 0);
+		var warning = Assert.Single(log);
+		Assert.Equal(Severity.Warning, warning.Severity);
+		Assert.Contains(path, warning.Message);
+		Assert.Contains("Sharing conflict", warning.Message);
+		Assert.Equal(6, attempts);
+		File.AppendAllText(path, "B");
+		PumpUntil(() => attempts > 6);
+		PumpFor(100);
+		Assert.Single(log);
+	});
+
+	[Fact]
+	public Task UnreadableCardFileKeepsLastGoodViewAndReportsThePath() => UiThread.Run(() =>
+	{
+		string path = Path.Combine(directory.FullName, "cards.mixdev");
+		File.WriteAllLines(path, ["FIRST", "SECOND"]);
+		using var editor = new TextFileDeviceEditor();
+		editor.Initialize(CardReaderDevice.BytesPerRecord, FileBasedDevice.OpenStream, TextReadStep.ReadBytes, TextWriteStep.WriteBytes);
+		_ = editor.Handle;
+		Assert.True(editor.SetDevice(new CardReaderDevice(16) { FilePath = path }));
+		var log = new System.Collections.Generic.List<LogLine>();
+		editor.Monitor.Log = log.Add;
+		editor.Monitor.Watch(path, 30);
+		File.WriteAllBytes(path, [0xff]);
+		PumpUntil(() => log.Count > 0);
+		Assert.Contains(path, Assert.Single(log).Message);
+		Assert.Equal(2, editor.DeviceRecordCount);
+		File.WriteAllLines(path, ["RECOVERED"]);
+		PumpUntil(() => editor.DeviceRecordCount == 1);
+		Assert.Single(log);
 	});
 
 	[Fact]

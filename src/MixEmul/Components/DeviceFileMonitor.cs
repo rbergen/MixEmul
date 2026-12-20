@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows.Forms;
 using MixLib.Device.Settings;
+using MixLib.Misc;
 
 namespace MixGui.Components;
 
@@ -17,6 +18,9 @@ internal sealed class DeviceFileMonitor : Component
 	private int retries;
 	private int pauseDepth;
 	private string path;
+
+	[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+	internal Action<LogLine> Log { get; set; }
 
 	public DeviceFileMonitor(Control owner, Func<bool> reload, Func<bool> changesPending = null)
 	{
@@ -57,15 +61,19 @@ internal sealed class DeviceFileMonitor : Component
 
 	private void Start()
 	{
-		if (path != null && !TryStartWatcher())
+		if (path != null && !TryStartWatcher(out _))
 			timer.Start();
 	}
 
-	private bool TryStartWatcher()
+	private bool TryStartWatcher(out string error)
 	{
+		error = null;
 		string directory = Path.GetDirectoryName(path);
 		if (!Directory.Exists(directory))
+		{
+			error = "The device directory is unavailable.";
 			return false;
+		}
 
 		try
 		{
@@ -85,6 +93,7 @@ internal sealed class DeviceFileMonitor : Component
 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or Win32Exception)
 		{
 			StopWatcher();
+			error = ex.Message;
 			return false;
 		}
 	}
@@ -119,6 +128,14 @@ internal sealed class DeviceFileMonitor : Component
 		if (sender != watcher)
 			return;
 
+		RequestRefresh();
+	}
+
+	internal void RequestRefresh()
+	{
+		if (path == null || !owner.IsHandleCreated)
+			return;
+
 		// Keep the first deadline so a continuously written file still refreshes.
 		retries = 0;
 		timer.Start();
@@ -130,21 +147,35 @@ internal sealed class DeviceFileMonitor : Component
 			return;
 
 		timer.Stop();
-		if (watcher == null && !TryStartWatcher())
+		if (watcher == null && !TryStartWatcher(out string error))
 		{
-			Retry();
+			Retry("Monitoring unavailable", error);
 			return;
 		}
 
 		var current = watcher;
-		if (!reload() && current == watcher && !timer.Enabled)
-			Retry();
+		string reason = "The device is unavailable.";
+		try
+		{
+			if (reload())
+				return;
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException or OverflowException)
+		{
+			reason = ex.Message;
+		}
+
+		if (current == watcher && !timer.Enabled)
+			Retry("Refresh failed", reason);
 	}
 
-	private void Retry()
+	private void Retry(string title, string reason)
 	{
 		if (retries++ < MaxRetries)
 			timer.Start();
+		else
+			Log?.Invoke(new LogLine("Device editor", Severity.Warning, title,
+				$"{path} could not be refreshed after {retries} attempts. {reason} The displayed data may be stale."));
 	}
 
 	// Keep listening during local I/O. External changes may arrive in the same window.

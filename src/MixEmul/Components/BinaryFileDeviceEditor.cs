@@ -16,7 +16,7 @@ namespace MixGui.Components
 		public delegate void WriteWordsCallback(Stream stream, int wordCount, IFullWord[] words);
 		public delegate long CalculateRecordCountCallback(FileStream stream);
 
-		private readonly DeviceFileMonitor monitor;
+		internal DeviceFileMonitor Monitor { get; }
 		private readonly DeviceEditorFields fields;
 
 		private FileBasedDevice device;
@@ -43,8 +43,8 @@ namespace MixGui.Components
 		{
 			InitializeComponent();
 			this.fields = new(this.saveButton, this.revertButton, this.readOnlyCheckBox);
-			this.monitor = new DeviceFileMonitor(this, () => LoadRecord(LoadErrorHandlingMode.RetryOnError), () => this.fields.ChangesPending);
-			this.components.Add(this.monitor);
+			Monitor = new DeviceFileMonitor(this, () => LoadRecord(LoadErrorHandlingMode.RetryOnError), () => this.fields.ChangesPending);
+			this.components.Add(Monitor);
 			this.wordEditorList.BeforeScroll += this.fields.Commit;
 
 			this.readOnlyGap = this.recordUpDown.Top;
@@ -289,20 +289,7 @@ namespace MixGui.Components
 			=> ProcessVisibility();
 
 		private void InitDeviceFileWatcher()
-			=> this.monitor.Watch(Visible ? this.device?.FilePath : null);
-
-		private FileStream OpenForReading()
-		{
-			try
-			{
-				return this.openStream(this.device.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-			}
-			catch (FileNotFoundException)
-			{
-				// A missing file is a blank device until an explicit save creates it.
-				return null;
-			}
-		}
+			=> Monitor.Watch(Visible ? this.device?.FilePath : null);
 
 		private bool LoadRecord(LoadErrorHandlingMode errorHandlingMode, bool refreshCount = true)
 		{
@@ -314,10 +301,11 @@ namespace MixGui.Components
 
 			try
 			{
-				using var pause = this.monitor.Pause();
+				using var pause = Monitor.Pause();
 				var record = (long)this.recordUpDown.Value;
 
-				using var stream = OpenForReading();
+				using var stream = DeviceFileSnapshot.OpenForReading(() =>
+					this.openStream(Device.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
 				long count = this.deviceRecordCount;
 				if (refreshCount && this.calculateRecordCount != null)
 				{
@@ -350,13 +338,12 @@ namespace MixGui.Components
 
 				Update();
 			}
-			catch (Exception ex)
+			catch (Exception ex) when (errorHandlingMode != LoadErrorHandlingMode.RetryOnError)
 			{
-				if (errorHandlingMode == LoadErrorHandlingMode.RetryOnError)
-					return false;
-
 				if (errorHandlingMode == LoadErrorHandlingMode.ReportAlways || this.recordUpDown.Value != this.lastReadRecord)
 					MessageBox.Show(this, "Unable to load device data: " + ex.Message, "Error loading data", MessageBoxButtons.OK, MessageBoxIcon.Hand);
+				else
+					Monitor.RequestRefresh();
 
 				return false;
 			}
@@ -375,7 +362,7 @@ namespace MixGui.Components
 
 			try
 			{
-				using var pause = this.monitor.Pause();
+				using var pause = Monitor.Pause();
 
 				long offset = this.calculateBytePosition(this.lastReadRecord);
 				long end = this.calculateBytePosition(this.lastReadRecord + 1);
@@ -511,7 +498,7 @@ namespace MixGui.Components
 			{
 				if (!virtualTail)
 				{
-					using var pause = this.monitor.Pause();
+					using var pause = Monitor.Pause();
 					using var edit = Device.BeginFileEdit();
 					BinaryDeviceFile.Truncate(this.device.FilePath, this.calculateBytePosition(this.deviceRecordCount), newLength, tail);
 					this.lastReadLength = newLength;
@@ -532,7 +519,7 @@ namespace MixGui.Components
 
 			try
 			{
-				using var pause = this.monitor.Pause();
+				using var pause = Monitor.Pause();
 				DeviceFileOperations.Delete(Device, ReadOnly, this.fields.ChangesPending);
 			}
 			catch (Exception ex)

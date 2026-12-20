@@ -11,7 +11,6 @@ namespace MixGui.Components
 	{
 		private SymbolCollection symbols;
 
-		private const int NameFieldIndex = 0;
 		private const int ValueFieldIndex = 1;
 
 		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -134,7 +133,8 @@ namespace MixGui.Components
 
 				var viewItem = new ListViewItem([valueSymbol.Name, valueText])
 				{
-					Name = valueSymbol.Name
+					Name = valueSymbol.Name,
+					Tag = valueSymbol
 				};
 
 				this.listView.Items.Add(viewItem);
@@ -152,25 +152,10 @@ namespace MixGui.Components
 			ResumeLayout();
 		}
 
-		public long SelectedValue
-		{
-			get
-			{
-				ListView.SelectedListViewItemCollection selectedItems = this.listView.SelectedItems;
+		private ValueSymbol SelectedSymbol => this.listView.SelectedItems.Count == 0
+			? null : this.listView.SelectedItems[0].Tag as ValueSymbol;
 
-				if (selectedItems.Count == 0)
-					return long.MinValue;
-
-				long value = long.MinValue;
-				try
-				{
-					value = long.Parse(selectedItems[0].SubItems[ValueFieldIndex].Text);
-				}
-				catch (FormatException) { }
-
-				return value;
-			}
-		}
+		public long SelectedValue => SelectedSymbol?.Value ?? long.MinValue;
 
 		private void ValueSelected()
 		{
@@ -238,31 +223,12 @@ namespace MixGui.Components
 
 		private void ListView_SelectedIndexChanged(object sender, EventArgs e)
 		{
-			ListView.SelectedListViewItemCollection selectedItems = this.listView.SelectedItems;
-
-			if (selectedItems.Count == 0)
+			if (SelectedSymbol is not { } symbol)
 				return;
 
-			ListViewItem selectedItem = selectedItems[0];
-			this.symbolNameTextBox.Text = selectedItem.SubItems[NameFieldIndex].Text;
-			long magnitude = 0;
-			Word.Signs sign = Word.Signs.Positive;
-			try
-			{
-				string valueText = selectedItem.SubItems[ValueFieldIndex].Text;
-
-				if (valueText[0] == '-')
-				{
-					sign = Word.Signs.Negative;
-					valueText = valueText[1..];
-				}
-
-				magnitude = long.Parse(valueText);
-			}
-			catch (FormatException) { }
-
-			this.symbolValueTextBox.Magnitude = magnitude;
-			this.symbolValueTextBox.Sign = sign;
+			this.symbolNameTextBox.Text = symbol.Name;
+			this.symbolValueTextBox.Magnitude = symbol.Magnitude;
+			this.symbolValueTextBox.Sign = symbol.Sign;
 			SetEnabledStates(false);
 		}
 	}

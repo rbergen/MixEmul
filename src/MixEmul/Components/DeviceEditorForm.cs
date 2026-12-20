@@ -5,6 +5,7 @@ using MixGui.Settings;
 using MixLib;
 using MixLib.Device;
 using MixLib.Device.Step;
+using MixLib.Misc;
 
 namespace MixGui.Components
 {
@@ -21,7 +22,7 @@ namespace MixGui.Components
 		private int lastSelectedDisk;
 		private int lastSelectedTape;
 
-		public DeviceEditorForm(Devices devices = null)
+		public DeviceEditorForm(Devices devices = null, Action<LogLine> log = null)
 		{
 			InitializeComponent();
 
@@ -32,6 +33,9 @@ namespace MixGui.Components
 			this.printerEditor.Initialize(PrinterDevice.BytesPerRecord, FileBasedDevice.OpenStream, TextReadStep.ReadBytes, TextWriteStep.WriteBytes);
 			this.paperTapeEditor.Initialize(PaperTapeDevice.BytesPerRecord, FileBasedDevice.OpenStream, TextReadStep.ReadBytes, TextWriteStep.WriteBytes);
 
+			this.diskEditor.Monitor.Log = this.tapeEditor.Monitor.Log = log;
+			this.cardReaderEditor.Monitor.Log = this.cardWriterEditor.Monitor.Log = log;
+			this.printerEditor.Monitor.Log = this.paperTapeEditor.Monitor.Log = log;
 			Devices = devices;
 		}
 

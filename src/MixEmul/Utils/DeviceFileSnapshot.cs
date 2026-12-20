@@ -5,6 +5,19 @@ namespace MixGui.Utils;
 
 internal static class DeviceFileSnapshot
 {
+	// Only a missing file represents a blank device. Access and directory failures must surface.
+	public static FileStream OpenForReading(Func<FileStream> open)
+	{
+		try
+		{
+			return open();
+		}
+		catch (FileNotFoundException)
+		{
+			return null;
+		}
+	}
+
 	public static byte[] Read(Stream source, long offset, long size)
 	{
 		source.Position = offset;

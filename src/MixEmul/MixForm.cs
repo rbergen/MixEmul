@@ -115,7 +115,7 @@ namespace MixGui
 			if (this.configuration.TeletypeVisible)
 				this.teletype.Show();
 
-			this.deviceEditor = new DeviceEditorForm(this.mix.Devices);
+			this.deviceEditor = new DeviceEditorForm(this.mix.Devices, this.logListView.AddLogLine);
 			this.deviceEditor.VisibleChanged += DeviceEditor_VisibleChanged;
 
 			if (this.configuration.DeviceEditorWindowLocation != Point.Empty)

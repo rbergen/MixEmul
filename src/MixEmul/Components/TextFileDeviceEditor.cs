@@ -17,7 +17,7 @@ namespace MixGui.Components
 		public delegate List<IMixByteCollection> ReadMixByteCallback(Stream stream, int bytesPerRecord);
 		public delegate void WriteMixByteCallback(Stream stream, int bytesPerRecord, List<IMixByteCollection> bytes);
 
-		private readonly DeviceFileMonitor monitor;
+		internal DeviceFileMonitor Monitor { get; }
 		private readonly DeviceEditorFields fields;
 
 		private byte[] fileSnapshot;
@@ -42,8 +42,8 @@ namespace MixGui.Components
 		{
 			InitializeComponent();
 			this.fields = new(this.saveButton, this.revertButton, this.readOnlyCheckBox);
-			this.monitor = new DeviceFileMonitor(this, () => LoadRecords(LoadErrorHandlingMode.RetryOnError), () => this.fields.ChangesPending);
-			this.components.Add(this.monitor);
+			Monitor = new DeviceFileMonitor(this, () => LoadRecords(LoadErrorHandlingMode.RetryOnError), () => this.fields.ChangesPending);
+			this.components.Add(Monitor);
 			this.mixByteCollectionEditorList.BeforeScroll += this.fields.Commit;
 
 			this.mixByteCollectionEditorList.BackColor = GuiSettings.GetColor(GuiSettings.EditorBackground);
@@ -267,7 +267,7 @@ namespace MixGui.Components
 		}
 
 		private void InitDeviceFileWatcher()
-			=> this.monitor.Watch(Visible ? Device?.FilePath : null);
+			=> Monitor.Watch(Visible ? Device?.FilePath : null);
 
 		private bool LoadRecords(LoadErrorHandlingMode errorHandlingMode)
 		{
@@ -279,14 +279,15 @@ namespace MixGui.Components
 
 			try
 			{
-				using var pause = this.monitor.Pause();
+				using var pause = Monitor.Pause();
 
 				List<IMixByteCollection> readBytes;
 				byte[] snapshot = null;
 
-				if (File.Exists(Device.FilePath))
+				using var stream = DeviceFileSnapshot.OpenForReading(() =>
+					this.openStream(Device.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+				if (stream != null)
 				{
-					using var stream = this.openStream(Device.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
 					snapshot = DeviceFileSnapshot.Read(stream, 0, stream.Length);
 					using var data = new MemoryStream(snapshot, writable: false);
 					readBytes = this.readDeviceBytes(data, this.deviceBytesPerRecord);
@@ -311,11 +312,8 @@ namespace MixGui.Components
 
 				this.fields.ChangesPending = false;
 			}
-			catch (Exception ex)
+			catch (Exception ex) when (errorHandlingMode != LoadErrorHandlingMode.RetryOnError)
 			{
-				if (errorHandlingMode == LoadErrorHandlingMode.RetryOnError)
-					return false;
-
 				MessageBox.Show(this, "Unable to load device data: " + ex.Message, "Error loading data", MessageBoxButtons.OK, MessageBoxIcon.Hand);
 
 				return false;
@@ -347,7 +345,7 @@ namespace MixGui.Components
 
 			try
 			{
-				using var pause = this.monitor.Pause();
+				using var pause = Monitor.Pause();
 
 				using var data = new MemoryStream();
 				this.writeDeviceBytes(data, this.deviceBytesPerRecord, this.editBytes);
@@ -461,7 +459,7 @@ namespace MixGui.Components
 
 			try
 			{
-				using var pause = this.monitor.Pause();
+				using var pause = Monitor.Pause();
 				DeviceFileOperations.Delete(Device, ReadOnly, this.fields.ChangesPending);
 			}
 			catch (Exception ex)
@@ -478,7 +476,7 @@ namespace MixGui.Components
 			if (Device == null)
 				return;
 
-			using var pause = this.monitor.Pause();
+			using var pause = Monitor.Pause();
 			using (DeviceFileOperations.BeginReplacement(Device, ReadOnly, this.fields.ChangesPending))
 			{
 				using var source = File.OpenRead(filePath);
