@@ -83,7 +83,7 @@ Both dialogs use [SourcePreview](../src/MixEmul/Components/SourcePreview.cs) to 
 
 [SourceDocument](../src/MixEmul/SourceDocument.cs) retains the original bytes, encoding and line ending. Saving back to the same file checks those bytes under a read lock before publication. Importing JSON changes the draft while the local configuration remains the save destination. If the editor started from the bundled defaults, saving requires the local file to still be absent.
 
-**Parse** updates the listing and enables **Load** and **Export** on success. If the source differs from the loaded or last saved version, MixEmul offers to save it. Choosing **Yes** opens the same file dialog as **Save...**. Canceling the file dialog returns to editing. Choosing **No** leaves the parsed program available to load or export without saving.
+**Confirm** updates the listing and enables **Load** and **Export** on success. If the source differs from the loaded or last saved version, MixEmul offers to save it. Choosing **Yes** opens the same file dialog as **Save...**. Canceling the file dialog returns to editing. Choosing **No** leaves the parsed program available to load or export without saving.
 
 When the user chooses **Load**, `ModuleBase.LoadInstructionInstances` collects writes and checks the address layout. A rejected layout leaves the previous program in place. Instruction validation findings during loading can be warnings. The decoder validates the actual word again at execution time.
 

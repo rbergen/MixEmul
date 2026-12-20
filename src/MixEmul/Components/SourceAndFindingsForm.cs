@@ -260,7 +260,7 @@ namespace MixGui.Components
 		{
 			Result = null;
 			this.loadButton.Enabled = this.exportButton.Enabled = false;
-			this.editButton.Text = "&Parse";
+			this.editButton.Text = "Con&firm";
 			var finding = this.findingListView.SelectedFinding;
 			this.sourceControl.Visible = false;
 			this.draft.Visible = true;
@@ -268,7 +268,7 @@ namespace MixGui.Components
 			this.draft.Input.Select(this.draft.Input.SelectionStart, 0);
 			if (selectFinding)
 				SelectFinding(finding);
-			this.toolStripStatusLabel.Text = "Editing MIXAL. Click Parse before loading or exporting.";
+			this.toolStripStatusLabel.Text = "Editing MIXAL. Click Confirm before loading or exporting.";
 		}
 
 		private AssemblyFindingCollection CheckDraft()
@@ -278,7 +278,7 @@ namespace MixGui.Components
 			foreach (var finding in result.Findings)
 				if (finding.Severity is Severity.Error or Severity.Warning)
 					issues.Add(finding);
-			this.toolStripStatusLabel.Text = issues.Count == 0 ? "No errors. Click Parse to enable loading and export."
+			this.toolStripStatusLabel.Text = issues.Count == 0 ? "No errors. Click Confirm to enable loading and export."
 				: $"Editing MIXAL. Errors and warnings: {issues.Count}.";
 			return issues;
 		}

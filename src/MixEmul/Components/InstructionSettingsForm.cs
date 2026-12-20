@@ -58,7 +58,7 @@ internal sealed class InstructionSettingsForm : Form
 		this.draft.BindFindings(this.findings, () =>
 		{
 			var errors = InstructionJsonView.ValidateDraft(this.draft.Input.Text);
-			this.status.Text = errors.Count == 0 ? "No errors. Click Parse to review changes."
+			this.status.Text = errors.Count == 0 ? "No errors. Click Confirm to review changes."
 				: $"Editing JSON. Errors found: {errors.Count}.";
 			return errors;
 		});
@@ -258,7 +258,7 @@ internal sealed class InstructionSettingsForm : Form
 	private void BeginEditing(bool selectFinding)
 	{
 		this.editing = true;
-		this.edit.Text = "&Parse";
+		this.edit.Text = "Con&firm";
 		this.save.Enabled = this.append.Enabled = false;
 		var finding = this.findings.SelectedFinding;
 		this.listing.Visible = false;
@@ -267,7 +267,7 @@ internal sealed class InstructionSettingsForm : Form
 		this.draft.Input.Select(this.draft.Input.SelectionStart, 0);
 		if (selectFinding)
 			this.draft.SelectFinding(finding);
-		this.status.Text = "Editing JSON. Click Parse to check your changes.";
+		this.status.Text = "Editing JSON. Click Confirm to check your changes.";
 	}
 
 	private void ParseDraft()

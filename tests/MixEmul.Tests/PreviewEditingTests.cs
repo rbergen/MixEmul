@@ -146,6 +146,7 @@ public class PreviewEditingTests : IDisposable
 		var draft = Find<RichTextBox>(dialog, json ? "jsonDraft" : "assemblyDraft");
 		var view = Find<RichTextBox>(dialog, json ? "jsonSource" : "mSourceBox");
 		edit.PerformClick();
+		Assert.Equal("Confirm", edit.Text.Replace("&", ""));
 		string operand = json ? "FIX" : "123";
 		draft.Select(draft.Text.IndexOf(operand, StringComparison.Ordinal), 3);
 		edit.PerformClick();
