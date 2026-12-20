@@ -6,7 +6,6 @@ using MixGui.Events;
 using MixGui.Settings;
 using MixLib.Device;
 using MixLib.Instruction;
-using MixLib.Modules.Settings;
 using MixLib.Misc;
 
 namespace MixGui
@@ -198,29 +197,55 @@ namespace MixGui
 			}
 		}
 
+		private void ReloadExtensions_Click(object sender, EventArgs e)
+		{
+			if (ReadOnly || this.execution.Busy)
+				return;
+
+			var previous = this.mix.Memory.Instructions;
+			if (!this.instructionSettings.Reload(this.mix, this.logListView.AddLogLine, this.discoverInstructions.Checked,
+				() => MessageBox.Show(this, "The instruction set has changed. Reset the machine and clear the main program? You will need to reassemble it.",
+					"Reload instruction module", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes))
+				return;
+
+			if (this.mix.Memory.Instructions != previous)
+				RefreshAfterReset();
+
+			RefreshModuleEditor();
+			RefreshMachineView();
+		}
+
 		private void ResetItem_Click(object sender, EventArgs e)
 		{
 			this.mix.Reset();
-			SetMainSymbols([]);
-			this.mainMemoryEditor.ClearBreakpoints();
-			LoadControlProgram();
-
 			if (this.mix.FloatingPointModule is { } module)
 			{
 				module.ClearProgram();
-				this.programLoader.LoadFloatingPoint(module, ModuleSettings.FloatingPointProgramFile);
+				this.instructionSettings.Reload(this.mix, this.logListView.AddLogLine, this.discoverInstructions.Checked, () => true);
 			}
 
-			if (this.floatingPointMemoryEditor != null)
-			{
-				this.floatingPointMemoryEditor.ClearBreakpoints();
-				this.floatingPointMemoryEditor.Symbols = this.mix.FloatingPointModule.Symbols;
-			}
-
+			RefreshAfterReset();
+			RefreshModuleEditor();
 			RefreshMachineView();
+		}
 
-			foreach (var editor in MemoryEditors)
-				editor.ClearHistory();
+		private void RefreshAfterReset()
+		{
+			this.programLoader = new ProgramLoader(this.logListView.AddLogLine, this.mix.Memory.Instructions);
+			SetMainSymbols([]);
+			this.mainMemoryEditor.ClearBreakpoints();
+			this.mainMemoryEditor.ClearHistory();
+			LoadControlProgram();
+		}
+
+		private void RefreshModuleEditor()
+		{
+			if (this.floatingPointMemoryEditor == null)
+				return;
+			this.floatingPointMemoryEditor.ClearBreakpoints();
+			this.floatingPointMemoryEditor.ClearHistory();
+			this.floatingPointMemoryEditor.Symbols = this.mix.FloatingPointModule.Symbols;
+			RefreshSymbols();
 		}
 
 		private void ResetTicksButton_Click(object sender, EventArgs e)

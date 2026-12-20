@@ -49,11 +49,17 @@ public sealed record ExtensionDefinition(string Mnemonic, int Opcode, int Field,
 
 	internal void Validate()
 	{
+		ValidateCharacteristics();
+		if (Predefined.ContainsKey(Mnemonic) || Predefined.Values.Any(d => d.Opcode == Opcode && d.Field == Field))
+			throw new ArgumentException($"Reserved extension name or encoding for '{Mnemonic}'.");
+	}
+
+	internal void ValidateCharacteristics()
+	{
 		if (Mnemonic is null or "" or "EXIT" or "EQU" or "ORIG" or "CON" or "ALF" or "END" ||
 			Mnemonic.Length > 10 || !Mnemonic.Any(char.IsAsciiLetterUpper) ||
 			!Mnemonic.All(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c)) ||
-			(Mnemonic.Length == 2 && char.IsAsciiDigit(Mnemonic[0]) && Mnemonic[1] is 'H' or 'F' or 'B') ||
-			Predefined.ContainsKey(Mnemonic) || Predefined.Values.Any(d => d.Opcode == Opcode && d.Field == Field))
+			(Mnemonic.Length == 2 && char.IsAsciiDigit(Mnemonic[0]) && Mnemonic[1] is 'H' or 'F' or 'B'))
 			throw new ArgumentException($"Invalid or reserved extension name or encoding for '{Mnemonic}'.");
 		if (Opcode is < 0 or > 63 || Field is < 0 or > 63 || Ticks <= 0 ||
 			(Inputs & ~(Writable | I | V)) != None || (Outputs & ~Writable) != None)

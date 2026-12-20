@@ -9,7 +9,7 @@ namespace MixLib
 {
 	public class Memory(int minIndex, int maxIndex) : IMemory, IEnumerable
 	{
-		public InstructionSet Instructions { get; internal init; } = InstructionSet.Instance;
+		public InstructionSet Instructions { get; internal set; } = InstructionSet.Instance;
 
 		public static readonly FieldSpec DefaultFieldSpec = new(0, 5);
 

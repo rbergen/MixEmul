@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using MixGui.Settings;
 using MixLib;
@@ -33,7 +34,10 @@ internal sealed class InstructionSettingsForm : Form
 		var validate = new Button { Text = "&Validate", AutoSize = true };
 		var load = new Button { Text = "&Open JSON...", AutoSize = true };
 		buttons.Controls.AddRange([cancel, save, validate, load]);
-		Controls.AddRange([this.editor, buttons, description]);
+		Controls.AddRange([this.editor, buttons]);
+		if (settings.Discovered.Count > 0)
+			AddDeclarations(settings);
+		Controls.Add(description);
 		CancelButton = cancel;
 
 		Shown += (_, _) => TryAction(() => this.editor.Text = settings.Read().ReplaceLineEndings());
@@ -54,6 +58,27 @@ internal sealed class InstructionSettingsForm : Form
 			MessageBox.Show(this, "Saved. Restart MixEmul to apply the new instruction set.", Text);
 			DialogResult = DialogResult.OK;
 		});
+	}
+
+	private void AddDeclarations(InstructionSettings settings)
+	{
+		var choices = new CheckedListBox { Dock = DockStyle.Top, CheckOnClick = true, Height = 84 };
+		foreach (var declaration in settings.Discovered)
+			choices.Items.Add(declaration);
+
+		var append = new Button { Dock = DockStyle.Top, Text = "Add checked module declarations to JSON", AutoSize = true, Enabled = false };
+		choices.ItemCheck += (_, e) => append.Enabled = choices.CheckedItems.Count + (e.NewValue == CheckState.Checked ? 1 : -1) > 0;
+		append.Click += (_, _) => TryAction(() =>
+		{
+			var selected = choices.CheckedItems.Cast<ModuleDeclaration>().ToArray();
+			var candidate = InstructionConfiguration.Append(this.editor.Text, selected.Select(item => item.Definition));
+			this.editor.Text = candidate.ReplaceLineEndings();
+			foreach (var item in selected)
+				choices.SetItemChecked(choices.Items.IndexOf(item), false);
+		});
+
+		Controls.Add(append);
+		Controls.Add(choices);
 	}
 
 	private void TryAction(Action action)

@@ -120,6 +120,9 @@ namespace MixLib.Modules
 			=> this.memory.Reset();
 
 		public override bool LoadInstructionInstances(InstructionInstanceBase[] instances, SymbolCollection symbols)
+			=> LoadInstructionInstances(instances, symbols, this.mix.Memory.Instructions);
+
+		internal bool LoadInstructionInstances(InstructionInstanceBase[] instances, SymbolCollection symbols, InstructionSet instructions)
 		{
 			if (PendingCall != null)
 				return RejectLoad(ProgramCounter, "Cannot reload the module during a call");
@@ -128,7 +131,7 @@ namespace MixLib.Modules
 				return RejectLoad(0, "A valid EXIT is required");
 
 			var candidate = new Dictionary<string, int>();
-			foreach (string name in this.mix.Memory.Instructions.ExtensionNames)
+			foreach (string name in instructions.ExtensionNames)
 			{
 				if (GetSymbolAddress(symbols, name) is not int entry || entry == exit || !IsProgramAddress(entry))
 					return RejectLoad(0, $"Expected a valid entry for {name} distinct from EXIT");

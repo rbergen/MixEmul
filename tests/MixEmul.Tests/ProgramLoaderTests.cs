@@ -65,7 +65,8 @@ public sealed class ProgramLoaderTests : IDisposable
 		File.WriteAllLines(path, [" [NAND] 1", "EXIT HLT 0", " END 0"]);
 
 		Assert.True(loader.AssembleFile(path).Findings.ContainsErrors);
-		loader.LoadFloatingPoint(module, path);
+		var image = loader.PrepareModule(path, machine.Memory.Instructions, discover: false);
+		Assert.True(loader.Load(module, image.Program, "module"));
 		Assert.Empty(log);
 		Assert.Equal("[NAND] 1", module.Memory.Instructions.Decode(module.Memory[0]).ToString());
 	}

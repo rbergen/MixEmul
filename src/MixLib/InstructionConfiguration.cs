@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Text.Json.Nodes;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -66,7 +68,7 @@ public sealed class InstructionConfiguration
 		}
 	}
 
-	private static ExtensionResource Resources(string[] names, string property)
+	internal static ExtensionResource Resources(string[] names, string property)
 	{
 		if (names == null)
 			throw new JsonException($"Expected an array for {property}.");
@@ -81,6 +83,30 @@ public sealed class InstructionConfiguration
 			result |= resource;
 		}
 		return result;
+	}
+
+	public static string Append(string json, IEnumerable<ExtensionDefinition> definitions)
+	{
+		// Validate before parsing into a mutable tree, including duplicate property names.
+		Parse(json);
+		var root = JsonNode.Parse(json);
+		var instructions = root["instructions"].AsArray();
+		foreach (var definition in definitions)
+		{
+			if (ExtensionDefinition.Predefined.GetValueOrDefault(definition.Mnemonic) == definition)
+				instructions.Add(definition.Mnemonic);
+			else
+				instructions.Add(JsonSerializer.SerializeToNode(new CustomRecord(definition.Mnemonic, definition.Opcode,
+					definition.Field, definition.Ticks, Names(definition.Inputs), Names(definition.Outputs)), Options));
+		}
+
+		string candidate = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+		Parse(candidate);
+		return candidate;
+
+		static string[] Names(ExtensionResource resources)
+			=> Enum.GetValues<ExtensionResource>().Where(r => r != ExtensionResource.None && resources.HasFlag(r))
+				.Select(r => r.ToString()).ToArray();
 	}
 
 	public static InstructionSet Parse(string json)

@@ -24,7 +24,7 @@ namespace MixGui
 		private readonly string defaultDirectory;
 		private readonly Mix mix;
 		private readonly InstructionSettings instructionSettings;
-		private readonly ProgramLoader programLoader;
+		private ProgramLoader programLoader;
 		private OpenFileDialog openProgramFileDialog;
 		private bool readOnly;
 		private readonly ExecutionController execution;
@@ -52,7 +52,10 @@ namespace MixGui
 					$"Could not read config.json. Automatic saving is disabled until Preferences are saved. {error}"));
 
 			this.instructionSettings = new InstructionSettings(this.defaultDirectory);
-			this.mix = this.instructionSettings.StartMachine(this.logListView.AddLogLine);
+			this.discoverInstructions.Checked = this.configuration.DiscoverInstructionComments;
+			this.discoverInstructions.CheckedChanged += (_, _) => this.configuration.DiscoverInstructionComments = this.discoverInstructions.Checked;
+			this.mix = this.instructionSettings.StartMachine(this.logListView.AddLogLine, this.discoverInstructions.Checked);
+			this.reloadExtensions.Click += ReloadExtensions_Click;
 			this.programLoader = new ProgramLoader(this.logListView.AddLogLine, this.mix.Memory.Instructions);
 			RuntimeSettings.ApplyDevicePaths(this.configuration, this.mix.Devices);
 			this.execution = new ExecutionController(this.mix, () => this.deviceEditor.SavePendingChanges());
@@ -259,6 +262,9 @@ namespace MixGui
 			this.profilingResetCountsMenuItem.Enabled = !ReadOnly && this.configuration.ProfilingEnabled;
 		}
 
+		private void UpdateReloadAvailability()
+			=> this.reloadExtensions.Enabled = !ReadOnly && this.mix.FloatingPointModule != null && this.mix.Mode != ModuleBase.RunMode.Module;
+
 		private void UpdateExecutionControls()
 		{
 			ReadOnly = this.execution.Busy;
@@ -291,6 +297,7 @@ namespace MixGui
 
 		private void RefreshMachineView()
 		{
+			UpdateReloadAvailability();
 			this.programCounterView.RefreshMain();
 			if (this.floatingPointMemoryEditor != null)
 				this.programCounterView.UpdateMarker(this.floatingPointMemoryEditor, this.mix.FloatingPointModule.ProgramCounter);
@@ -350,6 +357,7 @@ namespace MixGui
 
 				this.openProgramToolStripMenuItem.Enabled = !this.readOnly;
 				this.preferencesToolStripMenuItem.Enabled = !this.readOnly;
+				UpdateReloadAvailability();
 			}
 		}
 	}

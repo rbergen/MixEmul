@@ -153,6 +153,26 @@ public class MixFormLifecycleTests
 	});
 
 	[Fact]
+	public Task CommentSwitchControlsDiscoveryAtReset() => WithForm(form =>
+	{
+		string path = ModuleSettings.FloatingPointProgramFile;
+		var lines = File.ReadAllLines(path);
+		File.WriteAllLines(path, ["* @INSTRUCTION XOR", "XOR EQU 1", .. lines]);
+		var tools = (ToolStripMenuItem)Find<MenuStrip>(form, "mMainMenuStrip").Items["mToolsToolStripMenuItem"];
+		var discovery = tools.DropDownItems.OfType<ToolStripMenuItem>().Single(item => item.Text.StartsWith("Discover"));
+		var memory = Find<TabControl>(form, "mMemoryTabControl").TabPages[0].Controls.OfType<MemoryEditor>().Single().Memory;
+		var reset = Find<ToolStrip>(form, "mControlToolStrip").Items["mResetToolStripButton"];
+		Assert.False(discovery.Checked);
+		Assert.Null(memory.Instructions["XOR"]);
+		discovery.PerformClick();
+		reset.PerformClick();
+		Assert.NotNull(memory.Instructions["XOR"]);
+		discovery.PerformClick();
+		reset.PerformClick();
+		Assert.Null(memory.Instructions["XOR"]);
+	});
+
+	[Fact]
 	public Task FailedModuleReloadOnResetLeavesNoStaleSymbols() => WithForm(form =>
 	{
 		var tabs = Find<TabControl>(form, "mMemoryTabControl");

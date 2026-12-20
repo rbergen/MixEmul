@@ -34,6 +34,7 @@ namespace MixGui.Settings
 		public Size TeletypeWindowSize { get; set; }
 		public int DeviceReloadInterval { get; set; } = DeviceSettings.UnsetDeviceReloadInterval;
 		public int? FloatingPointMemoryWordCount { get; set; }
+		public bool DiscoverInstructionComments { get; set; }
 		public bool ProfilingEnabled { get; set; }
 		public Dictionary<string, int> TickCounts { get; set; } = [];
 		public GuiSettings.ProfilingInfoType ShowProfilingInfo { get; set; }

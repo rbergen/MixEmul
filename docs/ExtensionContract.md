@@ -16,7 +16,7 @@ EXIT    HLT     0
         END     MAX
 ```
 
-This is a proposed standalone module listing. In a combined listing reuse the single shared `EXIT` and `END`. The loader binds `MAX` to the label. Reaching `EXIT` returns before fetching the word there, so the placeholder halt never executes. With rA = 3 and memory[200] = 9, `MAX 200` returns 9 and leaves memory[200], rJ and the caller's comparison unchanged. On equality the branch retains the original accumulator, including its sign for zero.
+This standalone listing works with [comment discovery enabled](InstructionExtensions.md#try-the-comment-workflow) and an empty JSON instructions array. In a combined listing reuse the single shared `EXIT` and `END`. The loader binds `MAX` to the label. Reaching `EXIT` returns before fetching the word there, so the placeholder halt never executes. With rA = 3 and memory[200] = 9, `MAX 200` returns 9 and leaves memory[200], rJ and the caller's comparison unchanged. On equality the branch retains the original accumulator, including its sign for zero.
 
 ## What crosses the boundary
 

@@ -17,6 +17,8 @@ namespace MixGui
 		private ToolStripMenuItem exitToolStripMenuItem;
 		private ToolStripMenuItem toolsToolStripMenuItem;
 		private ToolStripMenuItem preferencesToolStripMenuItem;
+		private readonly ToolStripMenuItem discoverInstructions = new("Discover &instruction comments") { CheckOnClick = true };
+		private readonly ToolStripMenuItem reloadExtensions = new("&Reload instruction module");
 		private ToolStripMenuItem helpToolStripMenuItem;
 		private ToolStripMenuItem aboutToolStripMenuItem;
 		private ToolStripMenuItem actionsToolStripMenuItem;
@@ -427,6 +429,8 @@ namespace MixGui
 			toolsToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] {
 						this.preferencesToolStripMenuItem,
 						new ToolStripMenuItem("&Instruction extensions...", null, InstructionSettings_Click),
+						this.discoverInstructions,
+						this.reloadExtensions,
 						toolStripSeparator9,
 						this.profilingEnabledMenuItem,
 						this.profilingShowTickCountsMenuItem,

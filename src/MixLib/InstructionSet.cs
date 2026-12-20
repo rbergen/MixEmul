@@ -12,8 +12,13 @@ namespace MixLib
 		private readonly SortedDictionary<string, MixInstruction> mnemonicInstructionMap = [];
 		private readonly SortedDictionary<byte, List<MixInstruction>> opcodeInstructionMap = [];
 
-		private readonly List<string> extensionNames = [];
-		internal IEnumerable<string> ExtensionNames => this.extensionNames;
+		private readonly Dictionary<string, ExtensionDefinition> extensions = new(StringComparer.Ordinal);
+		internal IEnumerable<string> ExtensionNames => this.extensions.Keys;
+		internal IEnumerable<ExtensionDefinition> Extensions => this.extensions.Values;
+
+		public bool HasSameExtensions(InstructionSet other)
+			=> this.extensions.Count == other.extensions.Count &&
+				this.extensions.All(pair => other.extensions.GetValueOrDefault(pair.Key) == pair.Value);
 
 		public static InstructionSet Instance { get; } = new();
 
@@ -136,7 +141,7 @@ namespace MixLib
 
 			void RegisterExtension(ExtensionDefinition definition)
 			{
-				this.extensionNames.Add(definition.Mnemonic);
+				this.extensions.Add(definition.Mnemonic, definition);
 				AddInstruction(definition.Mnemonic, (byte)definition.Opcode, new FieldSpec(definition.Field), definition.Ticks,
 					definition.Execute, validateIndex);
 			}

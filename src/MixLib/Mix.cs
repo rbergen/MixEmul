@@ -189,6 +189,24 @@ namespace MixLib
 			this.currentInstructionTicksLeft = 0;
 		}
 
+		/// <summary>Replace the idle module and reset main memory only if the instruction mapping changed.</summary>
+		public bool ReloadExtensions(InstructionSet instructions, InstructionInstanceBase[] instances, SymbolCollection symbols)
+		{
+			ArgumentNullException.ThrowIfNull(instructions);
+			if (instructions == InstructionSet.ExtensionModule || IsExecuting || Mode == RunMode.Module || FloatingPointModule == null)
+				return false;
+
+			if (!FloatingPointModule.LoadInstructionInstances(instances, symbols, instructions))
+				return false;
+
+			if (!this.fullMemory.Instructions.HasSameExtensions(instructions))
+			{
+				this.fullMemory.Instructions = instructions;
+				Reset();
+			}
+			return true;
+		}
+
 		public override void Reset()
 		{
 			FloatingPointModule?.ClearInstructionState();

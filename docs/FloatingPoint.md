@@ -107,7 +107,7 @@ While the call is active the main timer and devices do not advance on module-onl
 
 ## The symbol contract
 
-`ProgramLoader.LoadFloatingPoint` assembles with the module vocabulary. Before replacing memory the module binds `EXIT` and every selected mnemonic to in-range addresses. No entry may coincide with `EXIT`. The default machine selects all seven floating-point operations. The [bitwise routines](ExtensionContract.md#bitwise-operations-in-plain-mixal) share this image and remain inactive by default. Labels such as `ACC`, `PRENORM` and `OFLO` are private to MIXAL.
+`ProgramLoader.PrepareModule` assembles with the module vocabulary. Before replacing memory the module binds `EXIT` and every selected mnemonic to in-range addresses. No entry may coincide with `EXIT`. The default machine selects all seven floating-point operations. The [bitwise routines](ExtensionContract.md#bitwise-operations-in-plain-mixal) share this image and remain inactive by default. Labels such as `ACC`, `PRENORM` and `OFLO` are private to MIXAL.
 
 The supplied program places `EXIT HLT 0` at address zero. Reaching that address returns before fetch. Executing a halt elsewhere during a call reports a module fault with the halt operand as a diagnostic code.
 

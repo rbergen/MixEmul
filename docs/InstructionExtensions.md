@@ -72,7 +72,7 @@ Selecting only `FLOT` and `FIX` is legitimate. The image may still contain `FADD
 
 ## Developing and persisting an instruction
 
-The following JSON selects two predefined conversions, one bitwise operation and a custom instruction. It requires an `FSQRT` implementation in the module before startup. The following comment syntax and workflow are proposals. Comment discovery is not implemented yet.
+The following JSON and module comments describe equivalent selections. This example assumes that you have written the `FSQRT` routine. For an example you can run immediately, try the [MAX routine](ExtensionContract.md).
 
 ```json
 {
@@ -99,12 +99,21 @@ The following JSON selects two predefined conversions, one bitwise operation and
 * @INSTRUCTION FSQRT 5 8 20 A A,OV
 ```
 
-Both sources would produce either a built-in selection or a complete custom definition. The proposed full comment order is mnemonic, opcode, field, ticks, inputs, outputs. Use comma-separated resource names and a dash for an empty list. Require a global label usable as an entry point. Validate the range of both bytes, positive tick count, known resources and permitted directions. Keep source location and provenance for diagnostics. A JSON path or MIXAL line number should lead back to the conflicting record.
+Start the line with `*` in column one and use the uppercase marker `@INSTRUCTION`. A predefined instruction needs only its name. For a custom instruction supply six fields separated by spaces or tabs in this order.
 
-1. Enable comment discovery for the extension module. Add the comment and the routine to its MIXAL source. Reload the module while idle.
-2. Assemble a separate test program using `FLOT`, `FSQRT` and `FIX`. Test `XOR` separately with a known mask. Check the result, timing and preserved registers. An ordinary source file cannot install an instruction.
-3. Select definitions to persist. Store built-ins as names and custom instructions as full records. Preserve unrelated JSON entries. Validate the complete candidate before saving it. The MIXAL implementation stays in the source file.
-4. Display **Restart required** after a configuration change. The current session continues using its active definitions. After restart the JSON wins. If the matching comment remains, warn and ignore it. The user may remove it or turn off comment discovery.
+~~~text
+* @INSTRUCTION mnemonic opcode field ticks inputs outputs
+~~~
+
+Separate resources with commas without spaces. A dash means no resources in that direction. Use decimal integers for opcode, field and tick count. The mnemonic must also be a global label in the module. Discovery reads full comment lines only, including comments after `END`. A declaration has no effect in a main program, control program or instruction editor.
+
+### Try the comment workflow
+
+1. In `floatingpoint.mixal`, add `* @INSTRUCTION XOR` on its own line. The supplied module already contains the `XOR` routine. Leave its existing label in place.
+2. Check **Tools → Discover instruction comments**. This option starts off and is saved with the GUI preferences on exit. Choose **Tools → Reload instruction module** while idle. The switch is applied on the next module load. Accepting a changed instruction set resets the main machine, so save any work you need first.
+3. Assemble and run the [XOR example](#configuring-instructions-with-json). To try a custom operation instead, add the `MAX` comment and routine from the [worked example](ExtensionContract.md) before the module’s final `END`. Reuse its existing `EXIT` label.
+4. Open **Tools → Instruction extensions**. Check the accepted declarations you want to keep. Choose **Add checked module declarations to JSON**. Review the updated editor contents. This step validates the complete candidate and leaves the file untouched. If an entry conflicts with a pending JSON edit, resolve it before retrying.
+5. Choose **Save**, then restart MixEmul. Remove the persisted comments or turn discovery off. If discovery remains enabled and the comment is still present, the log reports a warning and JSON takes precedence. Leave the routine itself in the MIXAL file.
 
 Persisting a built-in must never expand it to a writable copy of its characteristics. Persisting a declaration does not copy the implementation or allocate a new encoding.
 
@@ -127,7 +136,7 @@ flowchart TD
 
 **Runtime JSON policy.** Loading, parsing, validating and saving a file at runtime changes the proposed next configuration only. A failed runtime validation reports findings and leaves the active machine intact. Re-reading a file from disk during module reload, GUI Reset or opening a program would defeat the restart boundary. Retain the successful startup definitions separately from pending settings.
 
-**Proposed comment policy.** Scan only when enabled and only during extension module assembly. Discover declarations before the regular two passes. The [ordinary parser](../src/MixAssembler/Parser.cs) continues to see comments. Process in source order. The first accepted claim wins. A later selection or declaration colliding by name or encoding with an existing instruction is ignored with a warning identifying the winner. Ignore the declaration alone, never the associated source lines. Duplicate MIXAL labels remain assembly errors.
+**Comment policy.** Scan only when enabled and only during extension module assembly. Discover declarations before the regular two passes. The [ordinary parser](../src/MixAssembler/Parser.cs) continues to see comments. Process in source order. The first accepted claim wins. A later selection or declaration colliding by name or encoding with an existing instruction is ignored with a warning identifying the winner. Ignore the declaration alone, never the associated source lines. Duplicate MIXAL labels remain assembly errors.
 
 ### Recommended handling of remaining cases
 
@@ -143,9 +152,11 @@ flowchart TD
 
 A reload starts from the **startup JSON snapshot**, then adds comments from the current module source. Never merge into the previous comment set. Removing a development comment must remove its claim on the next successful reload. Saving a newer JSON file during that session must not change this rule.
 
+**Reload versus Reset.** Reload retains the main program if the accepted definitions are identical, even if their source order changes. It clears the module’s address breakpoints and history. Declining a reset or failing to load the module leaves the working machine unchanged. An explicit GUI Reset always clears the main program and module image before reloading. A failed Reset can therefore leave module memory empty. Neither command reads pending JSON changes.
+
 ## Where the design touches the code
 
-| Existing responsibility | Proposed change |
+| Component | Responsibility |
 |---|---|
 | [InstructionSet](../src/MixLib/InstructionSet.cs) | Keep a hardcoded base plus reserved identities. Build coherent main and module lookups from the common base. Only the module lookup includes `[NAND]` |
 | [Assembler](../src/MixAssembler/Assembler.cs) and [operand encoding](../src/MixAssembler/Instruction/MixInstructionParameters.cs) | Use the lookup for the target memory throughout parsing and decoding. Limit bracket syntax to extension assembly |
@@ -153,7 +164,8 @@ A reload starts from the **startup JSON snapshot**, then adds comments from the 
 | [Instruction editor](../src/MixEmul/Components/InstructionInstanceTextBox.cs) and [memory words](../src/MixLib/Type/MemoryFullWord.cs) | Decode according to the memory being edited, including after reload and while another memory is executing |
 | [ModuleBase](../src/MixLib/Modules/ModuleBase.cs) and [Mix](../src/MixLib/Mix.cs) | Retain the execution, time, breakpoint and restoration boundaries. Dispatch all selected extensions through the same call mechanism |
 | [General extension call](../src/MixLib/Instruction/ExtensionCall.cs) | Transfer declared inputs and outputs. The supplied MIXAL handles arithmetic and local subroutines |
-| [Runtime settings](../src/MixEmul/Settings/RuntimeSettings.cs) | Distinguish active settings, next-start settings and the comment discovery switch |
+| [Module declarations](../src/MixLib/ModuleDeclarations.cs) | Parse declarations, track source lines and resolve claims against the startup instruction set |
+| [Instruction settings](../src/MixEmul/Settings/InstructionSettings.cs) | Keep the startup snapshot separate from the editor, and publish declarations only after a successful load |
 
 ## Implementation order
 
@@ -165,6 +177,6 @@ The default allocation is 256 words, enough for either combined listing, includi
 
 ## Migration and review
 
-Proposed distribution defaults would explicitly select all seven shipped operations and supply a migrated MIXAL image. That preserves the familiar initial machine without treating omission as consent. Keep a user's explicit empty selection empty. Existing custom files can depend on multiple host entries and special labels. Detect or document incompatible files and preserve originals. Do not silently run an old listing under new operand semantics.
+The supplied JSON selects only the seven floating-point operations. Existing module files from 0.6.0.0 may rely on host-side preparation or special labels. Keep a backup and follow the [floating-point walkthrough](FloatingPoint.md) before adapting an older module.
 
-Before implementation, settle the syntax, reserved input storage, diagnostic convention, reload invalidation and migration of existing preferences. Test one custom operation alongside a subset of the ten predefined operations, with comments both enabled and disabled. A useful end-to-end test is to develop `MAX` from the [worked example](ExtensionContract.md), persist it, restart, observe the duplicate warning, remove the comment and reproduce the same word and result. A second test should break the JSON with a standard redefinition and verify that no extension survives startup.
+The [declaration tests](../tests/MixLib.Tests/ModuleDeclarationTests.cs) cover precedence, validation and serialization. The [settings tests](../tests/MixEmul.Tests/InstructionSettingsTests.cs) run `MAX` before and after persistence, check duplicate warnings, and verify that invalid startup JSON disables all extensions even with discovery enabled.
