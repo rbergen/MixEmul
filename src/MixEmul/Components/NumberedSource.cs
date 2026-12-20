@@ -10,14 +10,12 @@ namespace MixGui.Components;
 internal sealed class NumberedSource : Panel
 {
 	private readonly LineNumbers numbers = new();
-	internal TextBoxBase Input { get; }
+	internal RichTextBox Input { get; }
 
-	public static NumberedSource CreateDraft(string name) => new(new DraftTextBox
-	{
-		Name = name, HideSelection = false, Multiline = true, AcceptsReturn = true, ScrollBars = ScrollBars.Both, MaxLength = 0
-	}) { Visible = false };
+	public static NumberedSource CreateDraft(string name, SourceLanguage language)
+		=> new(new SyntaxEditor(language) { Name = name }) { Visible = false };
 
-	public NumberedSource(TextBoxBase input)
+	public NumberedSource(RichTextBox input)
 	{
 		Dock = DockStyle.Fill;
 		BorderStyle = BorderStyle.FixedSingle;
@@ -25,8 +23,7 @@ internal sealed class NumberedSource : Panel
 		input.WordWrap = false;
 		input.Dock = DockStyle.Fill;
 		input.BorderStyle = BorderStyle.None;
-		if (input is RichTextBox preview)
-			preview.VScroll += (_, _) => this.numbers.Invalidate();
+		input.VScroll += (_, _) => this.numbers.Invalidate();
 		Controls.AddRange([Input, this.numbers]);
 		Input.TextChanged += (_, _) => UpdateNumbers();
 		Input.HandleCreated += (_, _) => UpdateNumbers();
@@ -84,18 +81,6 @@ internal sealed class NumberedSource : Panel
 		this.numbers.Invalidate();
 	}
 
-	// The native multiline edit control can scroll on typing, mouse selection or ScrollToCaret.
-	// Repaint the separate gutter whenever the text viewport is painted.
-	private sealed class DraftTextBox : TextBox
-	{
-		protected override void WndProc(ref Message m)
-		{
-			base.WndProc(ref m);
-			if (m.Msg == 0x000F && Parent is NumberedSource view) // WM_PAINT
-				view.numbers.Invalidate();
-		}
-	}
-
 	private sealed class LineNumbers : Control
 	{
 		public LineNumbers()
@@ -117,16 +102,15 @@ internal sealed class NumberedSource : Panel
 			using var pen = new Pen(GuiSettings.GetColor(GuiSettings.LineNumberSeparator));
 			e.Graphics.DrawLine(pen, Width - 5, 0, Width - 5, bottom);
 			e.Graphics.SetClip(new Rectangle(0, 0, Width, bottom));
-			for (int line = first, y = 0; line < count && y < bottom; line++, y += height)
+			for (int line = first; line < count; line++)
 			{
 				// RichEdit can scroll by partial lines and uses its own font metrics.
-				if (input is RichTextBox)
-				{
-					int start = input.GetFirstCharIndexFromLine(line);
-					if (start < 0)
-						break;
-					y = input.GetPositionFromCharIndex(start).Y;
-				}
+				int start = input.GetFirstCharIndexFromLine(line);
+				if (start < 0)
+					break;
+				int y = input.GetPositionFromCharIndex(start).Y;
+				if (y >= bottom)
+					break;
 				TextRenderer.DrawText(e.Graphics, (line + 1).ToString(), Font,
 					new Rectangle(0, y, Width - 10, height), ForeColor, flags);
 			}

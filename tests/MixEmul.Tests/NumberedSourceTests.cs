@@ -16,7 +16,7 @@ public class NumberedSourceTests
 	public Task NumbersFollowTheViewportWithoutChangingTheText(bool preview) => UiThread.Run(() =>
 	{
 		using var form = new Form { ShowInTaskbar = false, Opacity = 0, ClientSize = new Size(310, 245) };
-		var editor = preview ? new NumberedSource(new RichTextBox { ReadOnly = true }) : NumberedSource.CreateDraft("draft");
+		var editor = preview ? new NumberedSource(new RichTextBox { ReadOnly = true }) : NumberedSource.CreateDraft("draft", SourceLanguage.Mixal);
 		editor.Visible = true;
 		form.Controls.Add(editor);
 		form.Show();

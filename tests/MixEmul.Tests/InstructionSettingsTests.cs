@@ -47,7 +47,7 @@ public class InstructionSettingsTests : IDisposable
 		using var dialog = new InstructionSettingsForm(this.settings, new Configuration(), null) { ShowInTaskbar = false, Opacity = 0 };
 		dialog.Show();
 		Application.DoEvents();
-		var editor = Find<TextBox>(dialog, "jsonDraft");
+		var editor = Find<RichTextBox>(dialog, "jsonDraft");
 		Assert.False(Find<Button>(dialog, "saveJson").Enabled);
 		Assert.Single(Find<ListView>(dialog, "mFindingsListView").Items);
 		Find<Button>(dialog, "editJson").PerformClick();
@@ -73,7 +73,7 @@ public class InstructionSettingsTests : IDisposable
 		var source = Find<InstructionJsonView>(dialog, "jsonSource");
 		var edit = Find<Button>(dialog, "editJson");
 		edit.PerformClick();
-		var draft = Find<TextBox>(dialog, "jsonDraft");
+		var draft = Find<RichTextBox>(dialog, "jsonDraft");
 		Assert.Equal(0, draft.SelectionLength);
 		Assert.Equal(0, draft.SelectionStart);
 		edit.PerformClick();
@@ -118,6 +118,7 @@ public class InstructionSettingsTests : IDisposable
 		Assert.Equal(GuiSettings.GetColor(GuiSettings.ErrorText).ToArgb(), source.SelectionColor.ToArgb());
 		edit.PerformClick();
 		Assert.Equal("\"TEST\"", draft.SelectedText);
+		Assert.Equal(GuiSettings.GetColor(GuiSettings.CommentFieldText).ToArgb(), draft.SelectionColor.ToArgb());
 		Assert.Equal(3, list.Items.Count);
 		list.Items[0].Selected = true;
 		Assert.Equal("\"UNKNOWN\"", draft.SelectedText);
@@ -180,7 +181,7 @@ public class InstructionSettingsTests : IDisposable
 		var discover = (CheckBox)dialog.Controls.Find("discoverInstructions", true).Single();
 		var reload = (Button)dialog.Controls.Find("reloadExtensions", true).Single();
 		Find<Button>(dialog, "editJson").PerformClick();
-		var editor = Find<TextBox>(dialog, "jsonDraft");
+		var editor = Find<RichTextBox>(dialog, "jsonDraft");
 		var choices = Find<CheckedListBox>(dialog, "declarations");
 		Assert.Same(discover.Parent, reload.Parent);
 		Assert.False(choices.Visible);
@@ -214,7 +215,7 @@ public class InstructionSettingsTests : IDisposable
 		var choices = Find<CheckedListBox>(dialog, "declarations");
 		choices.SetItemChecked(1, true);
 		Find<Button>(dialog, "appendDeclarations").PerformClick();
-		string pending = Find<TextBox>(dialog, "jsonDraft").Text;
+		string pending = Find<RichTextBox>(dialog, "jsonDraft").Text;
 		Assert.Null(InstructionConfiguration.Parse(pending)["XOR"]);
 		Assert.NotNull(InstructionConfiguration.Parse(pending)["MAX"]);
 		Assert.Null(InstructionConfiguration.Parse(this.settings.Read())["MAX"]);

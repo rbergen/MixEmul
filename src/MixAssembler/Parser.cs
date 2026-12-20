@@ -96,7 +96,11 @@ namespace MixAssembler
 			if (IsCommentLine(sourceLine))
 				return new ParsedSourceLine(status.LineNumber, sourceLine);
 
-			var (location, operation, address, comment) = SplitLine(sourceLine, out var starts);
+			var fields = ScanFields(sourceLine);
+			string location = sourceLine[fields.Location].ToUpperInvariant();
+			string operation = sourceLine[fields.Operation].ToUpperInvariant();
+			string address = sourceLine[fields.Address].ToUpperInvariant();
+			string comment = sourceLine[fields.Comment];
 
 			if (operation == string.Empty)
 			{
@@ -120,7 +124,7 @@ namespace MixAssembler
 			if (instruction == null && !assemblyInstructionHandled)
 				status.ReportParsingError(LineSection.OpField, 0, operation.Length, "operation mnemonic unknown");
 
-			return new ParsedSourceLine(status.LineNumber, location, operation, address, comment, instruction, instructionParameters) { LocationCounter = locationCounter, SourceStarts = starts };
+			return new ParsedSourceLine(status.LineNumber, location, operation, address, comment, instruction, instructionParameters) { LocationCounter = locationCounter, SourceStarts = (fields.Operation.Start.Value, fields.Address.Start.Value, fields.Comment.Start.Value) };
 		}
 
 		private static SymbolBase ParseLocField(string locField, ParsingStatus status)
@@ -204,11 +208,15 @@ namespace MixAssembler
 			}
 		}
 
-		private static (string Location, string Operation, string Address, string Comment) SplitLine(string sourceLine, out (int Operation, int Address, int Comment) starts)
+		/// <summary>Locates fields in unformatted MIXAL without resolving symbols or validating the instruction.</summary>
+		public static (System.Range Location, System.Range Operation, System.Range Address, System.Range Comment) ScanFields(string sourceLine)
 		{
 			int position = 0;
 
-			string ReadField(bool allowQuotes = false)
+			if (IsCommentLine(sourceLine))
+				return (0..0, 0..0, 0..0, 0..sourceLine.Length);
+
+			System.Range ReadField(bool allowQuotes = false)
 			{
 				int start = position;
 				if (allowQuotes && position < sourceLine.Length && sourceLine[position] == '"')
@@ -221,7 +229,7 @@ namespace MixAssembler
 				while (position < sourceLine.Length && !char.IsWhiteSpace(sourceLine[position]))
 					position++;
 
-				string field = sourceLine[start..position].ToUpperInvariant();
+				var field = start..position;
 				while (position < sourceLine.Length && char.IsWhiteSpace(sourceLine[position]))
 					position++;
 
@@ -229,13 +237,10 @@ namespace MixAssembler
 			}
 
 			// Leading whitespace denotes an empty location field.
-			string location = ReadField();
-			int operationStart = position;
-			string operation = ReadField();
-			int addressStart = position;
-			string address = ReadField(allowQuotes: true);
-			starts = (operationStart, addressStart, position);
-			return (location, operation, address, sourceLine[position..]);
+			var location = ReadField();
+			var operation = ReadField();
+			var address = ReadField(allowQuotes: true);
+			return (location, operation, address, position..sourceLine.Length);
 		}
 	}
 }

@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using MixGui;
 using MixGui.Components;
+using MixGui.Settings;
 using MixLib;
 using Xunit;
 
@@ -38,7 +39,7 @@ public class AssemblyDialogTests : IDisposable
 		var edit = ButtonNamed("_editButton");
 		var load = ButtonNamed("_loadButton");
 		var export = ButtonNamed("_exportButton");
-		var draft = Assert.Single(dialog.Controls.Find("assemblyDraft", true)) as TextBox;
+		var draft = Assert.Single(dialog.Controls.Find("assemblyDraft", true)) as RichTextBox;
 		Assert.True(load.Enabled);
 		edit.PerformClick();
 		Assert.True(draft.Visible);
@@ -76,6 +77,7 @@ public class AssemblyDialogTests : IDisposable
 		edit.PerformClick();
 		Assert.Equal(0, prompts);
 		Assert.Equal("fadd", draft.SelectedText);
+		Assert.Equal(GuiSettings.GetColor(GuiSettings.OpFieldText).ToArgb(), draft.SelectionColor.ToArgb());
 		var list = Assert.IsType<ListView>(Assert.Single(dialog.Controls.Find("mFindingsListView", true)));
 		Assert.Equal(2, list.Items.Count);
 		list.Items[1].Selected = true;
@@ -122,7 +124,7 @@ public class AssemblyDialogTests : IDisposable
 		dialog.SetSource(loader.ReadProgram(this.path), loader);
 		dialog.Show();
 		var edit = Assert.IsType<Button>(Assert.Single(dialog.Controls.Find("_editButton", true)));
-		var draft = Assert.IsAssignableFrom<TextBox>(Assert.Single(dialog.Controls.Find("assemblyDraft", true)));
+		var draft = Assert.IsAssignableFrom<RichTextBox>(Assert.Single(dialog.Controls.Find("assemblyDraft", true)));
 		edit.PerformClick();
 		edit.PerformClick();
 		Assert.Equal(0, prompts);

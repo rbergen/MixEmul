@@ -15,7 +15,7 @@ internal sealed class InstructionSettingsForm : Form
 	private readonly InstructionJsonView preview = new();
 	private readonly AssemblyFindingListView findings = new();
 	private readonly ToolStripStatusLabel status = new();
-	private readonly NumberedSource draft = NumberedSource.CreateDraft("jsonDraft");
+	private readonly NumberedSource draft = NumberedSource.CreateDraft("jsonDraft", SourceLanguage.Json);
 	private readonly Button save = ActionButton("saveJson", "&Save");
 	private readonly Button edit = ActionButton("editJson", "&Edit");
 	private readonly Button append = ActionButton("appendDeclarations", "&Add to JSON");
@@ -67,7 +67,7 @@ internal sealed class InstructionSettingsForm : Form
 		this.edit.Click += (_, _) => ToggleEdit();
 		this.save.Click += (_, _) => TryAction(() =>
 		{
-			settings.Save(this.draft.Input.Text);
+			settings.Save(this.draft.Input.Text.Replace("\n", Environment.NewLine));
 			MessageBox.Show(this, "Saved. Restart MixEmul to apply the new instruction set.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
 			DialogResult = DialogResult.OK;
 		});

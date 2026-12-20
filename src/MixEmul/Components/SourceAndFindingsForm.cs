@@ -17,7 +17,7 @@ namespace MixGui.Components
 		private readonly AssemblyFindingListView findingListView = new() { Name = "_findingListView" };
 		private readonly SourceCodeControl sourceControl = new() { Name = "_sourceControl", Dock = DockStyle.Fill };
 		private readonly ToolStripStatusLabel toolStripStatusLabel = new();
-		private readonly NumberedSource draft = NumberedSource.CreateDraft("assemblyDraft");
+		private readonly NumberedSource draft = NumberedSource.CreateDraft("assemblyDraft", SourceLanguage.Mixal);
 		private readonly Button editButton = ActionButton("_editButton", "&Edit");
 		private readonly Button loadButton = ActionButton("_loadButton", "&Load");
 		private readonly Button exportButton = ActionButton("_exportButton", "&Export...");
@@ -107,7 +107,7 @@ namespace MixGui.Components
 		{
 			if (Result == null)
 			{
-				string text = this.draft.Input.Text;
+				string text = this.draft.Input.Text.Replace("\n", Environment.NewLine);
 				Parse(text);
 				if (Result.Instances != null && text != this.source.Text)
 					OfferSave(text);
