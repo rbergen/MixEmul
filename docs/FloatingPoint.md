@@ -85,17 +85,21 @@ The module’s `Memory` view excludes the nine save words. `FullMemory` includes
 
 ## The call, phase by phase
 
-~~~text
-Main PC 105                         Module PC
-FADD TWO ── save caller ──────────> PRENORM with rA = A
-          hold P(A) <────────────── EXIT
-          supply M ───────────────> PRENORM with rA = M
-          hold P(M) <────────────── EXIT
-          ACC = P(A), rA = P(M) ──> FADD
-          collect result <───────── EXIT
-          restore caller, apply outputs
-Main PC 106
-~~~
+```mermaid
+sequenceDiagram
+    participant Main as Main machine
+    participant FP as FloatingPointModule
+    Note over Main: PC 105: FADD TWO<br/>Save caller state
+    Main->>FP: PRENORM with rA = A
+    FP-->>Main: EXIT with rA = P(A)
+    Note over Main: Keep P(A)
+    Main->>FP: PRENORM with rA = M
+    FP-->>Main: EXIT with rA = P(M)
+    Main->>FP: FADD with ACC = P(A) and rA = P(M)
+    FP-->>Main: EXIT with result in rA
+    Note over Main: Save result<br/>Restore caller<br/>Apply outputs
+    Note over Main: Advance to PC 106
+```
 
 1. **Validate.** `InitializeInstruction` captures the accumulator and resolves any operand address before changing mode. The pending state initially holds a reference to the addressed memory word. Arithmetic copies its value into `rA` on entry to the second normalization phase. Do not assume a detached snapshot of M was made at the start of the first phase.
 2. **Enter.** `ValidateCall` checks the common symbols and operation entry point. `BeginCall` saves the registers once, records the pending call and changes the main mode. `ExecutionStatus` holds the prior mode, mnemonic, calling instruction value, phase, operands and accumulated overflow indication.

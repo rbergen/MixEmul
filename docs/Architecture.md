@@ -8,17 +8,23 @@ This guide describes the Windows application and its shipped MIXAL programs. The
 
 ## Where the responsibilities lie
 
-~~~text
-MixEmul   (WinForms, namespace MixGui)
-   |  opens source, presents findings, controls execution
-   +------> MixAssembler
-   |            |  translates source into instructions and loader directives
-   |            v
-   +------> MixLib
-                |  owns the running machine
-                +-- Mix                       main memory, clock, devices
-                +-- FloatingPointModule       own memory and PC, shared registers
-~~~
+```mermaid
+flowchart TD
+    gui["MixEmul<br/>WinForms / MixGui<br/>Source, diagnostics and<br/>execution controls"]
+    asm["MixAssembler<br/>Translates MIXAL into<br/>instructions and<br/>loader directives"]
+    lib["MixLib<br/>Runs the machine"]
+    main["Mix<br/>Main memory,<br/>clock and devices"]
+    fp["FloatingPointModule<br/>Own memory and PC"]
+    regs["Shared registers"]
+
+    gui --> asm
+    gui --> lib
+    asm --> lib
+    lib --- main
+    lib --- fp
+    main --- regs
+    fp --- regs
+```
 
 Both arrows into MixLib are project references. MixLib has no reference back to either caller. `Mix` and `FloatingPointModule` both derive from `ModuleBase` and use the same instruction machinery. The floating-point module has no worker of its own.
 
