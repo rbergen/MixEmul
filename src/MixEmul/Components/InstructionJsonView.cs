@@ -12,7 +12,7 @@ using MixLib.Misc;
 
 namespace MixGui.Components;
 
-internal sealed class InstructionJsonView : RichTextBox
+internal sealed class InstructionJsonView : SourcePreview
 {
 	private sealed class Error(int line, int column, int length, string message)
 		: AssemblyFinding(Severity.Error, line, LineSection.EntireLine, column, length)

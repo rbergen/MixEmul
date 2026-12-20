@@ -29,7 +29,8 @@ namespace MixGui.Components
 		private Color locColor;
 		private AssemblyFinding markedFinding;
 		private Color opColor;
-		private readonly RichTextBox sourceBox = new();
+		private readonly SourcePreview sourceBox = new();
+		internal SourcePreview Preview => this.sourceBox;
 
 		public SourceCodeControl()
 		{
@@ -51,6 +52,29 @@ namespace MixGui.Components
 
 			this.instructions = [];
 			this.findingsColored = false;
+		}
+
+		internal int OriginalColumn(int row, int column)
+		{
+			if (row >= this.instructions.Count)
+				return 0;
+			var line = this.instructions[row].SourceLine;
+			if (line.IsCommentLine)
+				return column;
+
+			// A gap in the listing can be wider than the original whitespace.
+			// Keep field boundaries exact and clamp padding to the next source field.
+			int next = int.MaxValue;
+			foreach (var section in new[] { LineSection.CommentField, LineSection.AddressField, LineSection.OpField, LineSection.LocationField })
+			{
+				var (start, length) = line.GetSectionSpan(section);
+				int original = line.GetSourceStart(section);
+				if (column >= start && (length > 0 || original > 0))
+					return Math.Min(next, original + column - start);
+				if (original > 0)
+					next = original;
+			}
+			return Math.Min(column, next);
 		}
 
 		private void AddLine(ParsedSourceLine sourceLine)

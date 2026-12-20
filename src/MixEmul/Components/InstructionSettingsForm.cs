@@ -46,6 +46,11 @@ internal sealed class InstructionSettingsForm : Form
 		path.Text = settings.PathForSave;
 		var split = CreateSplit(this.listing, this.draft, this.findings, path, this.save, this.edit, close);
 		this.findings.SeverityImageList = severityImages;
+		this.preview.BindEditor(() =>
+		{
+			BeginEditing(selectFinding: false);
+			return this.draft.Input;
+		});
 		this.draft.BindFindings(this.findings, () =>
 		{
 			var errors = InstructionJsonView.ValidateDraft(this.draft.Input.Text);
@@ -177,6 +182,14 @@ internal sealed class InstructionSettingsForm : Form
 			return;
 		}
 
+		if (this.findings.SelectedFinding != null)
+			BeginEditing(selectFinding: true);
+		else
+			this.preview.BeginAtSelection();
+	}
+
+	private void BeginEditing(bool selectFinding)
+	{
 		this.editing = true;
 		this.edit.Text = "&Parse";
 		this.save.Enabled = this.append.Enabled = false;
@@ -185,7 +198,8 @@ internal sealed class InstructionSettingsForm : Form
 		this.draft.Visible = true;
 		this.draft.Input.Focus();
 		this.draft.Input.Select(this.draft.Input.SelectionStart, 0);
-		this.draft.SelectFinding(finding);
+		if (selectFinding)
+			this.draft.SelectFinding(finding);
 		this.status.Text = "Editing JSON. Click Parse to check your changes.";
 	}
 
@@ -197,6 +211,7 @@ internal sealed class InstructionSettingsForm : Form
 		this.edit.Text = "&Edit";
 		var errors = this.preview.ShowSource(this.draft.Input.Text);
 		this.findings.Findings = errors;
+		ActiveControl = this.preview;
 		this.valid = !errors.ContainsErrors;
 		this.save.Enabled = this.valid && this.draft.Input.Text != this.initialJson;
 		this.append.Enabled = this.valid && this.choices.CheckedItems.Count > 0;

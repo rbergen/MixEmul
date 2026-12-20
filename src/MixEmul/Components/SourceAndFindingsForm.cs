@@ -75,6 +75,13 @@ namespace MixGui.Components
 			ResumeLayout(true);
 			this.editButton.Click += (_, _) => ToggleEdit();
 			this.exportButton.Click += ExportButton_Click;
+			this.sourceControl.Preview.BindEditor(() =>
+			{
+				if (!this.editButton.Enabled)
+					return null;
+				BeginEditing(selectFinding: false);
+				return this.draft.Input;
+			}, this.sourceControl.OriginalColumn);
 			this.draft.BindFindings(this.findingListView, CheckDraft, SourceColumn);
 			this.findingListView.SelectionChanged += FindingListView_SelectionChanged;
 		}
@@ -251,10 +258,13 @@ namespace MixGui.Components
 				}
 				return;
 			}
-			BeginEditing();
+			if (this.findingListView.SelectedFinding is { LineNumber: >= 0 })
+				BeginEditing();
+			else
+				this.sourceControl.Preview.BeginAtSelection();
 		}
 
-		private void BeginEditing()
+		private void BeginEditing(bool selectFinding = true)
 		{
 			Result = null;
 			this.loadButton.Enabled = this.exportButton.Enabled = false;
@@ -264,7 +274,8 @@ namespace MixGui.Components
 			this.draft.Visible = true;
 			this.draft.Input.Focus();
 			this.draft.Input.Select(this.draft.Input.SelectionStart, 0);
-			SelectFinding(finding);
+			if (selectFinding)
+				SelectFinding(finding);
 			this.toolStripStatusLabel.Text = "Editing MIXAL. Click Parse before loading or exporting.";
 		}
 
@@ -303,6 +314,7 @@ namespace MixGui.Components
 			this.findingListView.Findings = Result.Findings;
 			SetStatusBarText(Result.Findings);
 			this.loadButton.Enabled = this.exportButton.Enabled = Result.Instances != null;
+			ActiveControl = this.sourceControl.Preview;
 		}
 
 		private void SetStatusBarText(AssemblyFindingCollection findings)

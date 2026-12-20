@@ -17,7 +17,7 @@ public class SourceListingTests
 		var result = Assembler.Assemble(["START LDA 42 NOTE", " END START"]);
 		var annotation = result.Instances[0].SourceLine;
 		using var view = new SourceCodeControl { Instructions = result.PreInstructions };
-		var box = Assert.IsType<RichTextBox>(view.Controls.Find("mSourceBox", true).Single());
+		var box = Assert.IsAssignableFrom<RichTextBox>(view.Controls.Find("mSourceBox", true).Single());
 		Assert.Equal(annotation, box.Lines[0]);
 		view.Instructions = [new ParsedSourceLine(10, "* COMMENT")];
 		Assert.True(string.IsNullOrWhiteSpace(box.Lines[0]));
