@@ -6,7 +6,7 @@
 
 How would a MIXAL programmer add an instruction without building MixEmul? For a predefined operation such as `XOR`, select its name and supply the MIXAL routine. For a custom operation such as `FSQRT`, also choose an available encoding and declare the inputs, outputs and cost. The assembler, debugger and executor then agree on what that word means.
 
-This document describes a possible successor to the [existing floating-point module](FloatingPoint.md). None of the new syntax or configuration controls described here is implemented in 0.6.0.0. The policies below record design decisions. Examples of syntax and recommendations for unresolved details are identified separately.
+The extension module runs [floating-point arithmetic](FloatingPoint.md), bitwise operations and custom instructions through one calling convention. The new syntax and configuration controls described here were introduced after 0.6.0.0.
 
 ## One expansion rack
 

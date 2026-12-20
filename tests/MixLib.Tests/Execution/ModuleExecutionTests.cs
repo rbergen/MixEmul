@@ -12,10 +12,10 @@ public class ModuleExecutionTests
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
-	public void UnknownEncodingLeavesProgramCounterAtFault(bool floatingPoint)
+	public void UnknownEncodingLeavesProgramCounterAtFault(bool useExtensionModule)
 	{
 		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
-		ModuleBase module = floatingPoint ? LoadModule(machine) : machine;
+		ModuleBase module = useExtensionModule ? LoadModule(machine) : machine;
 		module.Memory[0][MixInstruction.OpcodeByte] = 6;
 		module.Memory[0][MixInstruction.FieldSpecByte] = 8;
 
@@ -28,10 +28,10 @@ public class ModuleExecutionTests
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
-	public void AdvancingPastLastWordReportsOverflow(bool floatingPoint)
+	public void AdvancingPastLastWordReportsOverflow(bool useExtensionModule)
 	{
 		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
-		ModuleBase module = floatingPoint ? LoadModule(machine) : machine;
+		ModuleBase module = useExtensionModule ? LoadModule(machine) : machine;
 		module.ProgramCounter = module.Memory.MaxWordIndex;
 		module.Memory[module.ProgramCounter].LongValue = 0;
 
@@ -47,7 +47,7 @@ public class ModuleExecutionTests
 	public void EntryBreakpointSeesSignedAccumulator(Word.Signs sign)
 	{
 		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
-		var module = machine.FloatingPointModule;
+		var module = machine.ExtensionModule;
 		LoadProgram(module, " NOP");
 		module.BreakpointManager = new BreakpointAtTwo();
 		machine.LoadInstruction("FLOT");
@@ -64,7 +64,7 @@ public class ModuleExecutionTests
 	public void ModuleResumesFromJumpBreakpointThroughEntireMove()
 	{
 		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
-		var module = new FloatingPointModule(machine);
+		var module = new ExtensionModule(machine);
 		LoadProgram(module, " JMP 2", "FLOT MOVE 10(1)");
 		module.Registers.RI1.LongValue = 11;
 		module.BreakpointManager = new BreakpointAtTwo();
@@ -95,7 +95,7 @@ public class ModuleExecutionTests
 	public void MissingExitReportsRuntimeError()
 	{
 		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
-		var module = new FloatingPointModule(machine);
+		var module = new ExtensionModule(machine);
 		module.Tick();
 		module.Status.Should().Be(ModuleBase.RunStatus.RuntimeError);
 	}
@@ -139,14 +139,14 @@ public class ModuleExecutionTests
 		machine.Registers.RA.LongValue.Should().Be(-42);
 	}
 
-	private static FloatingPointModule LoadModule(Mix machine)
+	private static ExtensionModule LoadModule(Mix machine)
 	{
-		var module = new FloatingPointModule(machine);
+		var module = new ExtensionModule(machine);
 		LoadProgram(module, " JMP 2");
 		return module;
 	}
 
-	private static void LoadProgram(FloatingPointModule module, string firstLine, string entry = "FLOT NOP")
+	private static void LoadProgram(ExtensionModule module, string firstLine, string entry = "FLOT NOP")
 	{
 		var result = Assembler.Assemble([firstLine, "ACC CON 0", entry, "EXIT NOP", " END 0"]);
 		result.Findings.ContainsErrors.Should().BeFalse();
@@ -158,7 +158,7 @@ public class ModuleExecutionTests
 		if (module is Mix machine)
 			machine.Tick();
 		else
-			((FloatingPointModule)module).Tick();
+			((ExtensionModule)module).Tick();
 	}
 
 	private sealed class BreakpointAtTwo : IBreakpointManager

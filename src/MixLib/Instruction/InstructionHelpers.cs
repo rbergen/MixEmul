@@ -18,7 +18,7 @@ namespace MixLib.Instruction
 
 		internal static IMemoryFullWord ReadWord(ModuleBase module, int address)
 		{
-			if (module is FloatingPointModule && address < 0)
+			if (module is ExtensionModule && address < 0)
 				return ReadInput(module, address);
 
 			return module.Memory[address];
@@ -26,7 +26,7 @@ namespace MixLib.Instruction
 
 		private static IMemoryFullWord ReadInput(ModuleBase module, int address)
 		{
-			if (module is FloatingPointModule { PendingCall: { } call } && call.Read(address) is { } word)
+			if (module is ExtensionModule { PendingCall: { } call } && call.Read(address) is { } word)
 				return word;
 
 			module.ReportRuntimeError($"Unavailable module input at {address}");
@@ -90,7 +90,7 @@ namespace MixLib.Instruction
 
 			var indexedAddress = module.Registers.GetIndexedAddress(addressBase, registerIndex);
 
-			if (allowInput && module is FloatingPointModule && indexedAddress is ExtensionDefinition.InstructionAddress or ExtensionDefinition.ValueAddress)
+			if (allowInput && module is ExtensionModule && indexedAddress is ExtensionDefinition.InstructionAddress or ExtensionDefinition.ValueAddress)
 				return indexedAddress;
 
 			if (indexedAddress >= module.Memory.MinWordIndex && indexedAddress <= module.Memory.MaxWordIndex)

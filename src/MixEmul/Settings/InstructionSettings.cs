@@ -51,7 +51,7 @@ internal sealed class InstructionSettings(string directory)
 			return false;
 
 		var loader = new ProgramLoader(log);
-		var image = loader.PrepareModule(ModuleSettings.FloatingPointProgramFile, this.startup, discover);
+		var image = loader.PrepareModule(ModuleSettings.ExtensionProgramFile, this.startup, discover);
 		if (image == null || (!machine.Memory.Instructions.HasSameExtensions(image.Instructions) && !confirmReset()))
 			return false;
 		if (!machine.ReloadExtensions(image.Instructions, image.Program.Instances, image.Program.Symbols))
@@ -65,17 +65,17 @@ internal sealed class InstructionSettings(string directory)
 	{
 		this.startup = null;
 		Discovered = [];
-		if (ModuleSettings.FloatingPointEnabled)
+		if (ModuleSettings.ExtensionModuleEnabled)
 		{
 			try
 			{
 				var instructions = InstructionConfiguration.Parse(Read());
 				var loader = new ProgramLoader(log);
-				var image = loader.PrepareModule(ModuleSettings.FloatingPointProgramFile, instructions, discover);
+				var image = loader.PrepareModule(ModuleSettings.ExtensionProgramFile, instructions, discover);
 				if (image != null)
 				{
 					var machine = new Mix(image.Instructions);
-					if (loader.Load(machine.FloatingPointModule, image.Program, "extension module"))
+					if (loader.Load(machine.ExtensionModule, image.Program, "extension module"))
 					{
 						this.startup = instructions;
 						Discovered = image.Declarations?.Accepted ?? [];
@@ -95,7 +95,7 @@ internal sealed class InstructionSettings(string directory)
 		}
 
 		var standard = new Mix(InstructionSet.CreateMain([]));
-		standard.SetFloatingPointModuleEnabled(false);
+		standard.SetExtensionModuleEnabled(false);
 		return standard;
 	}
 }

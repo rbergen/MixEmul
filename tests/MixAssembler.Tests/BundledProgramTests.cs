@@ -146,7 +146,7 @@ public class BundledProgramTests
 			 "inputs":["A","V"],"outputs":["A"]}]}
 			""");
 		using var machine = Mix.CreateSynchronous(instructions);
-		var module = machine.FloatingPointModule;
+		var module = machine.ExtensionModule;
 		var routine = Assembler.Assemble(["MAX CMPA [V]", " JGE EXIT", " LDA [V]", "EXIT HLT 0", " END 0"], module.Memory.Instructions);
 		module.LoadInstructionInstances(routine.Instances, routine.Symbols).Should().BeTrue();
 		var main = Assembler.Assemble([" MAX 100", " END 0"], instructions);
@@ -164,7 +164,7 @@ public class BundledProgramTests
 	{
 		using var machine = Mix.CreateSynchronous();
 		var routine = AssembleProgram("extensions");
-		machine.FloatingPointModule.LoadInstructionInstances(routine.Instances, routine.Symbols).Should().BeTrue();
+		machine.ExtensionModule.LoadInstructionInstances(routine.Instances, routine.Symbols).Should().BeTrue();
 		var main = Assembler.Assemble([" FADD 100", " FMUL 100", " FSUB 100", " FDIV 100", " FIX", " END 0"]);
 		machine.LoadInstructionInstances(main.Instances, main.Symbols).Should().BeTrue();
 		machine.Registers.RA.LongValue = Three;
@@ -179,7 +179,7 @@ public class BundledProgramTests
 	private static void LoadFloatingPoint(Mix machine, string operation)
 	{
 		var routine = AssembleProgram("extensions");
-		machine.FloatingPointModule.LoadInstructionInstances(routine.Instances, routine.Symbols).Should().BeTrue();
+		machine.ExtensionModule.LoadInstructionInstances(routine.Instances, routine.Symbols).Should().BeTrue();
 		var main = Assembler.Assemble([$" {operation} 100", " END 0"]);
 		machine.LoadInstructionInstances(main.Instances, main.Symbols).Should().BeTrue();
 	}

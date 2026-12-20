@@ -50,7 +50,7 @@ internal sealed class ProgramCounterView
 			machine.ProgramCounter = address;
 			RefreshAfterEdit(inModule);
 		}
-		else if (machine.FloatingPointModule is { } module)
+		else if (machine.ExtensionModule is { } module)
 		{
 			module.ProgramCounter = address;
 			UpdateMarker(editor, module.ProgramCounter);

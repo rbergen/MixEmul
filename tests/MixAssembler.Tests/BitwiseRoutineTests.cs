@@ -19,7 +19,7 @@ public class BitwiseRoutineTests
 			lines = [.. lines[..marker], .. Read("bitwise-arithmetic.mixal")];
 		}
 
-		var module = machine.FloatingPointModule;
+		var module = machine.ExtensionModule;
 		var program = Assembler.Assemble(lines, module.Memory.Instructions);
 		program.Findings.ContainsErrors.Should().BeFalse();
 		module.LoadInstructionInstances(program.Instances, program.Symbols).Should().BeTrue();
@@ -33,7 +33,7 @@ public class BitwiseRoutineTests
 	{
 		using var machine = Mix.CreateSynchronous();
 		LoadModule(machine, false);
-		machine.FloatingPointModule.Symbols[name].Should().NotBeNull();
+		machine.ExtensionModule.Symbols[name].Should().NotBeNull();
 		var instructions = machine.Memory.Instructions;
 		instructions[name].Should().BeNull();
 		instructions.GetInstruction(5, new FieldSpec(field)).Should().BeNull();
@@ -93,7 +93,7 @@ public class BitwiseRoutineTests
 		LoadModule(machine, arithmetic);
 		var main = Assembler.Assemble([$" {name} 98,2", " END 0"], set);
 		machine.LoadInstructionInstances(main.Instances, main.Symbols).Should().BeTrue();
-		var module = machine.FloatingPointModule;
+		var module = machine.ExtensionModule;
 		int exit = (int)module.Symbols["EXIT"].GetValue(0);
 		var registers = machine.Registers;
 		registers.RI2.LongValue = 2;

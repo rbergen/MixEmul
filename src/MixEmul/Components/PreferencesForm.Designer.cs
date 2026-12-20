@@ -487,8 +487,8 @@ namespace MixGui.Components
 			this.extensionMemoryWordCountBox.ClearZero = true;
 			this.extensionMemoryWordCountBox.ForeColor = Color.Black;
 			this.extensionMemoryWordCountBox.Location = new Point(199, 16);
-			this.extensionMemoryWordCountBox.LongValue = ModuleSettings.FloatingPointMemoryWordCountDefault;
-			this.extensionMemoryWordCountBox.Magnitude = ModuleSettings.FloatingPointMemoryWordCountDefault;
+			this.extensionMemoryWordCountBox.LongValue = ModuleSettings.ExtensionMemoryWordCountDefault;
+			this.extensionMemoryWordCountBox.Magnitude = ModuleSettings.ExtensionMemoryWordCountDefault;
 			this.extensionMemoryWordCountBox.MaxLength = 5;
 			this.extensionMemoryWordCountBox.MaxValue = MixGui.Settings.Configuration.MaximumPreferenceCount;
 			this.extensionMemoryWordCountBox.MinValue = 1;
@@ -497,7 +497,7 @@ namespace MixGui.Components
 			this.extensionMemoryWordCountBox.Size = new Size(40, 20);
 			this.extensionMemoryWordCountBox.SupportNegativeZero = false;
 			this.extensionMemoryWordCountBox.TabIndex = 1;
-			this.extensionMemoryWordCountBox.Text = ModuleSettings.FloatingPointMemoryWordCountDefault.ToString();
+			this.extensionMemoryWordCountBox.Text = ModuleSettings.ExtensionMemoryWordCountDefault.ToString();
 			this.extensionMemoryWordCountBox.ValueChanged += ExtensionMemoryWordCountBox_ValueChanged;
 			//
 			// mLoaderCard3TextBox

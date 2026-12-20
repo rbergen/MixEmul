@@ -61,7 +61,7 @@ public sealed class ProgramLoaderTests : IDisposable
 	public void OnlyModuleLoadingRecognizesNand()
 	{
 		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain([]));
-		var module = new MixLib.Modules.FloatingPointModule(machine);
+		var module = new MixLib.Modules.ExtensionModule(machine);
 		File.WriteAllLines(path, [" [NAND] 1", "EXIT HLT 0", " END 0"]);
 
 		Assert.True(loader.AssembleSource(loader.ReadSource(path)).Findings.ContainsErrors);

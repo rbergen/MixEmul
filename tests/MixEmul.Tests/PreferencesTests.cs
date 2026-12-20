@@ -52,15 +52,34 @@ public sealed class PreferencesTests : IDisposable
 		Assert.Equal(interval, saved.DeviceReloadInterval);
 		Assert.False(saved.TeletypeEchoInput);
 		Assert.Null(saved.LoaderCards);
-		Assert.Null(saved.FloatingPointMemoryWordCount);
+		Assert.Null(saved.ExtensionMemoryWordCount);
 	});
+
+	[Theory]
+	[InlineData("""{"FloatingPointMemoryWordCount":340}""", 340)]
+	[InlineData("""{"FloatingPointMemoryWordCount":340,"ExtensionMemoryWordCount":null}""", null)]
+	[InlineData("""{"ExtensionMemoryWordCount":540,"FloatingPointMemoryWordCount":340}""", 540)]
+	[InlineData("""{"FloatingPointMemoryWordCount":-1}""", null)]
+	public void ModuleSizeMigratesOnceAndHonorsExplicitDefaults(string json, int? expected)
+	{
+		string path = Path.Combine(directory.FullName, "config.json");
+		File.WriteAllText(path, json);
+		var configuration = Configuration.Load(directory.FullName);
+		Assert.Null(configuration.LoadError);
+		Assert.Equal(expected, configuration.ExtensionMemoryWordCount);
+		configuration.Save(directory.FullName);
+		string saved = File.ReadAllText(path);
+		Assert.DoesNotContain("FloatingPointMemoryWordCount", saved);
+		Assert.Contains("ExtensionMemoryWordCount", saved);
+		Assert.Equal(expected, Configuration.Load(directory.FullName).ExtensionMemoryWordCount);
+	}
 
 	[Fact]
 	public void InvalidOverridesFallBackIndividually()
 	{
 		File.WriteAllText(Path.Combine(directory.FullName, "config.json"), """
 			{
-			  "Colors": null, "DeviceReloadInterval": 0, "FloatingPointMemoryWordCount": 2147483647,
+			  "Colors": null, "DeviceReloadInterval": 0, "ExtensionMemoryWordCount": 2147483647,
 			  "TickCounts": {"DiskInitialization": -1, "CardReaderInitialization": 75, "DiskSectorSeek": 100000},
 			  "DeviceFilePaths": {"0": "", "1": "tape.mixdev", "2": "bad\u0000path"},
 			  "ShowProfilingInfo": 99, "MainWindowState": 42, "MainWindowSize": {"Width": -1, "Height": 600},
@@ -71,7 +90,7 @@ public sealed class PreferencesTests : IDisposable
 		Assert.False(saved.TeletypeEchoInput);
 		Assert.Empty(saved.Colors);
 		Assert.Equal(DeviceSettings.UnsetDeviceReloadInterval, saved.DeviceReloadInterval);
-		Assert.Null(saved.FloatingPointMemoryWordCount);
+		Assert.Null(saved.ExtensionMemoryWordCount);
 		Assert.Equal(75, Assert.Single(saved.TickCounts).Value);
 		Assert.Equal("tape.mixdev", Assert.Single(saved.DeviceFilePaths).Value);
 		Assert.Equal(GuiSettings.ProfilingInfoType.Execution, saved.ShowProfilingInfo);

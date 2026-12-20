@@ -117,9 +117,9 @@ public class ExtensionModuleTests
 		machine.Memory.FindMatch(options).Should().BeNull();
 	}
 
-	private static FloatingPointModule Load(Mix machine, string operation)
+	private static ExtensionModule Load(Mix machine, string operation)
 	{
-		var module = new FloatingPointModule(machine);
+		var module = new ExtensionModule(machine);
 		var program = Assembler.Assemble([" " + operation, "EXIT HLT 0", " END 0"], module.Memory.Instructions);
 		program.Findings.ContainsErrors.Should().BeFalse();
 		module.LoadInstructionInstances(program.Instances, program.Symbols).Should().BeTrue();

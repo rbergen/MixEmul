@@ -7,7 +7,7 @@ using MixLib.Type;
 
 namespace MixLib.Modules
 {
-	public class FloatingPointModule : ModuleBase
+	public class ExtensionModule : ModuleBase
 	{
 		private const string MyModuleName = "Extensions";
 		private const string ExitSymbol = "EXIT";
@@ -21,10 +21,10 @@ namespace MixLib.Modules
 
 		public SymbolCollection Symbols { get; private set; }
 
-		public FloatingPointModule(Mix mix)
+		public ExtensionModule(Mix mix)
 		{
 			this.mix = mix;
-			this.memoryWordCount = ModuleSettings.FloatingPointMemoryWordCount;
+			this.memoryWordCount = ModuleSettings.ExtensionMemoryWordCount;
 			this.fullMemory = new Memory(0, this.memoryWordCount + 8) { Instructions = InstructionSet.ExtensionModule };
 			this.memory = new MemoryView(this.fullMemory, 0, this.memoryWordCount - 1, 0);
 			ProgramCounter = 0;

@@ -135,7 +135,7 @@ namespace MixGui
 			this.mix.BreakpointManager = this.mainMemoryEditor;
 
 			LoadControlProgram();
-			if (this.mix.FloatingPointModule == null)
+			if (this.mix.ExtensionModule == null)
 			{
 				this.memoryTabControl.TabPages.Remove(this.extensionMemoryTab);
 				this.extensionMemoryTab.Dispose();
@@ -292,7 +292,7 @@ namespace MixGui
 		{
 			this.programCounterView.RefreshMain();
 			if (this.extensionMemoryEditor != null)
-				this.programCounterView.UpdateMarker(this.extensionMemoryEditor, this.mix.FloatingPointModule.ProgramCounter);
+				this.programCounterView.UpdateMarker(this.extensionMemoryEditor, this.mix.ExtensionModule.ProgramCounter);
 
 			this.ticksToolStripTextBox.Text = this.mix.TickCounter.ToString();
 			UpdateStatusIndicator();

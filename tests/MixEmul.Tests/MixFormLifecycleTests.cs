@@ -20,12 +20,12 @@ public class MixFormLifecycleTests
 	private static Task WithForm(Action<MixForm> check, string instructions = null) => UiThread.Run(() =>
 	{
 		string original = DeviceSettings.DefaultDeviceFilesDirectory;
-		string originalModule = ModuleSettings.FloatingPointProgramFile;
+		string originalModule = ModuleSettings.ExtensionProgramFile;
 		var directory = Directory.CreateTempSubdirectory("MixFormTests-");
 		try
 		{
-			ModuleSettings.FloatingPointProgramFile = Path.Combine(directory.FullName, "routine.mixal");
-			File.WriteAllLines(ModuleSettings.FloatingPointProgramFile, [" CON 7", "FADD NOP", "FSUB NOP", "FMUL NOP",
+			ModuleSettings.ExtensionProgramFile = Path.Combine(directory.FullName, "routine.mixal");
+			File.WriteAllLines(ModuleSettings.ExtensionProgramFile, [" CON 7", "FADD NOP", "FSUB NOP", "FMUL NOP",
 				"FDIV NOP", "FCMP NOP", "FIX NOP", "FLOT NOP", "EXIT NOP", " END 0"]);
 			if (instructions != null)
 				File.WriteAllText(Path.Combine(directory.FullName, MixLib.InstructionConfiguration.FileName), instructions);
@@ -35,7 +35,7 @@ public class MixFormLifecycleTests
 		}
 		finally
 		{
-			ModuleSettings.FloatingPointProgramFile = originalModule;
+			ModuleSettings.ExtensionProgramFile = originalModule;
 			RuntimeSettings.Initialize(new Configuration(), original);
 			directory.Delete(true);
 		}
@@ -81,7 +81,7 @@ public class MixFormLifecycleTests
 		Assert.Equal(tabCount == 2, instructions["FIX"] != null);
 		Assert.Null(instructions["FLOT"]);
 		Assert.NotNull(instructions["ADD"]);
-		var settings = new InstructionSettings(Path.GetDirectoryName(ModuleSettings.FloatingPointProgramFile));
+		var settings = new InstructionSettings(Path.GetDirectoryName(ModuleSettings.ExtensionProgramFile));
 		settings.Save("""{"instructions":["FLOT"]}""");
 		Find<ToolStrip>(form, "mControlToolStrip").Items["mResetToolStripButton"].PerformClick();
 		Assert.Same(instructions, main.Memory.Instructions);
@@ -135,7 +135,7 @@ public class MixFormLifecycleTests
 		Assert.Same(editor.Symbols, symbols.Symbols);
 		Assert.Equal(editor.Memory.MinWordIndex, symbols.MemoryMinIndex);
 		Assert.Equal(editor.Memory.MaxWordIndex, symbols.MemoryMaxIndex);
-		int limit = ModuleSettings.FloatingPointMemoryWordCount;
+		int limit = ModuleSettings.ExtensionMemoryWordCount;
 		Assert.Equal(limit - 1, editor.IndexedAddressCalculatorCallback(limit - 1, 0));
 		Assert.Equal(InstructionHelpers.InvalidAddress, editor.IndexedAddressCalculatorCallback(limit, 0));
 	});
@@ -181,7 +181,7 @@ public class MixFormLifecycleTests
 	[Fact]
 	public Task CommentSwitchControlsDiscoveryAtReset() => WithForm(form =>
 	{
-		string path = ModuleSettings.FloatingPointProgramFile;
+		string path = ModuleSettings.ExtensionProgramFile;
 		var lines = File.ReadAllLines(path);
 		File.WriteAllLines(path, ["* @INSTRUCTION XOR", "XOR EQU 1", .. lines]);
 		var tools = (ToolStripMenuItem)Find<MenuStrip>(form, "mMainMenuStrip").Items["mToolsToolStripMenuItem"];
@@ -212,7 +212,7 @@ public class MixFormLifecycleTests
 		var editor = Find<MemoryEditor>(tabs, "mExtensionMemoryEditor");
 		Assert.NotNull(editor.Symbols["FLOT"]);
 		Assert.Equal(7, editor.Memory[0].LongValue);
-		File.WriteAllLines(ModuleSettings.FloatingPointProgramFile, [" BADOP", " END 0"]);
+		File.WriteAllLines(ModuleSettings.ExtensionProgramFile, [" BADOP", " END 0"]);
 		Find<ToolStrip>(form, "mControlToolStrip").Items["mResetToolStripButton"].PerformClick();
 		tabs.SelectedIndex = 1;
 

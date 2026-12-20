@@ -336,7 +336,7 @@ namespace MixGui.Components
 
 		private void UpdateExtensionControls()
 		{
-			this.extensionMemoryWordCountBox.LongValue = this.extensionMemoryWordCount ?? ModuleSettings.FloatingPointMemoryWordCountDefault;
+			this.extensionMemoryWordCountBox.LongValue = this.extensionMemoryWordCount ?? ModuleSettings.ExtensionMemoryWordCountDefault;
 			this.extensionMemoryWordCountDefaultButton.Enabled = this.extensionMemoryWordCount != null;
 		}
 
@@ -434,7 +434,7 @@ namespace MixGui.Components
 			this.configuration.ColorProfilingCounts = this.colorProfilingCountsCheckBox.Checked;
 			this.configuration.DeviceFilesDirectory = this.deviceFilesDirectory;
 			this.configuration.DeviceReloadInterval = this.deviceReloadInterval;
-			this.configuration.FloatingPointMemoryWordCount = this.extensionMemoryWordCount;
+			this.configuration.ExtensionMemoryWordCount = this.extensionMemoryWordCount;
 			this.configuration.LoaderCards = this.loaderCards;
 
 			if (BeforeSave?.Invoke(this.configuration) == false)
@@ -487,7 +487,7 @@ namespace MixGui.Components
 			FillTickCountSelectionBox();
 			this.deviceReloadInterval = this.configuration.DeviceReloadInterval;
 			UpdateDeviceReloadIntervalControls();
-			this.extensionMemoryWordCount = this.configuration.FloatingPointMemoryWordCount;
+			this.extensionMemoryWordCount = this.configuration.ExtensionMemoryWordCount;
 			UpdateExtensionControls();
 			LoadLoaderCards(this.configuration.LoaderCards);
 		}

@@ -2,7 +2,7 @@
 
 **Design proposal · No change to MixEmul 0.6.0.0**
 
-[Design and lifecycle](InstructionExtensions.md) · [Encoding map](InstructionEncoding.md) · [Current floating-point contract](FloatingPoint.md)
+[Design and lifecycle](InstructionExtensions.md) · [Encoding map](InstructionEncoding.md) · [Floating-point example](FloatingPoint.md)
 
 Consider a programmer implementing `MAX`. The program supplies rA and a memory operand. The routine compares them, perhaps changes rA and returns. Its comparison and internal jump also change CI and rJ. Should the caller see those changes? Only if the definition declares those outputs.
 
@@ -41,7 +41,7 @@ There is no general status word, continuation address, memory destination or dev
 
 `[V]` is a snapshot. For `MAX 198,2` with rI2 = 2, the host reads word 200 **before** initializing the working registers. The module need not request `I2`. It would have to request `I2` separately to inspect the register. Use the original caller's memory bounds, including negative addresses for a Control caller. Validate the index even without V. Without V, perform no memory lookup and do not reject an unused address merely because it lies outside memory.
 
-The module assembler accepts `[I]` and `[V]` as complete address parts on memory reads, with ordinary field selection and no indexing of the tokens. Their read-only addresses are −2 and −1 respectively. Neither consumes program space. The [module](../src/MixLib/Modules/FloatingPointModule.cs) has a default 256-word program view and nine private save words beyond it.
+The module assembler accepts `[I]` and `[V]` as complete address parts on memory reads, with ordinary field selection and no indexing of the tokens. Their read-only addresses are −2 and −1 respectively. Neither consumes program space. The [module](../src/MixLib/Modules/ExtensionModule.cs) has a default 256-word program view and nine private save words beyond it.
 
 A shared routine can serve callers with different inputs. Resolve the token during assembly, then check access against the current call. A missing input must never expose an earlier call's value. Protect the underlying addresses for direct, indexed, `MOVE` and self-modified instructions too. Checking the spelling of `STA [V]` alone is insufficient. Neither special address can alias the caller's save area. Whether to trap a read of an undeclared slot or present a cleared word remains open. Trapping makes a faulty definition easier to diagnose.
 
@@ -86,7 +86,7 @@ sequenceDiagram
 
 Memory written by MIXAL persists across calls, including a patched return instruction. Restoration covers caller state only. The programmer must initialize scratch words as needed. A routine that loops forever requires a usable Stop path. Do not infer completion from an unchanged PC.
 
-**A compatibility decision about halt.** Today `FloatingPointModule.Halt` calls `Mix.Halt`. I propose treating an executed `HLT` away from `EXIT` as a module fault. This gives MIXAL a way to signal failed execution without exporting another word or controlling the main machine. Use the halt operand as a diagnostic code if needed. The meaning of such codes belongs to the module author. This proposal changes the behaviour of custom modules that deliberately halt the caller.
+**Halting during a call.** Reaching `EXIT` returns to the caller before executing the instruction there. Executing `HLT` elsewhere during a call reports a module fault. The halt operand appears in the diagnostic, so a module author can use it to identify the failure.
 
 ## Porting the seven shipped operations
 
@@ -301,5 +301,5 @@ The NAND listing occupies 24 instructions and three scratch words. The arithmeti
 - Run all seven current operations with positive and negative zero, ordinary and boundary values, both initial overflow states and both caller modes. Compare declared outputs, untouched registers, indicators, PC, ticks and fault location.
 - Compare `FDIV` by zero, `FIX` overflow and `FLOT` with incoming overflow. Do not require an undefined arithmetic result to be a useful quotient.
 - Pause before the second normalization and edit the addressed main word. Today the coordinator retains a reference until that phase. A snapshot deliberately removes this dependency. Document the changed debugger behaviour.
-- Repeat the [lifecycle tests](../tests/MixAssembler.Tests/FloatingPointExecutionTests.cs) and [module execution tests](../tests/MixLib.Tests/Execution/ModuleExecutionTests.cs) with redirected execution, a failed load, cancellation and reset. Verify that stop and resume do not charge main time twice.
+- Repeat the [lifecycle tests](../tests/MixAssembler.Tests/ExtensionExecutionTests.cs) and [module execution tests](../tests/MixLib.Tests/Execution/ModuleExecutionTests.cs) with redirected execution, a failed load, cancellation and reset. Verify that stop and resume do not charge main time twice.
 - Size the default allocation from the resulting listing including literals, scratch, input slots and return storage. Respect an explicitly configured capacity. Changed local addresses, breakpoint sequences and profile counts are expected. Main timing and caller restoration remain the comparison points.

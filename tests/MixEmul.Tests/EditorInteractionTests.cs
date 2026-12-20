@@ -20,7 +20,7 @@ public class EditorInteractionTests
 	public Task RebindingIdenticalBytesUsesTheTargetMemoryDecoder() => UiThread.Run(() =>
 	{
 		using var machine = Mix.CreateSynchronous();
-		var module = new MixLib.Modules.FloatingPointModule(machine);
+		var module = new MixLib.Modules.ExtensionModule(machine);
 		using var box = new InstructionInstanceTextBox();
 		var word = module.Memory[0];
 		word[4] = 5;

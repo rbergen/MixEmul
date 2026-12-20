@@ -43,7 +43,7 @@ namespace MixLib
 		private bool steppingSynchronously;
 		private readonly Lock syncLock = new();
 
-		public FloatingPointModule FloatingPointModule { get; private set; }
+		public ExtensionModule ExtensionModule { get; private set; }
 		public long TickCounter { get; private set; }
 
 		public event EventHandler LogLineAdded;
@@ -65,7 +65,7 @@ namespace MixLib
 				throw new ArgumentException("Module instructions cannot be installed on the main machine.", nameof(instructions));
 
 			this.fullMemory = new Memory(MemoryMinIndex, MemoryMaxIndex) { Instructions = instructions };
-			SetFloatingPointModuleEnabled(ModuleSettings.FloatingPointEnabled);
+			SetExtensionModuleEnabled(ModuleSettings.ExtensionModuleEnabled);
 
 			this.memory = new MemoryView(this.fullMemory);
 
@@ -129,7 +129,7 @@ namespace MixLib
 		{
 			this.memory.IndexOffset = 0;
 			// Module ticks still fetch the calling instruction from the main machine.
-			var callerMode = Mode == RunMode.Module ? FloatingPointModule?.PendingCall?.Mode : Mode;
+			var callerMode = Mode == RunMode.Module ? ExtensionModule?.PendingCall?.Mode : Mode;
 			this.memory.MinWordIndex = callerMode == RunMode.Control ? this.fullMemory.MinWordIndex : 0;
 			this.memory.MaxWordIndex = this.fullMemory.MaxWordIndex;
 
@@ -137,15 +137,15 @@ namespace MixLib
 				ProgramCounter = this.memory.MinWordIndex;
 		}
 
-		public void SetFloatingPointModuleEnabled(bool enabled)
+		public void SetExtensionModuleEnabled(bool enabled)
 		{
-			if (enabled && FloatingPointModule == null)
-				FloatingPointModule = new FloatingPointModule(this);
+			if (enabled && ExtensionModule == null)
+				ExtensionModule = new ExtensionModule(this);
 
-			else if (!enabled && FloatingPointModule != null)
+			else if (!enabled && ExtensionModule != null)
 			{
-				FloatingPointModule.CancelCall();
-				FloatingPointModule = null;
+				ExtensionModule.CancelCall();
+				ExtensionModule = null;
 			}
 		}
 
@@ -176,14 +176,14 @@ namespace MixLib
 		internal override void OnProgramCounterChanged()
 		{
 			base.OnProgramCounterChanged();
-			FloatingPointModule?.CancelCall();
+			ExtensionModule?.CancelCall();
 			this.currentInstructionTicksLeft = 0;
 		}
 
 		internal override void ClearInstructionState()
 		{
 			base.ClearInstructionState();
-			FloatingPointModule?.CancelCall();
+			ExtensionModule?.CancelCall();
 			this.currentInstructionAddress = int.MinValue;
 			this.currentInstructionMnemonic = null;
 			this.currentInstructionTicksLeft = 0;
@@ -193,10 +193,10 @@ namespace MixLib
 		public bool ReloadExtensions(InstructionSet instructions, InstructionInstanceBase[] instances, SymbolCollection symbols)
 		{
 			ArgumentNullException.ThrowIfNull(instructions);
-			if (instructions == InstructionSet.ExtensionModule || IsExecuting || Mode == RunMode.Module || FloatingPointModule == null)
+			if (instructions == InstructionSet.ExtensionModule || IsExecuting || Mode == RunMode.Module || ExtensionModule == null)
 				return false;
 
-			if (!FloatingPointModule.LoadInstructionInstances(instances, symbols, instructions))
+			if (!ExtensionModule.LoadInstructionInstances(instances, symbols, instructions))
 				return false;
 
 			if (!this.fullMemory.Instructions.HasSameExtensions(instructions))
@@ -209,7 +209,7 @@ namespace MixLib
 
 		public override void Reset()
 		{
-			FloatingPointModule?.ClearInstructionState();
+			ExtensionModule?.ClearInstructionState();
 			ClearInstructionState();
 			this.fullMemory.Reset();
 			this.registers.Reset();
@@ -338,7 +338,7 @@ namespace MixLib
 		public override void ResetProfilingCounts()
 		{
 			this.fullMemory.ResetProfilingCounts();
-			FloatingPointModule?.ResetProfilingCounts();
+			ExtensionModule?.ResetProfilingCounts();
 		}
 
 		private bool DispatchPendingInterrupt()
@@ -365,9 +365,9 @@ namespace MixLib
 		{
 			CompletedWithoutAdvance = false;
 			// A paused call can be replaced in the memory editor before execution resumes.
-			if (Mode == RunMode.Module && FloatingPointModule?.PendingCall is { } call &&
+			if (Mode == RunMode.Module && ExtensionModule?.PendingCall is { } call &&
 				call.InstructionValue != Memory[ProgramCounter].LongValue)
-				FloatingPointModule.CancelCall();
+				ExtensionModule.CancelCall();
 
 			if (Mode != RunMode.Module)
 			{
@@ -435,7 +435,7 @@ namespace MixLib
 				if (this.mode != value)
 				{
 					if (this.mode == RunMode.Module)
-						FloatingPointModule?.CancelCall();
+						ExtensionModule?.CancelCall();
 					this.mode = value;
 
 					SetMemoryBounds();

@@ -3,39 +3,39 @@ namespace MixLib.Modules.Settings
 {
 	public static class ModuleSettings
 	{
-		public const int FloatingPointMemoryWordCountDefault = 256;
-		public const bool FloatingPointEnabledDefault = true;
-		public const string FloatingPointProgramFileDefault = "extensions.mixal";
+		public const int ExtensionMemoryWordCountDefault = 256;
+		public const bool ExtensionModuleEnabledDefault = true;
+		public const string ExtensionProgramFileDefault = "extensions.mixal";
 		public const string ControlProgramFileDefault = "control.mixal";
 
-		private static bool? floatingPointEnabled;
-		private static string floatingPointProgramFile;
+		private static bool? extensionModuleEnabled;
+		private static string extensionProgramFile;
 		private static string controlProgramFile;
-		private static int? floatingPointMemoryWordCount;
+		private static int? extensionMemoryWordCount;
 
-		public static bool FloatingPointEnabled
+		public static bool ExtensionModuleEnabled
 		{
-			get => floatingPointEnabled ?? FloatingPointEnabledDefault;
-			set => floatingPointEnabled = value;
+			get => extensionModuleEnabled ?? ExtensionModuleEnabledDefault;
+			set => extensionModuleEnabled = value;
 		}
 
-		public static bool FloatingPointEnabledDefined
+		public static bool ExtensionModuleEnabledDefined
 		{
-			get => floatingPointEnabled != null;
+			get => extensionModuleEnabled != null;
 			set
 			{
 				if (!value)
-					floatingPointEnabled = null;
+					extensionModuleEnabled = null;
 
 				else
-					floatingPointEnabled ??= FloatingPointEnabledDefault;
+					extensionModuleEnabled ??= ExtensionModuleEnabledDefault;
 			}
 		}
 
-		public static string FloatingPointProgramFile
+		public static string ExtensionProgramFile
 		{
-			get => floatingPointProgramFile ?? FloatingPointProgramFileDefault;
-			set => floatingPointProgramFile = value;
+			get => extensionProgramFile ?? ExtensionProgramFileDefault;
+			set => extensionProgramFile = value;
 		}
 
 		public static string ControlProgramFile
@@ -44,22 +44,22 @@ namespace MixLib.Modules.Settings
 			set => controlProgramFile = value;
 		}
 
-		public static int FloatingPointMemoryWordCount
+		public static int ExtensionMemoryWordCount
 		{
-			get => floatingPointMemoryWordCount ?? FloatingPointMemoryWordCountDefault;
-			set => floatingPointMemoryWordCount = value;
+			get => extensionMemoryWordCount ?? ExtensionMemoryWordCountDefault;
+			set => extensionMemoryWordCount = value;
 		}
 
-		public static bool FloatingPointMemoryWordCountDefined
+		public static bool ExtensionMemoryWordCountDefined
 		{
-			get => floatingPointMemoryWordCount != null;
+			get => extensionMemoryWordCount != null;
 			set
 			{
 				if (!value)
-					floatingPointMemoryWordCount = null;
+					extensionMemoryWordCount = null;
 
 				else
-					floatingPointMemoryWordCount ??= FloatingPointMemoryWordCountDefault;
+					extensionMemoryWordCount ??= ExtensionMemoryWordCountDefault;
 			}
 		}
 	}

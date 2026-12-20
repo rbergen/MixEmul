@@ -33,7 +33,7 @@ namespace MixGui.Settings
 		public Point TeletypeWindowLocation { get; set; }
 		public Size TeletypeWindowSize { get; set; }
 		public int DeviceReloadInterval { get; set; } = DeviceSettings.UnsetDeviceReloadInterval;
-		public int? FloatingPointMemoryWordCount { get; set; }
+		public int? ExtensionMemoryWordCount { get; set; }
 		public bool DiscoverInstructionComments { get; set; }
 		public bool ProfilingEnabled { get; set; }
 		public Dictionary<string, int> TickCounts { get; set; } = [];
@@ -49,8 +49,8 @@ namespace MixGui.Settings
 
 			if (DeviceReloadInterval <= 0)
 				DeviceReloadInterval = DeviceSettings.UnsetDeviceReloadInterval;
-			if (FloatingPointMemoryWordCount is < 1 or > MaximumPreferenceCount)
-				FloatingPointMemoryWordCount = null;
+			if (ExtensionMemoryWordCount is < 1 or > MaximumPreferenceCount)
+				ExtensionMemoryWordCount = null;
 			foreach (var (name, count) in TickCounts)
 				if (count is < 1 or > MaximumPreferenceCount)
 					TickCounts.Remove(name);
@@ -129,8 +129,16 @@ namespace MixGui.Settings
 			try
 			{
 				var bytes = File.ReadAllBytes(Path.Combine(directory, FileName));
-				var configuration = JsonSerializer.Deserialize<Configuration>(bytes, JsonSerializerOptions)
+				using var document = JsonDocument.Parse(bytes);
+				var root = document.RootElement;
+				var configuration = root.Deserialize<Configuration>(JsonSerializerOptions)
 					?? throw new JsonException("Expected a configuration object.");
+
+				// Pre-extension configurations used the name of the original module.
+				// An explicit null in the current format means use the default.
+				if (!root.TryGetProperty(nameof(ExtensionMemoryWordCount), out _) &&
+					root.TryGetProperty("FloatingPointMemoryWordCount", out var legacyCount))
+					configuration.ExtensionMemoryWordCount = legacyCount.Deserialize<int?>();
 				configuration.Normalize();
 				return configuration;
 			}

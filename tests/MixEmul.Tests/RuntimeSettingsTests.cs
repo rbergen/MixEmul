@@ -68,27 +68,27 @@ public class RuntimeSettingsTests : IDisposable
 	[Fact]
 	public void MemorySizeChangesOnlyAtStartup()
 	{
-		var config = new Configuration { FloatingPointMemoryWordCount = 300 };
+		var config = new Configuration { ExtensionMemoryWordCount = 300 };
 		RuntimeSettings.Initialize(config, defaultDirectory);
 		using var machine = Mix.CreateSynchronous();
-		Assert.Equal(300, machine.FloatingPointModule.Memory.WordCount);
+		Assert.Equal(300, machine.ExtensionModule.Memory.WordCount);
 
-		config.FloatingPointMemoryWordCount = null;
+		config.ExtensionMemoryWordCount = null;
 		RuntimeSettings.UpdatePreferences(config, machine.Devices);
-		Assert.Equal(300, ModuleSettings.FloatingPointMemoryWordCount);
+		Assert.Equal(300, ModuleSettings.ExtensionMemoryWordCount);
 		RuntimeSettings.Initialize(config, defaultDirectory);
-		Assert.False(ModuleSettings.FloatingPointMemoryWordCountDefined);
-		Assert.Equal(ModuleSettings.FloatingPointMemoryWordCountDefault, ModuleSettings.FloatingPointMemoryWordCount);
+		Assert.False(ModuleSettings.ExtensionMemoryWordCountDefined);
+		Assert.Equal(ModuleSettings.ExtensionMemoryWordCountDefault, ModuleSettings.ExtensionMemoryWordCount);
 	}
 
 	[Fact]
 	public void InvalidPreferencesUseTheSameDefaultsAtStartupAndDuringUpdates()
 	{
-		var config = new Configuration { FloatingPointMemoryWordCount = -1, DeviceReloadInterval = 0 };
+		var config = new Configuration { ExtensionMemoryWordCount = -1, DeviceReloadInterval = 0 };
 		config.TickCounts[DeviceSettings.TeletypeInitialization] = -1;
 		RuntimeSettings.Initialize(config, defaultDirectory);
 		using var machine = Mix.CreateSynchronous();
-		Assert.Equal(ModuleSettings.FloatingPointMemoryWordCountDefault, machine.FloatingPointModule.Memory.WordCount);
+		Assert.Equal(ModuleSettings.ExtensionMemoryWordCountDefault, machine.ExtensionModule.Memory.WordCount);
 		Assert.Equal(DeviceSettings.DefaultDeviceReloadInterval, DeviceSettings.DeviceReloadInterval);
 		int ticks = OutputTicks(machine);
 		config.TickCounts[DeviceSettings.TeletypeInitialization] = 3;

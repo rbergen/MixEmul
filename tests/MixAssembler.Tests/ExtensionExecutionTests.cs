@@ -4,7 +4,7 @@ using MixLib.Modules;
 
 namespace MixAssembler.Tests;
 
-public class FloatingPointExecutionTests
+public class ExtensionExecutionTests
 {
 	[Theory]
 	[InlineData(ModuleBase.RunMode.Normal, 0)]
@@ -46,13 +46,13 @@ public class FloatingPointExecutionTests
 		var program = Assembler.Assemble([" FLOT", " END 0"]);
 		routine.Findings.ContainsErrors.Should().BeFalse();
 		program.Findings.ContainsErrors.Should().BeFalse();
-		machine.FloatingPointModule.LoadInstructionInstances(routine.Instances, routine.Symbols).Should().BeTrue();
+		machine.ExtensionModule.LoadInstructionInstances(routine.Instances, routine.Symbols).Should().BeTrue();
 		machine.LoadInstructionInstances(program.Instances, program.Symbols).Should().BeTrue();
 		machine.Registers.RX.LongValue = -17;
 	}
 
 	[Fact]
-	public void InterleavedCallsEnterTheirOwnFloatingPointModules()
+	public void InterleavedCallsEnterTheirOwnExtensionModules()
 	{
 		using var first = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
 		using var second = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
@@ -62,13 +62,13 @@ public class FloatingPointExecutionTests
 
 		foreach (var machine in new[] { first, second })
 		{
-			machine.FloatingPointModule.LoadInstructionInstances(routine.Instances, routine.Symbols).Should().BeTrue();
+			machine.ExtensionModule.LoadInstructionInstances(routine.Instances, routine.Symbols).Should().BeTrue();
 			machine.LoadInstructionInstances(program.Instances, program.Symbols).Should().BeTrue();
 			machine.Tick();
 			machine.Tick();
 			machine.Tick();
 			machine.Mode.Should().Be(ModuleBase.RunMode.Module);
-			machine.FloatingPointModule.ProgramCounter.Should().Be(3);
+			machine.ExtensionModule.ProgramCounter.Should().Be(3);
 		}
 
 		first.Tick();
@@ -107,10 +107,10 @@ public class FloatingPointExecutionTests
 				machine.LoadInstructionInstances(program.Instances, program.Symbols).Should().BeTrue();
 				break;
 			case "module reset":
-				machine.FloatingPointModule.Reset();
+				machine.ExtensionModule.Reset();
 				break;
 			case "disable":
-				machine.SetFloatingPointModuleEnabled(false);
+				machine.SetExtensionModuleEnabled(false);
 				break;
 			case "change mode":
 				machine.Mode = ModuleBase.RunMode.Control;
@@ -132,7 +132,7 @@ public class FloatingPointExecutionTests
 		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
 		PauseInsideCall(machine);
 		var program = Assembler.Assemble(["FLOT ENTA 7", "EXIT NOP", " END 0"]);
-		machine.FloatingPointModule.LoadInstructionInstances(program.Instances, program.Symbols).Should().BeFalse();
+		machine.ExtensionModule.LoadInstructionInstances(program.Instances, program.Symbols).Should().BeFalse();
 		machine.StepInstruction().Should().Be(ModuleBase.RunStatus.Stepping);
 		machine.Registers.RA.LongValue.Should().Be(42);
 	}
@@ -147,8 +147,8 @@ public class FloatingPointExecutionTests
 		machine.Mode.Should().Be(ModuleBase.RunMode.Normal);
 		machine.Registers.RA.LongValue.Should().Be(0);
 		machine.Registers.RX.LongValue.Should().Be(0);
-		machine.FloatingPointModule.Status.Should().Be(ModuleBase.RunStatus.Idle);
-		machine.FloatingPointModule.ProgramCounter.Should().Be(0);
+		machine.ExtensionModule.Status.Should().Be(ModuleBase.RunStatus.Idle);
+		machine.ExtensionModule.ProgramCounter.Should().Be(0);
 		machine.TickCounter.Should().Be(0);
 	}
 
@@ -194,10 +194,10 @@ public class FloatingPointExecutionTests
 	public void LoadingMainProgramPreservesIndependentModuleEntryPoint()
 	{
 		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
-		machine.FloatingPointModule.ProgramCounter = 7;
+		machine.ExtensionModule.ProgramCounter = 7;
 		var program = Assembler.Assemble([" NOP", " END 0"]);
 		machine.LoadInstructionInstances(program.Instances, program.Symbols).Should().BeTrue();
-		machine.FloatingPointModule.ProgramCounter.Should().Be(7);
+		machine.ExtensionModule.ProgramCounter.Should().Be(7);
 	}
 
 	[Theory]

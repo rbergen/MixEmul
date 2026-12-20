@@ -56,24 +56,24 @@ public class ProgramCounterViewTests
 	public Task ReadOnlyEditorsRejectChangesToBothCounters() => UiThread.Run(() =>
 	{
 		using var machine = Mix.CreateSynchronous();
-		machine.SetFloatingPointModuleEnabled(true);
-		var module = machine.FloatingPointModule;
+		machine.SetExtensionModuleEnabled(true);
+		var module = machine.ExtensionModule;
 		using var main = new MemoryEditor(machine.FullMemory) { ReadOnly = true };
-		using var floating = new MemoryEditor(module.FullMemory) { ReadOnly = true };
+		using var extensionEditor = new MemoryEditor(module.FullMemory) { ReadOnly = true };
 		using var counter = new LongValueTextBox();
 		using var mode = new ToolStripCycleButton();
 		var view = new ProgramCounterView(machine, main, counter, mode);
 		machine.ProgramCounter = 12;
 		module.ProgramCounter = 5;
 		view.SelectAddress(main, 20);
-		view.SelectAddress(floating, 30);
+		view.SelectAddress(extensionEditor, 30);
 		Assert.Equal(12, machine.ProgramCounter);
 		Assert.Equal(5, module.ProgramCounter);
 
-		floating.ReadOnly = false;
-		view.SelectAddress(floating, 30);
+		extensionEditor.ReadOnly = false;
+		view.SelectAddress(extensionEditor, 30);
 		Assert.Equal(30, module.ProgramCounter);
-		Assert.Equal(30, floating.MarkedAddress);
+		Assert.Equal(30, extensionEditor.MarkedAddress);
 		Assert.Equal(12, machine.ProgramCounter);
 	});
 
@@ -85,7 +85,7 @@ public class ProgramCounterViewTests
 		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
 		var routine = Assembler.Assemble([" ORIG 2", "FLOT ENTX 5", "EXIT NOP", " END 0"]);
 		var program = Assembler.Assemble([" FLOT", " END 0"]);
-		Assert.True(machine.FloatingPointModule.LoadInstructionInstances(routine.Instances, routine.Symbols));
+		Assert.True(machine.ExtensionModule.LoadInstructionInstances(routine.Instances, routine.Symbols));
 		Assert.True(machine.LoadInstructionInstances(program.Instances, program.Symbols));
 		machine.Registers.RX.LongValue = -17;
 		for (int i = 0; i < 3; i++)

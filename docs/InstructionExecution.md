@@ -37,7 +37,7 @@ flowchart TD
     run -->|Control transfer| jump["Count completion and keep target PC"]
 ```
 
-This shows the successful main-machine path after interrupt dispatch. For faults, inspect the run status. For execution in module memory, follow the [floating-point call](FloatingPoint.md#the-call-phase-by-phase).
+This shows the successful main-machine path after interrupt dispatch. For faults, inspect the run status. For execution in module memory, follow the [extension call walkthrough](FloatingPoint.md#the-call-phase-by-phase).
 
 ## What the five ticks buy
 

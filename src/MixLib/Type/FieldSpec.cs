@@ -32,9 +32,6 @@ namespace MixLib.Type
 		public int ByteCount
 			=> HighBoundByteIndex - LowBoundByteIndex + 1;
 
-		public bool FloatingPoint
-			=> LowBound == 0 && HighBound == FullWord.ByteCount + 1;
-
 		public static bool operator ==(FieldSpec one, FieldSpec two)
 			=> object.Equals(one, two);
 

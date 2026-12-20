@@ -1,6 +1,6 @@
 # Inside a floating-point instruction
 
-[MixEmul architecture](Architecture.md) · [The MIXAL program](../src/MixEmul/extensions.mixal) · [C# dispatch](../src/MixLib/Instruction/ExtensionCall.cs) · [Module execution](../src/MixLib/Modules/FloatingPointModule.cs)
+[MixEmul architecture](Architecture.md) · [The MIXAL program](../src/MixEmul/extensions.mixal) · [C# dispatch](../src/MixLib/Instruction/ExtensionCall.cs) · [Module execution](../src/MixLib/Modules/ExtensionModule.cs)
 
 The seven floating-point operations use the general instruction extension calling convention. When upgrading from 0.6.0.0, use the matching MIXAL file. Earlier routines expect the host to prepare operands and recognize special labels. A file in the working directory takes precedence over the application copy.
 
@@ -75,24 +75,24 @@ A denotes the accumulator, CI the comparison indicator and OV the overflow toggl
 | N+7 | 263 | Caller’s `rX` |
 | N+8 | 264 | Packed address, indicators and `rJ` |
 
-The module’s `Memory` view excludes the nine save words. `FullMemory` includes them and backs the GUI’s floating-point editor. Treat the last nine words as reserved even if the editor displays them. Altering the saved copy while stopped can change what the caller gets back.
+The module’s `Memory` view excludes the nine save words. `FullMemory` includes them and backs the **Extensions** memory editor. Treat the last nine words as reserved even if the editor displays them. Altering the saved copy while stopped can change what the caller gets back.
 
 [Registers.SaveToMemory](../src/MixLib/Registers.cs) uses the same layout as interrupt handling. For a module call the sign and bytes 1–2 hold **+0**, byte 3 encodes Less = 1, Greater = 2 and overflow = 4 (Equal contributes zero), and bytes 4–5 hold `rJ`. The main PC stays at the call site. There is no return address to retrieve from the packed word.
 
-`Mix.Mode` becomes `Module`, while `FloatingPointModule.Mode` itself always reports `Normal`. The first describes who is executing. The second describes the environment in which module instructions run. The module has its own PC, symbols, memory, status and breakpoints. It has no device bank and no independent execution thread. The module vocabulary excludes extension calls, device instructions and `INT`. There is one pending call per machine and no nested call stack.
+`Mix.Mode` becomes `Module`, while `ExtensionModule.Mode` itself always reports `Normal`. The first describes who is executing. The second describes the environment in which module instructions run. The module has its own PC, symbols, memory, status and breakpoints. It has no device bank and no independent execution thread. The module vocabulary excludes extension calls, device instructions and `INT`. There is one pending call per machine and no nested call stack.
 
 ## The call, phase by phase
 
 ```mermaid
 sequenceDiagram
     participant Main as Main machine
-    participant FP as FloatingPointModule
-    Main->>FP: FADD with A and snapshot of TWO
-    FP->>FP: PREP calls PRENORM on A and saves FIRST
-    FP->>FP: PREP calls PRENORM on V
-    FP->>FP: Restore FIRST to ACC and enter FPLUS
-    FP->>FP: Align, add and normalize
-    FP-->>Main: EXIT with result and overflow
+    participant Ext as ExtensionModule
+    Main->>Ext: FADD with A and snapshot of TWO
+    Ext->>Ext: PREP calls PRENORM on A and saves FIRST
+    Ext->>Ext: PREP calls PRENORM on V
+    Ext->>Ext: Restore FIRST to ACC and enter FPLUS
+    Ext->>Ext: Align, add and normalize
+    Ext-->>Main: EXIT with result and overflow
     Note over Main: Restore caller, apply outputs and advance to PC 106
 ```
 
@@ -142,16 +142,16 @@ Use the save area to understand restoration, not as MIXAL working storage. In pa
 | Changed main PC, explicit departure from Module mode, accepted replacement main program, module reset or disable | Cancel the pending call and restore the caller before applying the new operation. No successful result is committed. A changed module PC instead redirects execution within the module. |
 | Different calling word on resume | `Mix.Tick` compares the word’s `LongValue` with the saved instruction value. A mismatch cancels the call before executing the replacement with caller registers. |
 | Invalid module instruction or runtime error | Report failure to the main machine, restore the caller and leave the main PC at the failed call. Module memory writes already made are not rolled back. |
-| `FloatingPointModule.Reset` versus `ClearProgram` | Reset clears execution state but retains the program and symbols. ClearProgram also clears memory, symbols and cached entry addresses. |
+| `ExtensionModule.Reset` versus `ClearProgram` | Reset clears execution state but retains the program and symbols. ClearProgram also clears memory, symbols and cached entry addresses. |
 | `Mix.Reset` versus the GUI Reset command | The machine abandons execution, resets registers, memory, devices, timer and interrupt state and returns to Normal. The GUI additionally reloads the control program, clears and reloads the floating-point program, and refreshes the editors and their breakpoints. |
 
 ### Where to verify the contract
 
-[Caller lifecycle tests](../tests/MixAssembler.Tests/FloatingPointExecutionTests.cs) use short substitute MIXAL routines to isolate restoration, mode changes, interleaved machines and interrupted calls. [Module execution tests](../tests/MixLib.Tests/Execution/ModuleExecutionTests.cs) cover signed zero, entry breakpoints, jumps, invalid words and symbol replacement. [Instruction set tests](../tests/MixLib.Tests/InstructionSetTests.cs) cover decoding. [Bundled program tests](../tests/MixAssembler.Tests/BundledProgramTests.cs) exercise the supplied routines, including repeated calls and arithmetic faults.
+[Caller lifecycle tests](../tests/MixAssembler.Tests/ExtensionExecutionTests.cs) use short substitute MIXAL routines to isolate restoration, mode changes, interleaved machines and interrupted calls. [Module execution tests](../tests/MixLib.Tests/Execution/ModuleExecutionTests.cs) cover signed zero, entry breakpoints, jumps, invalid words and symbol replacement. [Instruction set tests](../tests/MixLib.Tests/InstructionSetTests.cs) cover decoding. [Bundled program tests](../tests/MixAssembler.Tests/BundledProgramTests.cs) exercise the supplied routines, including repeated calls and arithmetic faults.
 
 From the repository root on Windows with the .NET SDK, run the focused suites with PowerShell.
 
 ~~~powershell
-dotnet test tests/MixAssembler.Tests --filter "FullyQualifiedName~FloatingPointExecutionTests|FullyQualifiedName~BundledProgramTests"
+dotnet test tests/MixAssembler.Tests --filter "FullyQualifiedName~ExtensionExecutionTests|FullyQualifiedName~BundledProgramTests"
 dotnet test tests/MixLib.Tests --filter "FullyQualifiedName~ModuleExecutionTests|FullyQualifiedName~InstructionSetTests|FullyQualifiedName~InterruptTimingTests"
 ~~~

@@ -51,7 +51,7 @@ public class ProgramLoadTests
 	public void ModuleLoadCannotOverwriteSavedRegisters()
 	{
 		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain([]));
-		var module = new FloatingPointModule(machine);
+		var module = new ExtensionModule(machine);
 		int reserved = module.Memory.MaxWordIndex + 1;
 		module.FullMemory[reserved].LongValue = 42;
 		module.Memory[0].LongValue = 17;

@@ -17,10 +17,10 @@ internal static class RuntimeSettings
 	{
 		configuration.Normalize();
 		DeviceSettings.DefaultDeviceFilesDirectory = defaultDirectory;
-		if (configuration.FloatingPointMemoryWordCount is int count)
-			ModuleSettings.FloatingPointMemoryWordCount = count;
+		if (configuration.ExtensionMemoryWordCount is int count)
+			ModuleSettings.ExtensionMemoryWordCount = count;
 		else
-			ModuleSettings.FloatingPointMemoryWordCountDefined = false;
+			ModuleSettings.ExtensionMemoryWordCountDefined = false;
 
 		ApplyDisplayOptions(configuration);
 		ApplyPreferences(configuration);

@@ -91,7 +91,7 @@ public class InstructionBoundaryTests
 	[Theory]
 	[InlineData(ModuleBase.RunMode.Normal, 0)]
 	[InlineData(ModuleBase.RunMode.Control, -20)]
-	public void FloatingPointTicksAndInterruptsStayWithTheCaller(ModuleBase.RunMode mode, int address)
+	public void ExtensionTicksAndInterruptsStayWithTheCaller(ModuleBase.RunMode mode, int address)
 	{
 		bool original = ExecutionSettings.ProfilingEnabled;
 		try
@@ -99,7 +99,7 @@ public class InstructionBoundaryTests
 			ExecutionSettings.ProfilingEnabled = true;
 			using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
 			var routine = Assembler.Assemble([" ORIG 2", "FLOT MUL 0", "EXIT NOP", " END 0"]);
-			var module = machine.FloatingPointModule;
+			var module = machine.ExtensionModule;
 			module.LoadInstructionInstances(routine.Instances, routine.Symbols).Should().BeTrue();
 			machine.LoadInstruction("FLOT");
 			machine.Mode = mode;

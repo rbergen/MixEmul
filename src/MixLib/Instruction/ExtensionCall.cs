@@ -37,7 +37,7 @@ internal sealed class ExtensionCall
 
 	internal static bool Execute(ModuleBase caller, MixInstruction.Instance instance, ExtensionDefinition definition)
 	{
-		if (caller is not Mix { FloatingPointModule: { } module })
+		if (caller is not Mix { ExtensionModule: { } module })
 		{
 			caller.ReportRuntimeError($"{definition.Mnemonic} requires an extension module");
 			return false;

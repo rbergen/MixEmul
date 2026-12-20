@@ -92,7 +92,7 @@ namespace MixLib.Instruction
 		// Complement the 30 magnitude bits only. The sign (including negative zero) bypasses the gates.
 		internal static bool Nand(ModuleBase module, MixInstruction.Instance instance)
 		{
-			if (module is not FloatingPointModule)
+			if (module is not ExtensionModule)
 			{
 				module.ReportRuntimeError("[NAND] requires the extension module");
 				return false;
@@ -141,7 +141,7 @@ namespace MixLib.Instruction
 			}
 
 			var memory = module.Memory;
-			bool input = module is FloatingPointModule && move.Source < 0;
+			bool input = module is ExtensionModule && move.Source < 0;
 			if ((!input && move.Source < memory.MinWordIndex) || move.Source > memory.MaxWordIndex ||
 				move.Destination < memory.MinWordIndex || move.Destination > memory.MaxWordIndex)
 			{

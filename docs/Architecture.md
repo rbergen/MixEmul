@@ -16,7 +16,7 @@ Each guide starts with a program you can load in MixEmul. For a first visit, fol
 | Why has a word changed while the index register still has its old value? | [Instruction execution and profiling](InstructionExecution.md) |
 | How can the same instruction enter and leave Control mode? | [Interrupts and the saved machine state](Interrupts.md) |
 | When can a program safely reuse its printer buffer? | [Device operations and file editing](Devices.md) |
-| Why does the main clock stand still while MIXAL arithmetic runs? | [Floating-point module](FloatingPoint.md) |
+| Why does the main clock stand still while MIXAL arithmetic runs? | [Extension module](ExtensionContract.md) |
 | Why are the editors still locked after a stop request? | [GUI and worker coordination](Gui.md) |
 
 References to TAOCP use Donald E. Knuth, *The Art of Computer Programming*, volume 1, *Fundamental Algorithms*, third edition. Sections 1.3.1 and 1.3.2 introduce MIX and MIXAL. The interrupt facility is a proposed extension in exercise 1.4.4-18.
@@ -29,19 +29,19 @@ flowchart TD
     asm["MixAssembler<br/>Translates MIXAL into<br/>instructions and<br/>loader directives"]
     lib["MixLib<br/>Runs the machine"]
     main["Mix<br/>Main memory,<br/>clock and devices"]
-    fp["FloatingPointModule<br/>Own memory and PC"]
+    ext["ExtensionModule<br/>Own memory and PC"]
     regs["Shared registers"]
 
     gui --> asm
     gui --> lib
     asm --> lib
     lib --- main
-    lib --- fp
+    lib --- ext
     main --- regs
-    fp --- regs
+    ext --- regs
 ```
 
-Both arrows into MixLib are project references. MixLib has no reference back to either caller. `Mix` and `FloatingPointModule` both derive from `ModuleBase` and use the same instruction machinery. The extension module has no worker of its own. The public type and the persisted configuration key `FloatingPointMemoryWordCount` retain their historical names. The same module runs every selected instruction, even when no floating-point operations are enabled.
+Both arrows into MixLib are project references. MixLib has no reference back to either caller. `Mix` and `ExtensionModule` both derive from `ModuleBase` and use the same instruction machinery. The extension module has no worker of its own. Each machine uses its own `Mix.ExtensionModule` for all selected extensions.
 
 | If you are investigating… | Start here | What to follow |
 |---|---|---|
@@ -50,7 +50,7 @@ Both arrows into MixLib are project references. MixLib has no reference back to 
 | A correct word that executes incorrectly | [ModuleBase](../src/MixLib/Modules/ModuleBase.cs) and [Mix](../src/MixLib/Mix.cs) | Active memory view, decoded instance, ticks and next PC |
 | A value that looks wrong on screen | [MixForm](../src/MixEmul/MixForm.cs) and [ProgramCounterView](../src/MixEmul/ProgramCounterView.cs) | Selected editor, underlying word, pending edit and visible address |
 | A stop, delayed refresh or shutdown | [ExecutionController](../src/MixEmul/ExecutionController.cs) and [ExecutionRunner](../src/MixLib/ExecutionRunner.cs) | Who requested work, who still owns it and who acknowledges completion |
-| An arithmetic result produced in Module mode | [Floating-point contract](FloatingPoint.md) | Caller operands, MIXAL entry point, phase and return values |
+| An arithmetic result produced in Module mode | [Extension calling convention](ExtensionContract.md) | Caller operands, MIXAL entry point, phase and return values |
 
 ## 1. Construct the machine
 
@@ -60,7 +60,7 @@ Both arrows into MixLib are project references. MixLib has no reference back to 
 2. [InstructionSettings](../src/MixEmul/Settings/InstructionSettings.cs) reads [instructions.json](InstructionExtensions.md#configuring-instructions-with-json), constructs a machine with that vocabulary and loads [extensions.mixal](../src/MixEmul/extensions.mixal). A failed configuration or module load leaves a standard machine with the module disabled. Connect the resulting machine to the editors, execution controller, log and device windows. The GUI uses one active machine. Each machine owns its instruction set, registers and pending operations. Several settings, including execution profiling, are process-wide.
 3. Load [control.mixal](../src/MixEmul/control.mixal) into the main machine if present. [ProgramLoader](../src/MixEmul/ProgramLoader.cs) checks a relative path in the working directory before falling back to the application directory. When an edited module seems to be ignored, check which copy was loaded.
 
-The programs have different relationships to the machine. Control code uses the **main** PC and can access negative addresses. Floating-point code uses a **second** PC and a separate address space. Switching the selected memory tab changes what you inspect. It does not transfer execution.
+The programs have different relationships to the machine. Control code uses the **main** PC and can access negative addresses. Extension code uses a **second** PC and a separate address space. Switching the selected memory tab changes what you inspect. It does not transfer execution.
 
 ## 2. Assemble, inspect and load
 
@@ -87,7 +87,7 @@ Both dialogs use [SourcePreview](../src/MixEmul/Components/SourcePreview.cs) to 
 
 When the user chooses **Load**, `ModuleBase.LoadInstructionInstances` collects writes and checks the address layout. A rejected layout leaves the previous program in place. Instruction validation findings during loading can be warnings. The decoder validates the actual word again at execution time.
 
-On acceptance, the loader clears pending instruction state, prepares memory, resets profiling counts, writes words and source annotations, and applies the entry point when present. Main memory loses its old source annotations but retains words outside the writes. The floating-point loader clears its program view. **Load and Reset have different effects.** A main program can be loaded without replacing the control program or reassembling the floating-point routines.
+On acceptance, the loader clears pending instruction state, prepares memory, resets profiling counts, writes words and source annotations, and applies the entry point when present. Main memory loses its old source annotations but retains words outside the writes. The extension module loader clears its program view. **Load and Reset have different effects.** A main program can be loaded without replacing the control program or reassembling the extension routines.
 
 The **Go** button follows a different path. `Mix.PrepareLoader` initiates input from the card reader, advances the machine while the device is busy and prepares execution at address zero. This path starts from cards, not an `AssemblyResult`.
 
@@ -95,7 +95,7 @@ The **Go** button follows a different path. `Mix.PrepareLoader` initiates input 
 
 A MIX word has a sign and five six-bit bytes. The [word implementation](../src/MixLib/Type/Word.cs) keeps sign and magnitude distinct. A conversion to a signed host integer cannot distinguish the two representations of zero. When tracing a malfunction, examine the sign and individual bytes as well as the decimal value.
 
-The main machine stores words at −3999 through 3999. A [MemoryView](../src/MixLib/Type/MemoryView.cs) constrains ordinary accesses to 0 through 3999 in Normal mode and exposes the negative range in Control mode. During a floating-point call, the main view keeps the caller’s bounds so a call from a negative address remains fetchable.
+The main machine stores words at −3999 through 3999. A [MemoryView](../src/MixLib/Type/MemoryView.cs) constrains ordinary accesses to 0 through 3999 in Normal mode and exposes the negative range in Control mode. During an extension call, the main view keeps the caller’s bounds so a call from a negative address remains fetchable.
 
 [Memory](../src/MixLib/Memory.cs) keeps stable references to addresses and stores word contents separately. An editor or a pending operation can keep an address reference and still observe later changes there. For an independent value, check whether the calling code actually copied the word.
 
@@ -110,7 +110,7 @@ With profiling enabled, elapsed instruction ticks and completed executions are s
 
 ### Interrupts and time
 
-The timer at −10 decrements every 1,000 main ticks and queues a timer interrupt when it reaches zero. Resetting the displayed tick counter leaves this cadence intact. Queued interrupts wait for an eligible Normal-mode boundary with no remaining instruction ticks or pending move. They cannot interrupt a floating-point call halfway through its MIXAL routine.
+The timer at −10 decrements every 1,000 main ticks and queues a timer interrupt when it reaches zero. Resetting the displayed tick counter leaves this cadence intact. Queued interrupts wait for an eligible Normal-mode boundary with no remaining instruction ticks or pending move. They cannot interrupt an extension call halfway through its MIXAL routine.
 
 [InterruptHandler](../src/MixLib/Interrupts/InterruptHandler.cs) saves the registers and return address at −9 through −1 and enters Control mode. The timer vector is −11, forced interrupt −12 and device vector −20 minus the device ID. A forced interrupt from Normal mode saves the following PC. A queued interrupt saves the PC at the boundary. `INT` in Control mode restores the saved state, resumes at the address magnitude in Normal mode and protects the first resumed instruction from queued dispatch.
 
@@ -121,7 +121,7 @@ The timer at −10 decrements every 1,000 main ticks and queues a timer interrup
 | User action | Path through the application |
 |---|---|
 | Tick | The controller checks that it can start and saves pending device edits. It calls `Mix.Tick` on the UI thread, then the form refreshes. |
-| Step | The controller schedules the worker. `Mix.ExecuteStep` calls `Tick` until the instruction completes or execution stops. An ordinary Step over a floating-point operation can therefore execute many module instructions. |
+| Step | The controller schedules the worker. `Mix.ExecuteStep` calls `Tick` until the instruction completes or execution stops. An ordinary Step over an extended instruction can therefore execute many module instructions. |
 | Run | The worker can execute a batch before reporting `StepPerformed`. In attached mode the UI refresh duration influences the next batch. Detached execution can continue without periodic refreshes. |
 | Stop | The controller stays busy until the worker acknowledges the stop. Inspect `StepPerformed` before deciding that it is safe to enable editing. |
 | Close | [MixForm.handlers](../src/MixEmul/MixForm.handlers.cs) coordinates shutdown and awaits machine disposal. `ExecutionRunner` wakes a waiting worker and joins it unless disposal is running on that worker. |
@@ -148,6 +148,6 @@ For a file-backed device, distinguish three things when debugging a discrepancy.
 | What survives a failed load or a pending interrupt? | [ProgramLoadTests](../tests/MixLib.Tests/Execution/ProgramLoadTests.cs), [InterruptTimingTests](../tests/MixLib.Tests/Execution/InterruptTimingTests.cs) |
 | When can a user edit again? | [ExecutionControllerTests](../tests/MixEmul.Tests/ExecutionControllerTests.cs), [EditorLifecycleTests](../tests/MixEmul.Tests/EditorLifecycleTests.cs) |
 | What happens when a file changes? | [DeviceFileMonitorTests](../tests/MixEmul.Tests/DeviceFileMonitorTests.cs), [DeviceFilePublicationTests](../tests/MixLib.Tests/DeviceFilePublicationTests.cs) |
-| What crosses the boundary between the two programs? | [FloatingPointExecutionTests](../tests/MixAssembler.Tests/FloatingPointExecutionTests.cs) and the [floating-point walkthrough](FloatingPoint.md) |
+| What crosses the boundary between the two programs? | [ExtensionExecutionTests](../tests/MixAssembler.Tests/ExtensionExecutionTests.cs) and the [floating-point walkthrough](FloatingPoint.md) |
 
 Use the [test guide](../tests/README.md) for running the suites. The companion walkthrough uses the shipped MIXAL code so you can also follow the arithmetic without a C# debugger.

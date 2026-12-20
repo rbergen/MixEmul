@@ -22,20 +22,20 @@ namespace MixEmul.Tests;
 public class InstructionSettingsTests : IDisposable
 {
 	private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("MixInstructions-");
-	private readonly string originalModule = ModuleSettings.FloatingPointProgramFile;
+	private readonly string originalModule = ModuleSettings.ExtensionProgramFile;
 	private readonly InstructionSettings settings;
 	private readonly List<LogLine> log = [];
 
 	public InstructionSettingsTests()
 	{
 		this.settings = new InstructionSettings(this.directory.FullName);
-		ModuleSettings.FloatingPointProgramFile = Path.Combine(this.directory.FullName, "module.mixal");
-		File.WriteAllLines(ModuleSettings.FloatingPointProgramFile, ["FIX NOP", "XOR NOP", "EXIT HLT 0", " END 0"]);
+		ModuleSettings.ExtensionProgramFile = Path.Combine(this.directory.FullName, "module.mixal");
+		File.WriteAllLines(ModuleSettings.ExtensionProgramFile, ["FIX NOP", "XOR NOP", "EXIT HLT 0", " END 0"]);
 	}
 
 	public void Dispose()
 	{
-		ModuleSettings.FloatingPointProgramFile = this.originalModule;
+		ModuleSettings.ExtensionProgramFile = this.originalModule;
 		this.directory.Delete(true);
 	}
 
@@ -273,7 +273,7 @@ public class InstructionSettingsTests : IDisposable
 	});
 
 	private void WriteModule(params string[] declarations)
-		=> File.WriteAllLines(ModuleSettings.FloatingPointProgramFile,
+		=> File.WriteAllLines(ModuleSettings.ExtensionProgramFile,
 			[.. declarations, "FIX NOP", "XOR NOP", "MAX CMPA [V]", " JGE EXIT", " LDA [V]", "EXIT HLT 0", " END 0"]);
 
 	[Fact]
@@ -392,11 +392,11 @@ public class InstructionSettingsTests : IDisposable
 		this.settings.Save("""{"instructions":["FIX"]}""");
 		WriteModule("* @INSTRUCTION XOR");
 		using var machine = this.settings.StartMachine(this.log.Add, discover: true);
-		var symbols = machine.FloatingPointModule.Symbols;
+		var symbols = machine.ExtensionModule.Symbols;
 		machine.Memory[100].LongValue = 42;
 		WriteModule(bad);
 		Assert.False(this.settings.Reload(machine, this.log.Add, true, () => true));
-		Assert.Same(symbols, machine.FloatingPointModule.Symbols);
+		Assert.Same(symbols, machine.ExtensionModule.Symbols);
 		Assert.NotNull(machine.Memory.Instructions["XOR"]);
 		Assert.Equal(42, machine.Memory[100].LongValue);
 		Assert.Equal("XOR", Assert.Single(this.settings.Discovered).Definition.Mnemonic);
@@ -405,10 +405,10 @@ public class InstructionSettingsTests : IDisposable
 	[Fact]
 	public void BundledModuleLoadsWithTheShippedSelection()
 	{
-		ModuleSettings.FloatingPointProgramFile = Path.Combine(AppContext.BaseDirectory, "extensions.mixal");
-		Assert.Equal("extensions.mixal", ModuleSettings.FloatingPointProgramFileDefault);
+		ModuleSettings.ExtensionProgramFile = Path.Combine(AppContext.BaseDirectory, "extensions.mixal");
+		Assert.Equal("extensions.mixal", ModuleSettings.ExtensionProgramFileDefault);
 		using var machine = this.settings.StartMachine(this.log.Add, discover: true);
-		Assert.NotNull(machine.FloatingPointModule);
+		Assert.NotNull(machine.ExtensionModule);
 		Assert.Empty(this.settings.Discovered);
 		foreach (string name in new[] { "FADD", "FSUB", "FMUL", "FDIV", "FLOT", "FIX", "FCMP" })
 			Assert.NotNull(machine.Memory.Instructions[name]);
@@ -428,7 +428,7 @@ public class InstructionSettingsTests : IDisposable
 		const string declaration = "* @INSTRUCTION MAX 5 10 3 A,V A";
 		string[] program = ["MAX CMPA [V]", " JGE EXIT", " LDA [V]", "EXIT HLT 0", " END 0"];
 		this.settings.Save("""{"instructions":[]}""");
-		File.WriteAllLines(ModuleSettings.FloatingPointProgramFile, program);
+		File.WriteAllLines(ModuleSettings.ExtensionProgramFile, program);
 		var config = new Configuration();
 		using var machine = this.settings.StartMachine(this.log.Add);
 		Assert.Null(machine.Memory.Instructions["MAX"]);
@@ -439,7 +439,7 @@ public class InstructionSettingsTests : IDisposable
 			saved: () => saved = true) { Opacity = 0 };
 		dialog.Show();
 		Application.DoEvents();
-		File.WriteAllLines(ModuleSettings.FloatingPointProgramFile, [declaration, .. program]);
+		File.WriteAllLines(ModuleSettings.ExtensionProgramFile, [declaration, .. program]);
 		Find<CheckBox>(dialog, "discoverInstructions").Checked = true;
 		Find<Button>(dialog, "reloadExtensions").PerformClick();
 		var choices = Find<CheckedListBox>(dialog, "declarations");
@@ -454,7 +454,7 @@ public class InstructionSettingsTests : IDisposable
 		Assert.NotNull(InstructionConfiguration.Parse(persisted)["MAX"]);
 
 		// A conflicting comment must not change the persisted instruction's cost.
-		File.WriteAllLines(ModuleSettings.FloatingPointProgramFile, [declaration.Replace("3 A,V", "7 A,V"), .. program]);
+		File.WriteAllLines(ModuleSettings.ExtensionProgramFile, [declaration.Replace("3 A,V", "7 A,V"), .. program]);
 		using var next = this.settings.StartMachine(this.log.Add, discover: true);
 		Assert.Empty(this.settings.Discovered);
 		Assert.Contains(this.log, line => line.Severity == Severity.Warning && line.Message.Contains("JSON instruction MAX"));
@@ -462,18 +462,18 @@ public class InstructionSettingsTests : IDisposable
 
 		File.WriteAllText(this.settings.PathForSave, """{"instructions":["HLT"]}""");
 		using var disabled = this.settings.StartMachine(this.log.Add, discover: true);
-		Assert.Null(disabled.FloatingPointModule);
+		Assert.Null(disabled.ExtensionModule);
 		Assert.NotNull(disabled.Memory.Instructions["HLT"]);
 		this.settings.Save(this.settings.OpenDocument(), persisted);
 		Assert.Null(disabled.Memory.Instructions["MAX"]);
-		File.WriteAllLines(ModuleSettings.FloatingPointProgramFile, program);
+		File.WriteAllLines(ModuleSettings.ExtensionProgramFile, program);
 		using var repaired = this.settings.StartMachine(this.log.Add);
 		CheckProfiledCall(repaired);
 	});
 
 	private static void CheckProfiledCall(Mix machine)
 	{
-		var module = machine.FloatingPointModule;
+		var module = machine.ExtensionModule;
 		Assert.NotNull(module);
 		Assert.Equal("Extensions", module.ModuleName);
 		Assert.Null(machine.Memory.Instructions["FADD"]);
@@ -547,7 +547,7 @@ public class InstructionSettingsTests : IDisposable
 		File.WriteAllText(this.settings.PathForSave, """{"instructions":["HLT"]}""");
 		WriteModule("* @INSTRUCTION XOR");
 		using var machine = this.settings.StartMachine(this.log.Add, discover: true);
-		Assert.Null(machine.FloatingPointModule);
+		Assert.Null(machine.ExtensionModule);
 		Assert.Null(machine.Memory.Instructions["XOR"]);
 		Assert.Empty(this.settings.Discovered);
 	}
@@ -573,7 +573,7 @@ public class InstructionSettingsTests : IDisposable
 	{
 		this.settings.Save("""{"instructions":["FIX"]}""");
 		using var current = this.settings.StartMachine(this.log.Add);
-		Assert.NotNull(current.FloatingPointModule);
+		Assert.NotNull(current.ExtensionModule);
 		this.settings.Save("""{"instructions":["XOR"]}""");
 		current.Reset();
 		Assert.NotNull(current.Memory.Instructions["FIX"]);
@@ -605,7 +605,7 @@ public class InstructionSettingsTests : IDisposable
 	{
 		File.WriteAllText(this.settings.PathForSave, json);
 		using var machine = this.settings.StartMachine(this.log.Add);
-		Assert.Null(machine.FloatingPointModule);
+		Assert.Null(machine.ExtensionModule);
 		Assert.Null(machine.Memory.Instructions["FIX"]);
 		Assert.NotNull(machine.Memory.Instructions["HLT"]);
 		Assert.NotEmpty(this.log);

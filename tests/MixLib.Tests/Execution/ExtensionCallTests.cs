@@ -16,9 +16,9 @@ public class ExtensionCallTests
 	{
 		var set = InstructionSet.CreateMain([], [new("TEST", 5, 8, 3, inputs, outputs)]);
 		var machine = Mix.CreateSynchronous(set);
-		machine.SetFloatingPointModuleEnabled(true);
+		machine.SetExtensionModuleEnabled(true);
 		machine.LoadInstruction($"TEST {operand}");
-		var module = machine.FloatingPointModule;
+		var module = machine.ExtensionModule;
 		var program = Assembler.Assemble(["TEST EQU *", .. body, "EXIT HLT 0", " END 0"], module.Memory.Instructions);
 		program.Findings.ContainsErrors.Should().BeFalse();
 		module.LoadInstructionInstances(program.Instances, program.Symbols).Should().BeTrue();
@@ -39,7 +39,7 @@ public class ExtensionCallTests
 		r.OverflowIndicator = true;
 		r.CompareIndicator = Registers.CompValues.Greater;
 		machine.Memory[20].Sign = Word.Signs.Negative;
-		machine.FloatingPointModule.BreakpointManager = new EntryBreakpoint();
+		machine.ExtensionModule.BreakpointManager = new EntryBreakpoint();
 
 		machine.StepInstruction().Should().Be(RunStatus.BreakpointReached);
 		machine.Mode.Should().Be(RunMode.Module);
@@ -119,9 +119,9 @@ public class ExtensionCallTests
 	{
 		using var machine = Create(None, A, "0", " ENTA 8");
 		machine.Registers.RA.LongValue = -20;
-		machine.FloatingPointModule.BreakpointManager = new EntryBreakpoint();
+		machine.ExtensionModule.BreakpointManager = new EntryBreakpoint();
 		machine.StepInstruction().Should().Be(RunStatus.BreakpointReached);
-		machine.SetFloatingPointModuleEnabled(false);
+		machine.SetExtensionModuleEnabled(false);
 		machine.Mode.Should().Be(RunMode.Normal);
 		machine.Registers.RA.LongValue.Should().Be(-20);
 		machine.ProgramCounter.Should().Be(0);
@@ -157,7 +157,7 @@ public class ExtensionCallTests
 	public void FailedReloadPreservesBoundImage(string first, string second)
 	{
 		using var machine = Create(None, A, "0", "OFLO ENTA 42");
-		var module = machine.FloatingPointModule;
+		var module = machine.ExtensionModule;
 		var candidate = Assembler.Assemble([first, second, " END 0"], module.Memory.Instructions);
 		candidate.Findings.ContainsErrors.Should().BeFalse();
 		module.LoadInstructionInstances(candidate.Instances, candidate.Symbols).Should().BeFalse();
@@ -181,8 +181,8 @@ public class ExtensionCallTests
 	{
 		using var machine = Create(I, A, "0", " ENT1 20", " MOVE [I](2)");
 		machine.StepInstruction().Should().Be(RunStatus.RuntimeError);
-		machine.FloatingPointModule.Memory[20].LongValue.Should().Be(machine.Memory[0].LongValue);
-		machine.FloatingPointModule.Memory[21].LongValue.Should().Be(0);
+		machine.ExtensionModule.Memory[20].LongValue.Should().Be(machine.Memory[0].LongValue);
+		machine.ExtensionModule.Memory[21].LongValue.Should().Be(0);
 		machine.Registers.RI1.LongValue.Should().Be(0);
 	}
 

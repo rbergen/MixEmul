@@ -82,7 +82,7 @@ namespace MixGui
 		private void ListViews_addressSelected(object sender, AddressSelectedEventArgs args)
 		{
 			if (sender == this.logListView)
-				this.memoryTabControl.SelectedIndex = this.mix.FloatingPointModule is { } module && this.logListView.SelectedModule == module.ModuleName
+				this.memoryTabControl.SelectedIndex = this.mix.ExtensionModule is { } module && this.logListView.SelectedModule == module.ModuleName
 					? ExtensionMemoryEditorIndex
 					: MainMemoryEditorIndex;
 
@@ -190,7 +190,7 @@ namespace MixGui
 		}
 
 		private bool CanReloadExtensions => !ReadOnly && !this.execution.Busy &&
-			this.mix.FloatingPointModule != null && this.mix.Mode != ModuleBase.RunMode.Module;
+			this.mix.ExtensionModule != null && this.mix.Mode != ModuleBase.RunMode.Module;
 
 		internal InstructionSettingsForm CreateInstructionSettingsForm()
 			=> new(this.instructionSettings, this.configuration, CanReloadExtensions ? ReloadExtensions : null, this.severityImageList) { Icon = Icon };
@@ -217,7 +217,7 @@ namespace MixGui
 		private void ResetItem_Click(object sender, EventArgs e)
 		{
 			this.mix.Reset();
-			if (this.mix.FloatingPointModule is { } module)
+			if (this.mix.ExtensionModule is { } module)
 			{
 				module.ClearProgram();
 				this.instructionSettings.Reload(this.mix, this.logListView.AddLogLine, this.configuration.DiscoverInstructionComments, () => true);
@@ -243,7 +243,7 @@ namespace MixGui
 				return;
 			this.extensionMemoryEditor.ClearBreakpoints();
 			this.extensionMemoryEditor.ClearHistory();
-			this.extensionMemoryEditor.Symbols = this.mix.FloatingPointModule.Symbols;
+			this.extensionMemoryEditor.Symbols = this.mix.ExtensionModule.Symbols;
 			RefreshSymbols();
 		}
 
@@ -365,29 +365,29 @@ namespace MixGui
 			if (this.extensionMemoryEditor != null)
 				return;
 
-			this.extensionMemoryEditor = new MemoryEditor(this.mix.FloatingPointModule.FullMemory);
+			this.extensionMemoryEditor = new MemoryEditor(this.mix.ExtensionModule.FullMemory);
 
 			this.extensionMemoryTab.SuspendLayout();
 			this.extensionMemoryTab.Controls.Add(this.extensionMemoryEditor);
 
 			this.extensionMemoryEditor.ToolTip = this.toolTip;
 			this.extensionMemoryEditor.Anchor = this.mainMemoryEditor.Anchor;
-			this.extensionMemoryEditor.MarkedAddress = this.mix.FloatingPointModule.ProgramCounter;
+			this.extensionMemoryEditor.MarkedAddress = this.mix.ExtensionModule.ProgramCounter;
 			this.extensionMemoryEditor.FirstVisibleAddress = this.extensionMemoryEditor.MarkedAddress;
 			this.extensionMemoryEditor.IndexedAddressCalculatorCallback = (address, index) =>
-				InstructionHelpers.GetValidIndexedAddress(this.mix.FloatingPointModule, address, index, false);
+				InstructionHelpers.GetValidIndexedAddress(this.mix.ExtensionModule, address, index, false);
 			this.extensionMemoryEditor.Location = this.mainMemoryEditor.Location;
 			this.extensionMemoryEditor.Size = this.extensionMemoryTab.Size;
 			this.extensionMemoryEditor.Name = "mExtensionMemoryEditor";
 			this.extensionMemoryEditor.ReadOnly = this.readOnly;
 			this.extensionMemoryEditor.ResizeInProgress = this.mainMemoryEditor.ResizeInProgress;
-			this.extensionMemoryEditor.Symbols = this.mix.FloatingPointModule.Symbols;
+			this.extensionMemoryEditor.Symbols = this.mix.ExtensionModule.Symbols;
 			this.extensionMemoryEditor.TabIndex = 0;
 			this.extensionMemoryEditor.AddressSelected += MemoryEditor_addressSelected;
 
 			this.extensionMemoryTab.ResumeLayout(true);
 
-			this.mix.FloatingPointModule.BreakpointManager = this.extensionMemoryEditor;
+			this.mix.ExtensionModule.BreakpointManager = this.extensionMemoryEditor;
 		}
 
 		private void MemoryTabControl_SelectedIndexChanged(object sender, EventArgs e)
