@@ -88,6 +88,41 @@ public class PreviewEditingTests : IDisposable
 		Assert.Equal("  lda 456\n END 0\n", Find<RichTextBox>(dialog, "assemblyDraft").Text);
 	});
 
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public Task ParseKeepsBothScrollAxesEvenWithAnErrorAtTheTop(bool json) => UiThread.Run(() =>
+	{
+		var settings = new InstructionSettings(this.directory.FullName);
+		settings.Save("""{"instructions":["FIX"]}""");
+		using Form dialog = json
+			? new InstructionSettingsForm(settings, new Configuration(), null)
+			: new SourceAndFindingsForm();
+		if (dialog is SourceAndFindingsForm assembly)
+			assembly.StartProgram(new ProgramLoader(_ => { }));
+		dialog.Opacity = 0;
+		dialog.Show();
+		Application.DoEvents();
+		var edit = Find<Button>(dialog, json ? "editJson" : "_editButton");
+		if (json)
+			edit.PerformClick();
+		var draft = Find<RichTextBox>(dialog, json ? "jsonDraft" : "assemblyDraft");
+		var view = Find<RichTextBox>(dialog, json ? "jsonSource" : "mSourceBox");
+		string longLine = new string('A', 180);
+		draft.Text = json
+			? "{\n\"instructions\":[\"UNKNOWN\",\n" + string.Concat(Enumerable.Repeat("\"" + longLine + "\",\n", 90)) + "\"FIX\"]}"
+			: " INVALID 0\n" + string.Concat(Enumerable.Repeat("* " + longLine + "\n", 90)) + " END 0";
+		draft.Select(draft.GetFirstCharIndexFromLine(50) + 145, 0);
+		draft.ScrollToCaret();
+		Application.DoEvents();
+		var scroll = SourcePreview.GetScrollPosition(draft);
+		Assert.True(scroll.X > 0 && scroll.Y > 0);
+		edit.PerformClick();
+		Application.DoEvents();
+		Assert.True(view.Visible);
+		Assert.Equal(scroll, SourcePreview.GetScrollPosition(view));
+	});
+
 	private static int FirstLine(RichTextBox view) => (int)SendMessageW(view.Handle, 0x00CE, 0, 0);
 
 	[Theory]

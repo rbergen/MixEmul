@@ -64,14 +64,23 @@ internal class SourcePreview : RichTextBox
 		return true;
 	}
 
+	internal static Point GetScrollPosition(RichTextBox box)
+	{
+		var position = new Point();
+		SendMessageW(box.Handle, EM_GETSCROLLPOS, 0, ref position);
+		return position;
+	}
+
+	internal static void SetScrollPosition(RichTextBox box, Point position)
+		=> SendMessageW(box.Handle, EM_SETSCROLLPOS, 0, ref position);
+
 	internal RichTextBox BeginAtSelection()
 	{
 		if (!Visible || this.beginEdit == null)
 			return null;
 		int start = SelectionStart;
 		int end = start + SelectionLength;
-		var scroll = new Point();
-		SendMessageW(Handle, EM_GETSCROLLPOS, 0, ref scroll);
+		var scroll = GetScrollPosition(this);
 
 		var editor = this.beginEdit();
 		if (editor == null)
@@ -81,7 +90,7 @@ internal class SourcePreview : RichTextBox
 		bool selectAll = end > start && start == 0 && end == TextLength;
 		int to = selectAll ? editor.TextLength : Map(end);
 		editor.Select(from, Math.Max(0, to - from));
-		SendMessageW(editor.Handle, EM_SETSCROLLPOS, 0, ref scroll);
+		SetScrollPosition(editor, scroll);
 		return editor;
 
 		int Map(int index)

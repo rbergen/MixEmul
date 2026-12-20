@@ -230,7 +230,9 @@ internal sealed class InstructionSettingsForm : Form
 	{
 		if (this.editing)
 		{
+			var scroll = SourcePreview.GetScrollPosition(this.draft.Input);
 			ParseDraft();
+			SourcePreview.SetScrollPosition(this.preview, scroll);
 			return;
 		}
 

@@ -248,7 +248,9 @@ namespace MixGui.Components
 			if (Result == null)
 			{
 				string text = DraftText;
+				var scroll = SourcePreview.GetScrollPosition(this.draft.Input);
 				Parse(text);
+				SourcePreview.SetScrollPosition(this.sourceControl.Preview, scroll);
 				if (Result.Instances != null && text != this.source.Text)
 				{
 					if (!this.confirmSave(SourcePath))
