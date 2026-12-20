@@ -4,7 +4,6 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using MixLib;
-using MixLib.IO;
 using MixLib.Misc;
 using MixLib.Modules;
 using MixLib.Modules.Settings;
@@ -15,29 +14,30 @@ internal sealed class InstructionSettings(string directory)
 {
 	public string PathForSave { get; } = Path.Combine(directory, InstructionConfiguration.FileName);
 
-	public string Read() => Read(out _);
+	public string Read() => Read(path => File.ReadAllText(path, new UTF8Encoding(false, true)));
 
-	public string Read(out string source)
+	internal SourceDocument OpenDocument() => Read(path => new SourceDocument(path));
+
+	private T Read<T>(Func<string, T> read)
 	{
-		source = PathForSave;
 		try
 		{
-			return ReadFile(source);
+			return read(PathForSave);
 		}
 		catch (FileNotFoundException)
 		{
-			source = Path.Combine(AppContext.BaseDirectory, InstructionConfiguration.FileName);
-			return ReadFile(source);
+			return read(Path.Combine(AppContext.BaseDirectory, InstructionConfiguration.FileName));
 		}
 	}
 
-	public static string ReadFile(string path) => File.ReadAllText(path, new UTF8Encoding(false, true));
-
-	public void Save(string json)
+	internal void Save(SourceDocument destination, string json)
 	{
 		InstructionConfiguration.Parse(json);
-		FileReplacement.Write(PathForSave, stream => stream.Write(Encoding.UTF8.GetBytes(json)));
+		destination.Save(PathForSave, json);
 	}
+
+	public void Save(string json)
+		=> Save(OpenDocument(), json);
 
 	public static bool IsConfigurationError(Exception error)
 		=> error is IOException or UnauthorizedAccessException or JsonException or DecoderFallbackException;

@@ -30,7 +30,7 @@ public class PreviewEditingTests : IDisposable
 		string text = string.Concat(Enumerable.Repeat("* comment\n", 70)) + "Label\t  lda   123 note\n END 0\n" + string.Concat(Enumerable.Repeat("* after\n", 50));
 		File.WriteAllText(path, text);
 		using var dialog = new SourceAndFindingsForm { Opacity = 0 };
-		dialog.SetSource(new MixalSource(path), new ProgramLoader(_ => { }));
+		dialog.SetSource(new SourceDocument(path), new ProgramLoader(_ => { }));
 		dialog.Show();
 		Application.DoEvents();
 		var view = Find<RichTextBox>(dialog, "mSourceBox");
@@ -63,7 +63,7 @@ public class PreviewEditingTests : IDisposable
 		string path = Path.Combine(this.directory.FullName, "program.mixal");
 		File.WriteAllText(path, text);
 		using var dialog = new SourceAndFindingsForm { Opacity = 0 };
-		dialog.SetSource(new MixalSource(path), new ProgramLoader(_ => { }));
+		dialog.SetSource(new SourceDocument(path), new ProgramLoader(_ => { }));
 		dialog.Show();
 		Application.DoEvents();
 		var view = Find<RichTextBox>(dialog, "mSourceBox");
@@ -78,7 +78,7 @@ public class PreviewEditingTests : IDisposable
 		string path = Path.Combine(this.directory.FullName, "program.mixal");
 		File.WriteAllText(path, "  lda 123\nTWO   sta  456\n END 0\n");
 		using var dialog = new SourceAndFindingsForm { Opacity = 0 };
-		dialog.SetSource(new MixalSource(path), new ProgramLoader(_ => { }));
+		dialog.SetSource(new SourceDocument(path), new ProgramLoader(_ => { }));
 		dialog.Show();
 		Application.DoEvents();
 		var view = Find<RichTextBox>(dialog, "mSourceBox");
@@ -121,6 +121,77 @@ public class PreviewEditingTests : IDisposable
 		Application.DoEvents();
 		Assert.True(view.Visible);
 		Assert.Equal(scroll, SourcePreview.GetScrollPosition(view));
+	});
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public Task ParseAndEditKeepTheSelectedOperand(bool json) => UiThread.Run(() =>
+	{
+		var settings = new InstructionSettings(this.directory.FullName);
+		settings.Save("""{"instructions":["FIX"]}""");
+		using Form dialog = json
+			? new InstructionSettingsForm(settings, new Configuration(), null)
+			: new SourceAndFindingsForm();
+		if (dialog is SourceAndFindingsForm assembly)
+		{
+			string path = Path.Combine(this.directory.FullName, "program.mixal");
+			File.WriteAllText(path, "* first\n  LDA   123\n END 0");
+			assembly.SetSource(new SourceDocument(path), new ProgramLoader(_ => { }));
+		}
+		dialog.Opacity = 0;
+		dialog.Show();
+		Application.DoEvents();
+		var edit = Find<Button>(dialog, json ? "editJson" : "_editButton");
+		var draft = Find<RichTextBox>(dialog, json ? "jsonDraft" : "assemblyDraft");
+		var view = Find<RichTextBox>(dialog, json ? "jsonSource" : "mSourceBox");
+		edit.PerformClick();
+		string operand = json ? "FIX" : "123";
+		draft.Select(draft.Text.IndexOf(operand, StringComparison.Ordinal), 3);
+		edit.PerformClick();
+		Assert.Equal(operand, view.SelectedText);
+		edit.PerformClick();
+		Assert.Equal(operand, draft.SelectedText);
+	});
+
+	private sealed class CommandPreview : SourcePreview
+	{
+		public bool Press(Keys shortcut)
+		{
+			Message message = default;
+			return ProcessCmdKey(ref message, shortcut);
+		}
+	}
+
+	[Fact]
+	public Task PreviewShortcutsUndoAndRedoDraftEditsAcrossModeSwitches() => UiThread.Run(() =>
+	{
+		using var host = new Form { Opacity = 0 };
+		var view = new CommandPreview { ReadOnly = true, Text = "abc" };
+		var draft = new SyntaxEditor(SourceLanguage.Json) { Visible = false, Text = view.Text };
+		host.Controls.AddRange([view, draft]);
+		view.BindEditor(draft, () => { view.Hide(); draft.Show(); });
+		host.Show();
+		Application.DoEvents();
+		view.Select(1, 1);
+		SendMessageW(view.Handle, 0x0102, 'x', 1);
+		Application.DoEvents();
+		Assert.Equal("axc", draft.Text);
+		Preview();
+		Assert.True(view.Press(Keys.Control | Keys.Z));
+		Assert.True(draft.Visible);
+		Assert.Equal("abc", draft.Text);
+		Preview();
+		Assert.True(view.Press(Keys.Control | Keys.Y));
+		Assert.True(draft.Visible);
+		Assert.Equal("axc", draft.Text);
+
+		void Preview() => view.ParseDraft(() =>
+		{
+			draft.Hide();
+			view.Text = draft.Text;
+			view.Show();
+		}, () => false);
 	});
 
 	private static int FirstLine(RichTextBox view) => (int)SendMessageW(view.Handle, 0x00CE, 0, 0);

@@ -54,7 +54,10 @@ namespace MixGui.Components
 			this.findingsColored = false;
 		}
 
-		internal int OriginalColumn(int row, int column)
+		internal int OriginalColumn(int row, int column) => TranslateColumn(row, column, toSource: true);
+		internal int ListingColumn(int row, int column) => TranslateColumn(row, column, toSource: false);
+
+		private int TranslateColumn(int row, int column, bool toSource)
 		{
 			if (row >= this.instructions.Count)
 				return 0;
@@ -69,10 +72,12 @@ namespace MixGui.Components
 			{
 				var (start, length) = line.GetSectionSpan(section);
 				int original = line.GetSourceStart(section);
-				if (column >= start && (length > 0 || original > 0))
-					return Math.Min(next, original + column - start);
-				if (original > 0)
-					next = original;
+				if (length == 0 && (!toSource || original == 0))
+					continue;
+				var (from, to) = toSource ? (start, original) : (original, start);
+				if (column >= from)
+					return Math.Min(next, to + column - from);
+				next = to;
 			}
 			return Math.Min(column, next);
 		}

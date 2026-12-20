@@ -12,10 +12,10 @@ internal readonly record struct DeviceFileIdentity(ulong Volume, ulong Index, ul
 	public static DeviceFileIdentity Read(SafeFileHandle handle, out uint links)
 	{
 		if (!GetFileInformationByHandle(handle, out var info))
-			throw new IOException("Cannot identify the device file.", new Win32Exception());
+			throw new IOException("Cannot identify the file.", new Win32Exception());
 
 		if (info.Links == 0 || !TryIdentify(handle, out var identity))
-			throw new IOException("The filesystem did not provide a complete file identity and link count. The device file cannot be safely replaced.");
+			throw new IOException("The filesystem did not provide a complete file identity and link count. The file cannot be safely replaced.");
 
 		links = info.Links;
 		return identity;

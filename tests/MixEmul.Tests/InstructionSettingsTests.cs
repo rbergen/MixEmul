@@ -93,11 +93,56 @@ public class InstructionSettingsTests : IDisposable
 		Assert.Equal(["XOR", "MAX"], parsed.Accepted.Select(d => d.Definition.Mnemonic));
 	});
 
+	[Theory]
+	[InlineData("created")]
+	[InlineData("changed")]
+	[InlineData("deleted")]
+	public void JsonSavePreservesExternalChanges(string scenario)
+	{
+		if (scenario != "created")
+			this.settings.Save("""{"instructions":["FIX"]}""");
+		var document = this.settings.OpenDocument();
+		string original = document.Text;
+		const string external = """{"instructions":["XOR"]}""";
+		if (scenario == "deleted")
+			File.Delete(this.settings.PathForSave);
+		else
+			File.WriteAllText(this.settings.PathForSave, external);
+		Assert.ThrowsAny<IOException>(() => this.settings.Save(document, """{"instructions":[]}"""));
+		Assert.Equal(original, document.Text);
+		if (scenario == "deleted")
+			Assert.False(File.Exists(this.settings.PathForSave));
+		else
+			Assert.Equal(external, this.settings.Read());
+	}
+
+	[Fact]
+	public Task JsonCloseProtectsIncompleteEditsUntilUndone() => UiThread.Run(() =>
+	{
+		this.settings.Save("""{"instructions":["FIX"]}""");
+		int prompts = 0;
+		using var dialog = new InstructionSettingsForm(this.settings, new Configuration(), null,
+			confirmDiscard: () => { prompts++; return false; }) { Opacity = 0 };
+		dialog.Show();
+		Application.DoEvents();
+		Find<Button>(dialog, "editJson").PerformClick();
+		var draft = Find<RichTextBox>(dialog, "jsonDraft");
+		draft.SelectedText = "{";
+		Application.DoEvents();
+		dialog.Close();
+		Assert.True(dialog.Visible);
+		Assert.Equal(1, prompts);
+		draft.Undo();
+		dialog.Close();
+		Assert.False(dialog.Visible);
+		Assert.Equal(1, prompts);
+	});
+
 	[Fact]
 	public Task EditorOpensTheLocalFileForRepairWithoutOverwritingIt() => UiThread.Run(() =>
 	{
 		File.WriteAllText(this.settings.PathForSave, "broken JSON");
-		using var dialog = new InstructionSettingsForm(this.settings, new Configuration(), null) { ShowInTaskbar = false, Opacity = 0 };
+		using var dialog = new InstructionSettingsForm(this.settings, new Configuration(), null, confirmDiscard: () => true) { ShowInTaskbar = false, Opacity = 0 };
 		dialog.Show();
 		Application.DoEvents();
 		var editor = Find<RichTextBox>(dialog, "jsonDraft");
@@ -288,7 +333,7 @@ public class InstructionSettingsTests : IDisposable
 		this.settings.Save("""{"instructions":["FIX"]}""");
 		WriteModule("* @INSTRUCTION XOR", "* @INSTRUCTION MAX 5 8 2 A,V A");
 		using var first = this.settings.StartMachine(this.log.Add, discover: true);
-		using var dialog = new InstructionSettingsForm(this.settings, new Configuration(), null) { ShowInTaskbar = false, Opacity = 0 };
+		using var dialog = new InstructionSettingsForm(this.settings, new Configuration(), null, confirmDiscard: () => true) { ShowInTaskbar = false, Opacity = 0 };
 		dialog.Show();
 		Application.DoEvents();
 		var choices = Find<CheckedListBox>(dialog, "declarations");

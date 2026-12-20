@@ -238,7 +238,7 @@ public class AssemblyDialogTests : IDisposable
 	public void ChangedFileIsPreservedAndDraftRemainsUnsaved()
 	{
 		File.WriteAllText(this.path, " END 0");
-		var source = new MixalSource(this.path);
+		var source = new SourceDocument(this.path);
 		File.WriteAllText(this.path, "* external edit");
 		Assert.Throws<IOException>(() => source.Save(this.path, " END 1"));
 		Assert.Equal("* external edit", File.ReadAllText(this.path));

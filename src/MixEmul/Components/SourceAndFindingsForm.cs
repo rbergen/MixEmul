@@ -37,10 +37,10 @@ namespace MixGui.Components
 		private Dictionary<int, ParsedSourceLine> parsedLines = [];
 		private string declinedText;
 		private ProgramLoader loader;
-		private MixalSource source;
+		private SourceDocument source;
 		private readonly Func<string, bool> confirmSave;
 		internal string SourcePath => this.source?.Path;
-		private string DraftText => this.draft.Input.Text.Replace("\n", Environment.NewLine);
+		private string DraftText => this.draft.Input.Text;
 		internal AssemblyResult Result { get; private set; }
 
 		public SourceAndFindingsForm() : this(null) { }
@@ -75,19 +75,14 @@ namespace MixGui.Components
 			ResumeLayout(true);
 			this.editButton.Click += (_, _) => ToggleEdit();
 			this.exportButton.Click += ExportButton_Click;
-			this.sourceControl.Preview.BindEditor(() =>
-			{
-				if (!this.editButton.Enabled)
-					return null;
-				BeginEditing(selectFinding: false);
-				return this.draft.Input;
-			}, this.sourceControl.OriginalColumn);
+			this.sourceControl.Preview.BindEditor(this.draft.Input,
+				() => BeginEditing(selectFinding: false), this.sourceControl.OriginalColumn);
 			this.draft.BindFindings(this.findingListView, CheckDraft, SourceColumn);
 			this.findingListView.SelectionChanged += FindingListView_SelectionChanged;
 		}
 
 		private void UpdateSaveButton()
-			=> this.saveButton.Enabled = this.source != null && this.editButton.Enabled && DraftText != this.source.Text;
+			=> this.saveButton.Enabled = this.source != null && DraftText != this.source.Text;
 
 		protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
 		{
@@ -134,7 +129,7 @@ namespace MixGui.Components
 			if (path == null)
 				return false;
 			var loaded = loader.ReadProgram(path);
-			if (loaded == null || loaded.Text.Contains('\0'))
+			if (loaded == null)
 			{
 				MessageBox.Show(owner, "Unable to read the selected file as MIXAL text.", Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
 				return false;
@@ -149,7 +144,7 @@ namespace MixGui.Components
 				return false;
 			try
 			{
-				this.source.Save(path, DraftText);
+				this.source.Save(path, DraftText, overwriteConfirmed: true);
 				this.pathBox.Text = SourcePath;
 				UpdateSaveButton();
 				this.declinedText = null;
@@ -216,31 +211,27 @@ namespace MixGui.Components
 
 		internal void StartProgram(ProgramLoader loader)
 		{
-			InitializeSource(new MixalSource(), loader);
+			InitializeSource(new SourceDocument(), loader);
 			this.findingListView.Findings = null;
 			this.parsedLines.Clear();
 			BeginEditing();
 			ActiveControl = this.draft.Input;
 		}
 
-		internal void SetSource(MixalSource source, ProgramLoader loader)
+		internal void SetSource(SourceDocument source, ProgramLoader loader)
 		{
 			InitializeSource(source, loader);
 			Parse(source.Text);
 		}
 
-		private void InitializeSource(MixalSource source, ProgramLoader loader)
+		private void InitializeSource(SourceDocument source, ProgramLoader loader)
 		{
 			this.loader = loader;
 			this.source = source;
 			this.pathBox.Text = SourcePath ?? "Untitled";
 			this.declinedText = null;
-			// A native text box would silently truncate the source at a NUL.
-			this.editButton.Enabled = !source.Text.Contains('\0');
-			this.draft.Input.Text = this.editButton.Enabled ? source.Text.Replace("\r\n", "\n") : string.Empty;
+			this.draft.ResetDraft(source.Text);
 			UpdateSaveButton();
-			this.draft.Input.ClearUndo();
-			this.draft.Input.Select(0, 0);
 		}
 
 		private void ToggleEdit()
@@ -248,9 +239,8 @@ namespace MixGui.Components
 			if (Result == null)
 			{
 				string text = DraftText;
-				var scroll = SourcePreview.GetScrollPosition(this.draft.Input);
-				Parse(text);
-				SourcePreview.SetScrollPosition(this.sourceControl.Preview, scroll);
+				this.sourceControl.Preview.ParseDraft(() => Parse(text),
+					() => this.findingListView.SelectedFinding is { LineNumber: >= 0 }, this.sourceControl.ListingColumn);
 				if (Result.Instances != null && text != this.source.Text)
 				{
 					if (!this.confirmSave(SourcePath))

@@ -1,6 +1,4 @@
 using System;
-using System.Drawing;
-using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using MixAssembler;
@@ -98,40 +96,40 @@ internal sealed partial class SyntaxEditor : RichTextBox
 	}
 
 	internal void MarkErrors(AssemblyFindingCollection findings, Func<AssemblyFinding, int> fieldStart)
+		=> Format(colors => MarkErrors(colors, findings, fieldStart));
+
+	private void MarkErrors(RichEditFormatting colors, AssemblyFindingCollection findings, Func<AssemblyFinding, int> fieldStart)
 	{
-		using var colors = new TextColors(this);
 		foreach (var finding in findings)
 		{
 			int line = finding.LineNumber;
 			if (finding.Severity != Severity.Error || line < 0 || line >= this.previous.Length || finding.Length <= 0)
 				continue;
-			int start = GetFirstCharIndexFromLine(line);
-			int length = this.previous[line].Text.Length;
-			int column = Math.Clamp((fieldStart?.Invoke(finding) ?? 0) + Math.Max(0, finding.StartCharIndex), 0, length);
-			if (start >= 0 && column < length)
+			if (NumberedSource.FindingSpan(this, finding, fieldStart?.Invoke(finding) ?? 0) is { Length: > 0 } span)
 			{
-				colors.Set(start + column, Math.Min(finding.Length, length - column), GuiSettings.ErrorText, mark: true);
+				colors.Set(span.Start, span.Length, GuiSettings.ErrorText, mark: true);
 				// Changes elsewhere may resolve the error, e.g. by defining a missing symbol.
 				this.previous[line] = this.previous[line] with { Marked = true };
 			}
 		}
 	}
 
-	private void Highlight()
+	private void Highlight() => Format(Highlight);
+
+	private void Highlight(RichEditFormatting colors)
 	{
 		string text = Text;
 		string[] lines = text.Split('\n');
 		var current = new LineState[lines.Length];
 		bool afterEnd = false;
 		int offset = 0;
-		using var colors = new TextColors(this);
 		for (int i = 0; i < lines.Length; i++)
 		{
 			string line = lines[i];
 			bool colonFollows = this.language == SourceLanguage.Json && line.AsSpan().TrimEnd().EndsWith("\"")
 				&& text.AsSpan(offset + line.Length).TrimStart().StartsWith(":");
 			current[i] = new LineState(line, afterEnd, colonFollows);
-			bool changed = i >= this.previous.Length || current[i] != this.previous[i];
+			bool changed = lines.Length != this.previous.Length || current[i] != this.previous[i];
 			if (this.language == SourceLanguage.Json)
 			{
 				if (changed)
@@ -163,7 +161,7 @@ internal sealed partial class SyntaxEditor : RichTextBox
 			=> colors.Set(offset + field.Start.Value, field.End.Value - field.Start.Value, key);
 	}
 
-	private static void HighlightJson(TextColors colors, string line, int offset, bool colonFollows)
+	private static void HighlightJson(RichEditFormatting colors, string line, int offset, bool colonFollows)
 	{
 		colors.Set(offset, line.Length, GuiSettings.RenderedText);
 		foreach (var token in JsonTokens().EnumerateMatches(line))
@@ -183,66 +181,17 @@ internal sealed partial class SyntaxEditor : RichTextBox
 	[GeneratedRegex(@"""(?:\\.|[^""\\])*""?|-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")]
 	private static partial Regex JsonTokens();
 
-	// RichEdit's Text Object Model colors ranges independently of the user's selection.
-	private sealed class TextColors : IDisposable
+	private void Format(Action<RichEditFormatting> apply)
 	{
-		private const int EM_GETOLEINTERFACE = 0x043C;
-		private const int TomSuspend = -9999995;
-		private const int TomResume = -9999994;
-		private readonly dynamic document;
-		private readonly dynamic range;
-
-		private readonly SyntaxEditor editor;
-
-		public TextColors(SyntaxEditor editor)
+		this.formatting = true;
+		try
 		{
-			this.editor = editor;
-			SendMessageW(editor.Handle, EM_GETOLEINTERFACE, 0, out var ole);
-			try
-			{
-				this.document = Marshal.GetObjectForIUnknown(ole);
-			}
-			finally
-			{
-				Marshal.Release(ole);
-			}
-			this.range = this.document.Range(0, 0);
-			this.document.Undo(TomSuspend);
-			editor.formatting = true;
+			using var colors = new RichEditFormatting(this);
+			apply(colors);
 		}
-
-		public void Set(int start, int length, string key, bool mark = false)
+		finally
 		{
-			if (length == 0)
-				return;
-			this.range.SetRange(start, start + length);
-			dynamic font = this.range.Font;
-			try
-			{
-				const int TomWave = 8;
-				font.Underline = mark ? TomWave : 0;
-				font.ForeColor = ColorTranslator.ToOle(GuiSettings.GetColor(key));
-			}
-			finally
-			{
-				Marshal.ReleaseComObject(font);
-			}
+			this.formatting = false;
 		}
-
-		public void Dispose()
-		{
-			try
-			{
-				this.document.Undo(TomResume);
-				Marshal.ReleaseComObject(this.range);
-			}
-			finally
-			{
-				this.editor.formatting = false;
-			}
-		}
-
-		[DllImport("user32.dll", ExactSpelling = true)]
-		private static extern nint SendMessageW(nint window, int message, nint wParam, out nint lParam);
 	}
 }

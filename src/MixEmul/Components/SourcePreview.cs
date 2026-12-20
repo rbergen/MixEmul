@@ -11,11 +11,13 @@ internal class SourcePreview : RichTextBox
 	private const int WM_KEYDOWN = 0x0100, WM_CHAR = 0x0102;
 	private const int WM_CUT = 0x0300, WM_PASTE = 0x0302, WM_CLEAR = 0x0303;
 	private const int EM_GETSCROLLPOS = 0x04DD, EM_SETSCROLLPOS = 0x04DE;
-	private Func<RichTextBox> beginEdit;
+	private RichTextBox draft;
+	private Action beginEdit;
 	private Func<int, int, int> sourceColumn;
 
-	internal void BindEditor(Func<RichTextBox> beginEdit, Func<int, int, int> sourceColumn = null)
+	internal void BindEditor(RichTextBox draft, Action beginEdit, Func<int, int, int> sourceColumn = null)
 	{
+		this.draft = draft;
 		this.beginEdit = beginEdit;
 		this.sourceColumn = sourceColumn;
 	}
@@ -24,6 +26,12 @@ internal class SourcePreview : RichTextBox
 	{
 		switch (keyData)
 		{
+			case Keys.Control | Keys.Z when this.draft?.CanUndo == true:
+				BeginAtSelection()?.Undo();
+				return true;
+			case Keys.Control | Keys.Y when this.draft?.CanRedo == true:
+				BeginAtSelection()?.Redo();
+				return true;
 			case Keys.Control | Keys.V:
 			case Keys.Shift | Keys.Insert:
 				return Forward(WM_PASTE, 0, 0);
@@ -78,35 +86,47 @@ internal class SourcePreview : RichTextBox
 	{
 		if (!Visible || this.beginEdit == null)
 			return null;
-		int start = SelectionStart;
-		int end = start + SelectionLength;
-		var scroll = GetScrollPosition(this);
+		TransferSelection(this, this.draft, this.beginEdit, this.sourceColumn);
+		return this.draft.Visible ? this.draft : null;
+	}
 
-		var editor = this.beginEdit();
-		if (editor == null)
-			return null;
+	internal void ParseDraft(Action parse, Func<bool> hasDiagnostic, Func<int, int, int> listingColumn = null)
+		=> TransferSelection(this.draft, this, parse, listingColumn, hasDiagnostic);
 
-		int from = Map(start);
-		bool selectAll = end > start && start == 0 && end == TextLength;
-		int to = selectAll ? editor.TextLength : Map(end);
-		editor.Select(from, Math.Max(0, to - from));
-		SetScrollPosition(editor, scroll);
-		return editor;
+	private static void TransferSelection(RichTextBox source, RichTextBox target, Action switchMode,
+		Func<int, int, int> mapColumn, Func<bool> hasDiagnostic = null)
+	{
+		int start = source.SelectionStart;
+		int end = start + source.SelectionLength;
+		bool all = start == 0 && end > 0 && end == source.TextLength;
+		var scroll = GetScrollPosition(source);
+		switchMode();
+		if (!target.Visible)
+			return;
+
+		// A parse may already have selected an error. Keep it selected without scrolling to it.
+		if (hasDiagnostic?.Invoke() != true)
+		{
+			int from = all ? 0 : Map(start);
+			int to = all ? target.TextLength : Map(end);
+			target.Select(from, Math.Max(0, to - from));
+		}
+		SetScrollPosition(target, scroll);
 
 		int Map(int index)
 		{
-			if (this.sourceColumn == null)
-				return index;
-			int line = GetLineFromCharIndex(index);
+			if (mapColumn == null)
+				return Math.Min(index, target.TextLength);
+			int line = source.GetLineFromCharIndex(index);
 			if (line < 0)
-				return editor.TextLength;
-			int row = editor.GetFirstCharIndexFromLine(line);
+				return target.TextLength;
+			int row = target.GetFirstCharIndexFromLine(line);
 			if (row < 0)
-				return editor.TextLength;
-			int column = index - GetFirstCharIndexFromLine(line);
-			int next = editor.GetFirstCharIndexFromLine(line + 1);
-			int limit = next < 0 ? editor.TextLength : next - 1;
-			return Math.Min(limit, row + this.sourceColumn(line, column));
+				return target.TextLength;
+			int column = index - source.GetFirstCharIndexFromLine(line);
+			int next = target.GetFirstCharIndexFromLine(line + 1);
+			int limit = next < 0 ? target.TextLength : next - 1;
+			return Math.Min(limit, row + mapColumn(line, column));
 		}
 	}
 

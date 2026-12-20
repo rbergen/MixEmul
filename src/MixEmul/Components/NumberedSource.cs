@@ -32,6 +32,13 @@ internal sealed class NumberedSource : Panel
 		ApplySettings();
 	}
 
+	public void ResetDraft(string text)
+	{
+		Input.Text = text;
+		Input.ClearUndo();
+		Input.Select(0, 0);
+	}
+
 	public void BindFindings(AssemblyFindingListView findings, Func<AssemblyFindingCollection> validate,
 		Func<AssemblyFinding, int> fieldStart = null)
 	{
@@ -54,20 +61,24 @@ internal sealed class NumberedSource : Panel
 
 	public void SelectFinding(AssemblyFinding finding, int fieldStart = 0)
 	{
-		if (finding is not { LineNumber: >= 0 })
+		if (FindingSpan(Input, finding, fieldStart) is not { } span)
 			return;
-
-		// Findings belong to the last parse. An edit may have shortened or removed the line.
-		int row = Input.GetFirstCharIndexFromLine(finding.LineNumber);
-		if (row < 0)
-			return;
-
-		string text = Input.Text;
-		int end = text.IndexOfAny(['\r', '\n'], row);
-		int length = (end < 0 ? text.Length : end) - row;
-		int column = Math.Clamp(fieldStart + Math.Max(0, finding.StartCharIndex), 0, length);
-		Input.Select(row + column, Math.Clamp(finding.Length, 0, length - column));
+		Input.Select(span.Start, span.Length);
 		Input.ScrollToCaret();
+	}
+
+	// Findings belong to the last parse. An edit may have shortened or removed the line.
+	internal static (int Start, int Length)? FindingSpan(RichTextBox input, AssemblyFinding finding, int fieldStart)
+	{
+		if (finding is not { LineNumber: >= 0 })
+			return null;
+		int row = input.GetFirstCharIndexFromLine(finding.LineNumber);
+		if (row < 0)
+			return null;
+		int next = input.GetFirstCharIndexFromLine(finding.LineNumber + 1);
+		int length = Math.Max(0, (next < 0 ? input.TextLength : next - 1) - row);
+		int column = Math.Clamp(fieldStart + Math.Max(0, finding.StartCharIndex), 0, length);
+		return (row + column, Math.Clamp(finding.Length, 0, length - column));
 	}
 
 	public void ApplySettings()
