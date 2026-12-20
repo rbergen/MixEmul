@@ -32,7 +32,8 @@ internal sealed class InstructionSettingsForm : Form
 	private bool editing;
 	private bool valid;
 
-	public InstructionSettingsForm(InstructionSettings settings, Configuration configuration, Func<IWin32Window, bool> reload, ImageList severityImages = null, Func<bool> confirmDiscard = null)
+	public InstructionSettingsForm(InstructionSettings settings, Configuration configuration, Func<IWin32Window, bool> reload,
+		ImageList severityImages = null, Func<bool> confirmDiscard = null, Action saved = null)
 	{
 		this.settings = settings;
 		this.confirmDiscard = confirmDiscard ?? (() => MessageBox.Show(this, "Discard unsaved changes to the instruction JSON?",
@@ -81,7 +82,10 @@ internal sealed class InstructionSettingsForm : Form
 		{
 			settings.Save(this.destination, this.draft.Input.Text);
 			this.loadedJson = this.draft.Input.Text;
-			MessageBox.Show(this, "Saved. Restart MixEmul to apply the new instruction set.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+			if (saved != null)
+				saved();
+			else
+				MessageBox.Show(this, "Saved. Restart MixEmul to apply the new instruction set.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
 			DialogResult = DialogResult.OK;
 		});
 		Shown += (_, _) => TryAction(() =>

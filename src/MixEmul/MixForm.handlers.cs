@@ -83,7 +83,7 @@ namespace MixGui
 		{
 			if (sender == this.logListView)
 				this.memoryTabControl.SelectedIndex = this.mix.FloatingPointModule is { } module && this.logListView.SelectedModule == module.ModuleName
-					? FloatingPointMemoryEditorIndex
+					? ExtensionMemoryEditorIndex
 					: MainMemoryEditorIndex;
 
 			ActiveMemoryEditor.MakeAddressVisible(args.SelectedAddress);
@@ -239,11 +239,11 @@ namespace MixGui
 
 		private void RefreshModuleEditor()
 		{
-			if (this.floatingPointMemoryEditor == null)
+			if (this.extensionMemoryEditor == null)
 				return;
-			this.floatingPointMemoryEditor.ClearBreakpoints();
-			this.floatingPointMemoryEditor.ClearHistory();
-			this.floatingPointMemoryEditor.Symbols = this.mix.FloatingPointModule.Symbols;
+			this.extensionMemoryEditor.ClearBreakpoints();
+			this.extensionMemoryEditor.ClearHistory();
+			this.extensionMemoryEditor.Symbols = this.mix.FloatingPointModule.Symbols;
 			RefreshSymbols();
 		}
 
@@ -359,35 +359,35 @@ namespace MixGui
 
 		private void MemoryTabControl_Selecting(object sender, TabControlCancelEventArgs e)
 		{
-			if (e.TabPageIndex != FloatingPointMemoryEditorIndex)
+			if (e.TabPageIndex != ExtensionMemoryEditorIndex)
 				return;
 
-			if (this.floatingPointMemoryEditor != null)
+			if (this.extensionMemoryEditor != null)
 				return;
 
-			this.floatingPointMemoryEditor = new MemoryEditor(this.mix.FloatingPointModule.FullMemory);
+			this.extensionMemoryEditor = new MemoryEditor(this.mix.FloatingPointModule.FullMemory);
 
-			this.floatingPointMemoryTab.SuspendLayout();
-			this.floatingPointMemoryTab.Controls.Add(this.floatingPointMemoryEditor);
+			this.extensionMemoryTab.SuspendLayout();
+			this.extensionMemoryTab.Controls.Add(this.extensionMemoryEditor);
 
-			this.floatingPointMemoryEditor.ToolTip = this.toolTip;
-			this.floatingPointMemoryEditor.Anchor = this.mainMemoryEditor.Anchor;
-			this.floatingPointMemoryEditor.MarkedAddress = this.mix.FloatingPointModule.ProgramCounter;
-			this.floatingPointMemoryEditor.FirstVisibleAddress = this.floatingPointMemoryEditor.MarkedAddress;
-			this.floatingPointMemoryEditor.IndexedAddressCalculatorCallback = (address, index) =>
+			this.extensionMemoryEditor.ToolTip = this.toolTip;
+			this.extensionMemoryEditor.Anchor = this.mainMemoryEditor.Anchor;
+			this.extensionMemoryEditor.MarkedAddress = this.mix.FloatingPointModule.ProgramCounter;
+			this.extensionMemoryEditor.FirstVisibleAddress = this.extensionMemoryEditor.MarkedAddress;
+			this.extensionMemoryEditor.IndexedAddressCalculatorCallback = (address, index) =>
 				InstructionHelpers.GetValidIndexedAddress(this.mix.FloatingPointModule, address, index, false);
-			this.floatingPointMemoryEditor.Location = this.mainMemoryEditor.Location;
-			this.floatingPointMemoryEditor.Size = this.floatingPointMemoryTab.Size;
-			this.floatingPointMemoryEditor.Name = "mFloatingPointMemoryEditor";
-			this.floatingPointMemoryEditor.ReadOnly = this.readOnly;
-			this.floatingPointMemoryEditor.ResizeInProgress = this.mainMemoryEditor.ResizeInProgress;
-			this.floatingPointMemoryEditor.Symbols = this.mix.FloatingPointModule.Symbols;
-			this.floatingPointMemoryEditor.TabIndex = 0;
-			this.floatingPointMemoryEditor.AddressSelected += MemoryEditor_addressSelected;
+			this.extensionMemoryEditor.Location = this.mainMemoryEditor.Location;
+			this.extensionMemoryEditor.Size = this.extensionMemoryTab.Size;
+			this.extensionMemoryEditor.Name = "mExtensionMemoryEditor";
+			this.extensionMemoryEditor.ReadOnly = this.readOnly;
+			this.extensionMemoryEditor.ResizeInProgress = this.mainMemoryEditor.ResizeInProgress;
+			this.extensionMemoryEditor.Symbols = this.mix.FloatingPointModule.Symbols;
+			this.extensionMemoryEditor.TabIndex = 0;
+			this.extensionMemoryEditor.AddressSelected += MemoryEditor_addressSelected;
 
-			this.floatingPointMemoryTab.ResumeLayout(true);
+			this.extensionMemoryTab.ResumeLayout(true);
 
-			this.mix.FloatingPointModule.BreakpointManager = this.floatingPointMemoryEditor;
+			this.mix.FloatingPointModule.BreakpointManager = this.extensionMemoryEditor;
 		}
 
 		private void MemoryTabControl_SelectedIndexChanged(object sender, EventArgs e)

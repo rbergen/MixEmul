@@ -41,10 +41,10 @@ namespace MixGui.Components
 		private MixByteCollectionCharTextBox loaderCard1TextBox;
 		private MixByteCollectionCharTextBox loaderCard3TextBox;
 		private Button loaderCardsDefaultButton;
-		private GroupBox floatingPointGroupBox;
-		private LongValueTextBox floatingPointMemoryWordCountBox;
-		private Label floatingPointMemoryWordCountLabel;
-		private Button floatingPointMemoryWordCountDefaultButton;
+		private GroupBox extensionGroupBox;
+		private LongValueTextBox extensionMemoryWordCountBox;
+		private Label extensionMemoryWordCountLabel;
+		private Button extensionMemoryWordCountDefaultButton;
 		private CheckBox colorProfilingCountsCheckBox;
 
 		private void InitializeComponent()
@@ -96,10 +96,10 @@ namespace MixGui.Components
 			this.loaderCardsGroupBox = new GroupBox();
 			this.loaderCardsDefaultButton = new Button();
 			this.loaderCardsPanel = new Panel();
-			this.floatingPointGroupBox = new GroupBox();
-			this.floatingPointMemoryWordCountLabel = new Label();
-			this.floatingPointMemoryWordCountDefaultButton = new Button();
-			this.floatingPointMemoryWordCountBox = new LongValueTextBox();
+			this.extensionGroupBox = new GroupBox();
+			this.extensionMemoryWordCountLabel = new Label();
+			this.extensionMemoryWordCountDefaultButton = new Button();
+			this.extensionMemoryWordCountBox = new LongValueTextBox();
 			this.loaderCard3TextBox = new MixByteCollectionCharTextBox();
 			this.loaderCard2TextBox = new MixByteCollectionCharTextBox();
 			this.loaderCard1TextBox = new MixByteCollectionCharTextBox();
@@ -111,7 +111,7 @@ namespace MixGui.Components
 			this.miscGroupBox.SuspendLayout();
 			this.loaderCardsGroupBox.SuspendLayout();
 			this.loaderCardsPanel.SuspendLayout();
-			this.floatingPointGroupBox.SuspendLayout();
+			this.extensionGroupBox.SuspendLayout();
 			SuspendLayout();
 			//
 			// mColorsGroup
@@ -446,59 +446,59 @@ namespace MixGui.Components
 			this.loaderCardsPanel.Size = new Size(286, 44);
 			this.loaderCardsPanel.TabIndex = 0;
 			//
-			// mFloatingPointGroupBox
+			// mExtensionGroupBox
 			//
-			this.floatingPointGroupBox.Anchor = ((AnchorStyles.Top | AnchorStyles.Left)
+			this.extensionGroupBox.Anchor = ((AnchorStyles.Top | AnchorStyles.Left)
 									| AnchorStyles.Right);
-			this.floatingPointGroupBox.Controls.Add(this.floatingPointMemoryWordCountBox);
-			this.floatingPointGroupBox.Controls.Add(this.floatingPointMemoryWordCountLabel);
-			this.floatingPointGroupBox.Controls.Add(this.floatingPointMemoryWordCountDefaultButton);
-			this.floatingPointGroupBox.Location = new Point(12, 83);
-			this.floatingPointGroupBox.Name = "mFloatingPointGroupBox";
-			this.floatingPointGroupBox.Size = new Size(366, 48);
-			this.floatingPointGroupBox.TabIndex = 2;
-			this.floatingPointGroupBox.TabStop = false;
-			this.floatingPointGroupBox.Text = "Floating point module";
+			this.extensionGroupBox.Controls.Add(this.extensionMemoryWordCountBox);
+			this.extensionGroupBox.Controls.Add(this.extensionMemoryWordCountLabel);
+			this.extensionGroupBox.Controls.Add(this.extensionMemoryWordCountDefaultButton);
+			this.extensionGroupBox.Location = new Point(12, 83);
+			this.extensionGroupBox.Name = "mExtensionGroupBox";
+			this.extensionGroupBox.Size = new Size(366, 48);
+			this.extensionGroupBox.TabIndex = 2;
+			this.extensionGroupBox.TabStop = false;
+			this.extensionGroupBox.Text = "Instruction extension module";
 			//
-			// mFloatingPointMemoryWordCountLabel
+			// mExtensionMemoryWordCountLabel
 			//
-			this.floatingPointMemoryWordCountLabel.AutoSize = true;
-			this.floatingPointMemoryWordCountLabel.Location = new Point(6, 18);
-			this.floatingPointMemoryWordCountLabel.Name = "mFloatingPointMemoryWordCountLabel";
-			this.floatingPointMemoryWordCountLabel.Size = new Size(181, 13);
-			this.floatingPointMemoryWordCountLabel.TabIndex = 0;
-			this.floatingPointMemoryWordCountLabel.Text = "Memory word count (requires restart):";
+			this.extensionMemoryWordCountLabel.AutoSize = true;
+			this.extensionMemoryWordCountLabel.Location = new Point(6, 18);
+			this.extensionMemoryWordCountLabel.Name = "mExtensionMemoryWordCountLabel";
+			this.extensionMemoryWordCountLabel.Size = new Size(181, 13);
+			this.extensionMemoryWordCountLabel.TabIndex = 0;
+			this.extensionMemoryWordCountLabel.Text = "Memory word count (requires restart):";
 			//
-			// mFloatingPointMemoryWordCountDefaultButton
+			// mExtensionMemoryWordCountDefaultButton
 			//
-			this.floatingPointMemoryWordCountDefaultButton.Anchor = (AnchorStyles.Top | AnchorStyles.Right);
-			this.floatingPointMemoryWordCountDefaultButton.Location = new Point(302, 15);
-			this.floatingPointMemoryWordCountDefaultButton.Name = "mFloatingPointMemoryWordCountDefaultButton";
-			this.floatingPointMemoryWordCountDefaultButton.Size = new Size(56, 23);
-			this.floatingPointMemoryWordCountDefaultButton.TabIndex = 2;
-			this.floatingPointMemoryWordCountDefaultButton.Text = "Default";
-			this.floatingPointMemoryWordCountDefaultButton.FlatStyle = FlatStyle.Flat;
-			this.floatingPointMemoryWordCountDefaultButton.Click += FloatingPointMemoryWordCountDefaultButton_Click;
+			this.extensionMemoryWordCountDefaultButton.Anchor = (AnchorStyles.Top | AnchorStyles.Right);
+			this.extensionMemoryWordCountDefaultButton.Location = new Point(302, 15);
+			this.extensionMemoryWordCountDefaultButton.Name = "mExtensionMemoryWordCountDefaultButton";
+			this.extensionMemoryWordCountDefaultButton.Size = new Size(56, 23);
+			this.extensionMemoryWordCountDefaultButton.TabIndex = 2;
+			this.extensionMemoryWordCountDefaultButton.Text = "Default";
+			this.extensionMemoryWordCountDefaultButton.FlatStyle = FlatStyle.Flat;
+			this.extensionMemoryWordCountDefaultButton.Click += ExtensionMemoryWordCountDefaultButton_Click;
 			//
-			// mFloatingPointMemoryWordCountBox
+			// mExtensionMemoryWordCountBox
 			//
-			this.floatingPointMemoryWordCountBox.BackColor = Color.White;
-			this.floatingPointMemoryWordCountBox.BorderStyle = BorderStyle.FixedSingle;
-			this.floatingPointMemoryWordCountBox.ClearZero = true;
-			this.floatingPointMemoryWordCountBox.ForeColor = Color.Black;
-			this.floatingPointMemoryWordCountBox.Location = new Point(199, 16);
-			this.floatingPointMemoryWordCountBox.LongValue = ModuleSettings.FloatingPointMemoryWordCountDefault;
-			this.floatingPointMemoryWordCountBox.Magnitude = ModuleSettings.FloatingPointMemoryWordCountDefault;
-			this.floatingPointMemoryWordCountBox.MaxLength = 5;
-			this.floatingPointMemoryWordCountBox.MaxValue = MixGui.Settings.Configuration.MaximumPreferenceCount;
-			this.floatingPointMemoryWordCountBox.MinValue = 1;
-			this.floatingPointMemoryWordCountBox.Name = "mFloatingPointMemoryWordCountBox";
-			this.floatingPointMemoryWordCountBox.Sign = Word.Signs.Positive;
-			this.floatingPointMemoryWordCountBox.Size = new Size(40, 20);
-			this.floatingPointMemoryWordCountBox.SupportNegativeZero = false;
-			this.floatingPointMemoryWordCountBox.TabIndex = 1;
-			this.floatingPointMemoryWordCountBox.Text = "200";
-			this.floatingPointMemoryWordCountBox.ValueChanged += FloatingPointMemoryWordCountBox_ValueChanged;
+			this.extensionMemoryWordCountBox.BackColor = Color.White;
+			this.extensionMemoryWordCountBox.BorderStyle = BorderStyle.FixedSingle;
+			this.extensionMemoryWordCountBox.ClearZero = true;
+			this.extensionMemoryWordCountBox.ForeColor = Color.Black;
+			this.extensionMemoryWordCountBox.Location = new Point(199, 16);
+			this.extensionMemoryWordCountBox.LongValue = ModuleSettings.FloatingPointMemoryWordCountDefault;
+			this.extensionMemoryWordCountBox.Magnitude = ModuleSettings.FloatingPointMemoryWordCountDefault;
+			this.extensionMemoryWordCountBox.MaxLength = 5;
+			this.extensionMemoryWordCountBox.MaxValue = MixGui.Settings.Configuration.MaximumPreferenceCount;
+			this.extensionMemoryWordCountBox.MinValue = 1;
+			this.extensionMemoryWordCountBox.Name = "mExtensionMemoryWordCountBox";
+			this.extensionMemoryWordCountBox.Sign = Word.Signs.Positive;
+			this.extensionMemoryWordCountBox.Size = new Size(40, 20);
+			this.extensionMemoryWordCountBox.SupportNegativeZero = false;
+			this.extensionMemoryWordCountBox.TabIndex = 1;
+			this.extensionMemoryWordCountBox.Text = ModuleSettings.FloatingPointMemoryWordCountDefault.ToString();
+			this.extensionMemoryWordCountBox.ValueChanged += ExtensionMemoryWordCountBox_ValueChanged;
 			//
 			// mLoaderCard3TextBox
 			//
@@ -603,7 +603,7 @@ namespace MixGui.Components
 			// PreferencesForm
 			//
 			ClientSize = new Size(384, 412);
-			Controls.Add(this.floatingPointGroupBox);
+			Controls.Add(this.extensionGroupBox);
 			Controls.Add(this.loaderCardsGroupBox);
 			Controls.Add(this.miscGroupBox);
 			Controls.Add(this.defaultsButton);
@@ -636,8 +636,8 @@ namespace MixGui.Components
 			this.loaderCardsGroupBox.ResumeLayout(false);
 			this.loaderCardsPanel.ResumeLayout(false);
 			this.loaderCardsPanel.PerformLayout();
-			this.floatingPointGroupBox.ResumeLayout(false);
-			this.floatingPointGroupBox.PerformLayout();
+			this.extensionGroupBox.ResumeLayout(false);
+			this.extensionGroupBox.PerformLayout();
 			ResumeLayout(false);
 
 		}

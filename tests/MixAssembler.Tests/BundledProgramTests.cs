@@ -18,7 +18,7 @@ public class BundledProgramTests
 	[InlineData("permutations")]
 	[InlineData("primes")]
 	[InlineData("control")]
-	[InlineData("floatingpoint")]
+	[InlineData("extensions")]
 	public void ProgramAssemblesWithoutErrors(string name) => AssembleProgram(name);
 
 	[Theory]
@@ -163,7 +163,7 @@ public class BundledProgramTests
 	public void SharedPreparationLinksSurviveSuccessiveCalls()
 	{
 		using var machine = Mix.CreateSynchronous();
-		var routine = AssembleProgram("floatingpoint");
+		var routine = AssembleProgram("extensions");
 		machine.FloatingPointModule.LoadInstructionInstances(routine.Instances, routine.Symbols).Should().BeTrue();
 		var main = Assembler.Assemble([" FADD 100", " FMUL 100", " FSUB 100", " FDIV 100", " FIX", " END 0"]);
 		machine.LoadInstructionInstances(main.Instances, main.Symbols).Should().BeTrue();
@@ -178,7 +178,7 @@ public class BundledProgramTests
 
 	private static void LoadFloatingPoint(Mix machine, string operation)
 	{
-		var routine = AssembleProgram("floatingpoint");
+		var routine = AssembleProgram("extensions");
 		machine.FloatingPointModule.LoadInstructionInstances(routine.Instances, routine.Symbols).Should().BeTrue();
 		var main = Assembler.Assemble([$" {operation} 100", " END 0"]);
 		machine.LoadInstructionInstances(main.Instances, main.Symbols).Should().BeTrue();
@@ -203,7 +203,7 @@ public class BundledProgramTests
 	private static AssemblyResult AssembleProgram(string name)
 	{
 		string path = Path.Combine(AppContext.BaseDirectory, "Programs", name + ".mixal");
-		var instructions = name == "floatingpoint" ? InstructionSet.ExtensionModule : InstructionSet.Instance;
+		var instructions = name == "extensions" ? InstructionSet.ExtensionModule : InstructionSet.Instance;
 		var result = Assembler.Assemble(File.ReadAllLines(path), instructions);
 		result.Findings.ContainsErrors.Should().BeFalse("assembly diagnostics were {0}",
 			string.Join(Environment.NewLine, result.Findings.Select(f => $"{f.LineNumber + 1}: {f.Message}")));

@@ -90,7 +90,7 @@ Memory written by MIXAL persists across calls, including a patched return instru
 
 ## Porting the seven shipped operations
 
-The [supplied listing](../src/MixEmul/floatingpoint.mixal) implements the following [predefined operations](../src/MixLib/ExtensionDefinition.cs). See the [debugger walkthrough](FloatingPoint.md#the-call-phase-by-phase) for a trace.
+The [supplied listing](../src/MixEmul/extensions.mixal) implements the following [predefined operations](../src/MixLib/ExtensionDefinition.cs). See the [debugger walkthrough](FloatingPoint.md#the-call-phase-by-phase) for a trace.
 
 | Entry | C,F | Ticks | Inputs | Outputs | MIXAL responsibility |
 |---|---|---:|---|---|---|
@@ -246,7 +246,7 @@ flowchart LR
 
 ### Alternative module listing
 
-The [shipped module](../src/MixEmul/floatingpoint.mixal) uses the NAND implementation below. To try the arithmetic version, replace everything from `* BITWISE ROUTINES` through `END` with the contents of [bitwise-arithmetic.mixal](../src/MixEmul/bitwise-arithmetic.mixal). This file supplies the replacement tail, including `END EXIT`. Both versions use the same shared `EXIT` and the same three labels. Changing the implementation leaves the default selection unchanged.
+The [shipped module](../src/MixEmul/extensions.mixal) uses the NAND implementation below. To try the arithmetic version, replace everything from `* BITWISE ROUTINES` through `END` with the contents of [bitwise-arithmetic.mixal](../src/MixEmul/bitwise-arithmetic.mixal). This file supplies the replacement tail, including `END EXIT`. Both versions use the same shared `EXIT` and the same three labels. Changing the implementation leaves the default selection unchanged.
 
 ```text
 AND     [NAND]  [V]

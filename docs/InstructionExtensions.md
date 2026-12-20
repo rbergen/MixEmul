@@ -39,7 +39,9 @@ Keep two questions separate. **Who defines the instruction?** determines its ide
 
 A bare `FADD` in a definition source is a selection, never a request to register an unknown operation. Supplying a full definition for `FADD` is a redefinition even if every property happens to match. An omitted mnemonic is absent from the active instruction set, exactly as if it had never been defined. Its catalogue entry supplies metadata only when selected. For instance, without `FADD`, `ADD 100(6)` remains an integer operation. The [encoding map](InstructionEncoding.md) explains why this matters for `ADD` with field 6.
 
-All ten predefined operations follow the same selection rules. The [supplied module](../src/MixEmul/floatingpoint.mixal) contains all ten entry points. The default machine activates only the seven floating-point operations. The three bitwise operations are opt-in, independently of one another.
+All ten predefined operations follow the same selection rules. The [supplied module](../src/MixEmul/extensions.mixal) contains all ten entry points. The default machine activates only the seven floating-point operations. The three bitwise operations are opt-in, independently of one another.
+
+If you customized the old `floatingpoint.mixal`, port your routines into `extensions.mixal` using the [current calling convention](ExtensionContract.md). The loader does not merge the two files.
 
 ## Configuring instructions with JSON
 
@@ -111,7 +113,7 @@ Separate resources with commas without spaces. A dash means no resources in that
 
 ### Try the comment workflow
 
-1. In `floatingpoint.mixal`, add `* @INSTRUCTION XOR` on its own line. The supplied module already contains the `XOR` routine. Leave its existing label in place.
+1. In `extensions.mixal`, add `* @INSTRUCTION XOR` on its own line. The supplied module already contains the `XOR` routine. Leave its existing label in place.
 2. Open **Tools → Instruction extensions** and check **Process instruction comments**. Click the **instruction comments** link to view the format and copy examples without changing the setting. This option starts off and is saved with the GUI preferences on exit, independently of the JSON file. Click **Reload** on the right while idle. Reload preserves unsaved JSON edits. The switch is applied on the next module load. Accepting a changed instruction set resets the main machine, so save any work you need first.
 3. Assemble and run the [XOR example](#configuring-instructions-with-json). To try a custom operation instead, add the `MAX` comment and routine from the [worked example](ExtensionContract.md) before the module’s final `END`. Reuse its existing `EXIT` label.
 4. Open **Tools → Instruction extensions**. Check the accepted declarations you want to keep. Choose **Add to JSON**. Review the updated preview. This step validates the complete candidate and leaves the file untouched. If an entry conflicts with a pending JSON edit, resolve it before retrying.
@@ -181,4 +183,4 @@ The default allocation is 256 words, enough for either combined listing, includi
 
 The supplied JSON selects only the seven floating-point operations. Existing module files from 0.6.0.0 may rely on host-side preparation or special labels. Keep a backup and follow the [floating-point walkthrough](FloatingPoint.md) before adapting an older module.
 
-The [declaration tests](../tests/MixLib.Tests/ModuleDeclarationTests.cs) cover precedence, validation and serialization. The [settings tests](../tests/MixEmul.Tests/InstructionSettingsTests.cs) run `MAX` before and after persistence, check duplicate warnings, and verify that invalid startup JSON disables all extensions even with discovery enabled.
+The [declaration tests](../tests/MixLib.Tests/ModuleDeclarationTests.cs) cover precedence, validation and serialization. The [settings tests](../tests/MixEmul.Tests/InstructionSettingsTests.cs) start with an empty selection, reload a custom `MAX` through the dialog, stop at its entry breakpoint and verify separate caller and module profiling counts. They persist the selection, restart with a conflicting comment, and verify recovery after an invalid startup configuration.

@@ -17,7 +17,7 @@ namespace MixGui
 	public partial class MixForm : Form
 	{
 		private const int MainMemoryEditorIndex = 0;
-		private const int FloatingPointMemoryEditorIndex = 1;
+		private const int ExtensionMemoryEditorIndex = 1;
 
 		private AboutForm aboutForm;
 		private Configuration configuration;
@@ -31,7 +31,7 @@ namespace MixGui
 		private SourceAndFindingsForm sourceAndFindingsForm;
 		private readonly TeletypeForm teletype;
 		private readonly LongValueTextBox pcBox;
-		private MemoryEditor floatingPointMemoryEditor;
+		private MemoryEditor extensionMemoryEditor;
 		private readonly DeviceEditorForm deviceEditor;
 		private SearchDialog searchDialog;
 		private SearchParameters searchOptions;
@@ -137,8 +137,8 @@ namespace MixGui
 			LoadControlProgram();
 			if (this.mix.FloatingPointModule == null)
 			{
-				this.memoryTabControl.TabPages.Remove(this.floatingPointMemoryTab);
-				this.floatingPointMemoryTab.Dispose();
+				this.memoryTabControl.TabPages.Remove(this.extensionMemoryTab);
+				this.extensionMemoryTab.Dispose();
 			}
 
 			this.sourceAndFindingsForm = null;
@@ -168,15 +168,15 @@ namespace MixGui
 		}
 
 		private MemoryEditor ActiveMemoryEditor
-			=> this.memoryTabControl.SelectedTab == this.floatingPointMemoryTab ? this.floatingPointMemoryEditor : this.mainMemoryEditor;
+			=> this.memoryTabControl.SelectedTab == this.extensionMemoryTab ? this.extensionMemoryEditor : this.mainMemoryEditor;
 
 		private IEnumerable<MemoryEditor> MemoryEditors
 		{
 			get
 			{
 				yield return this.mainMemoryEditor;
-				if (this.floatingPointMemoryEditor != null)
-					yield return this.floatingPointMemoryEditor;
+				if (this.extensionMemoryEditor != null)
+					yield return this.extensionMemoryEditor;
 			}
 		}
 
@@ -291,8 +291,8 @@ namespace MixGui
 		private void RefreshMachineView()
 		{
 			this.programCounterView.RefreshMain();
-			if (this.floatingPointMemoryEditor != null)
-				this.programCounterView.UpdateMarker(this.floatingPointMemoryEditor, this.mix.FloatingPointModule.ProgramCounter);
+			if (this.extensionMemoryEditor != null)
+				this.programCounterView.UpdateMarker(this.extensionMemoryEditor, this.mix.FloatingPointModule.ProgramCounter);
 
 			this.ticksToolStripTextBox.Text = this.mix.TickCounter.ToString();
 			UpdateStatusIndicator();
@@ -300,7 +300,7 @@ namespace MixGui
 
 			this.registersEditor.Update();
 			this.mainMemoryEditor.Update();
-			this.floatingPointMemoryEditor?.Update();
+			this.extensionMemoryEditor?.Update();
 			this.devicesControl.Update();
 			base.Update();
 		}

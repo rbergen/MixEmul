@@ -11,7 +11,7 @@ public class BitwiseRoutineTests
 	private static void LoadModule(Mix machine, bool arithmetic)
 	{
 		static string[] Read(string file) => File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Programs", file));
-		var lines = Read("floatingpoint.mixal");
+		var lines = Read("extensions.mixal");
 		if (arithmetic)
 		{
 			int marker = Array.IndexOf(lines, "* BITWISE ROUTINES");

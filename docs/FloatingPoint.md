@@ -1,6 +1,6 @@
 # Inside a floating-point instruction
 
-[MixEmul architecture](Architecture.md) · [The MIXAL program](../src/MixEmul/floatingpoint.mixal) · [C# dispatch](../src/MixLib/Instruction/ExtensionCall.cs) · [Module execution](../src/MixLib/Modules/FloatingPointModule.cs)
+[MixEmul architecture](Architecture.md) · [The MIXAL program](../src/MixEmul/extensions.mixal) · [C# dispatch](../src/MixLib/Instruction/ExtensionCall.cs) · [Module execution](../src/MixLib/Modules/FloatingPointModule.cs)
 
 The seven floating-point operations use the general instruction extension calling convention. When upgrading from 0.6.0.0, use the matching MIXAL file. Earlier routines expect the host to prepare operands and recognize special labels. A file in the working directory takes precedence over the application copy.
 
@@ -25,7 +25,7 @@ TWO     CON     0
 ~~~
 
 1. Begin with the tick counter at zero. Use **Step** five times. The main PC is now 105, the counter is 10, `rA` holds floating-point 3 and address 108 (`TWO`) holds floating-point 2. The decimal word values are 554434560 and 554172416 respectively.
-2. Open **Floating Point** and set a breakpoint at `PRENORM`. Use **Run**. The editor attaches the module breakpoint manager when you first select that tab. At the first entry the main PC is still 105, the counter is 14 and `rA` contains the first operand. Run again to see the second operand at the same entry point.
+2. Open **Extensions** and set a breakpoint at `PRENORM`. Use **Run**. The editor attaches the module breakpoint manager when you first select that tab. At the first entry the main PC is still 105, the counter is 14 and `rA` contains the first operand. Run again to see the second operand at the same entry point.
 3. Set a breakpoint at `FPLUS` in module memory. Continue. Before the addition body runs, inspect **module word `ACC`** and **register `rA`**. The first holds 3 and the second holds 2, both in floating-point representation. The operand order matters for subtraction and division.
 4. Clear the module breakpoints. Use **Tick** to follow the implementation, or **Step** to finish the pending main instruction. When the main PC reaches 106, `rA` holds floating-point 5 (554958848). The tick counter is still 14.
 5. Step through `FIX`. At address 107, before `HLT`, `rA` holds integer 5 and the counter reads 17. Stop here when comparing timings, since halting can also advance time.
@@ -65,7 +65,7 @@ A denotes the accumulator, CI the comparison indicator and OV the overflow toggl
 
 ### Two address spaces, one register bank
 
-[ModuleSettings](../src/MixLib/Modules/Settings/ModuleSettings.cs) enables floating point by default and supplies the filename `floatingpoint.mixal` and a default size of 256 words. The constructor fixes the size for the module’s lifetime. Let N be the configured word count.
+[ModuleSettings](../src/MixLib/Modules/Settings/ModuleSettings.cs) enables the extension module by default and supplies the filename `extensions.mixal` and a default size of 256 words. The constructor fixes the size for the module’s lifetime. Let N be the configured word count.
 
 | Module addresses | Default | Contents |
 |---|---|---|
@@ -119,7 +119,7 @@ By contrast, `FLOT` starts with `JOV OFLO`. With overflow already set it takes t
 
 ## Reading the supplied MIXAL
 
-Follow these landmarks in [floatingpoint.mixal](../src/MixEmul/floatingpoint.mixal). Use labels to find routines after editing the program.
+Follow these landmarks in [extensions.mixal](../src/MixEmul/extensions.mixal). Use labels to find routines after editing the program.
 
 - **`PRENORM` and `NORM`.** `PRENORM` sets `rI3` to 1, extracts the exponent into `rI2`, clears `rX` and shifts the exponent out of `rA`. `NORM` sets `rI3` to 0. They share the code at `N1`. Follow `N2` and `N3` to see a left shift paired with an exponent decrement. `N5` examines the discarded byte, the extension and the parity of the retained byte when deciding whether to round. `EXPUNP` uses `rI3` to distinguish preparation from an arithmetic result.
 - **`FADD` and `FSUB`.** Subtraction negates the incoming right operand and jumps to `FPLUS`. `ORDUV` orders the operands, uses `FU` and `FV` for their fractions and leaves the exponent difference in `rI1`. Watch `SRAX 0,1` align the smaller one. In the 3 + 2 example the difference is zero. Try changing the second `ENTA 3` to `ENTA 128` and compare the shift.

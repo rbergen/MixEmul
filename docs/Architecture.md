@@ -41,7 +41,7 @@ flowchart TD
     fp --- regs
 ```
 
-Both arrows into MixLib are project references. MixLib has no reference back to either caller. `Mix` and `FloatingPointModule` both derive from `ModuleBase` and use the same instruction machinery. The floating-point module has no worker of its own.
+Both arrows into MixLib are project references. MixLib has no reference back to either caller. `Mix` and `FloatingPointModule` both derive from `ModuleBase` and use the same instruction machinery. The extension module has no worker of its own. The public type and the persisted configuration key `FloatingPointMemoryWordCount` retain their historical names. The same module runs every selected instruction, even when no floating-point operations are enabled.
 
 | If you are investigating… | Start here | What to follow |
 |---|---|---|
@@ -57,7 +57,7 @@ Both arrows into MixLib are project references. MixLib has no reference back to 
 [Program](../src/MixEmul/Program.cs) starts the WinForms message loop. The order of operations in the `MixForm` constructor matters.
 
 1. Resolve the settings directory, load and normalize [Configuration](../src/MixEmul/Settings/Configuration.cs), then initialize [RuntimeSettings](../src/MixEmul/Settings/RuntimeSettings.cs). Devices and controls consult settings during construction. The module takes its memory size at construction, which explains the restart requirement in Preferences.
-2. [InstructionSettings](../src/MixEmul/Settings/InstructionSettings.cs) reads [instructions.json](InstructionExtensions.md#configuring-instructions-with-json), constructs a machine with that vocabulary and loads [floatingpoint.mixal](../src/MixEmul/floatingpoint.mixal). A failed configuration or module load leaves a standard machine with the module disabled. Connect the resulting machine to the editors, execution controller, log and device windows. The GUI uses one active machine. Each machine owns its instruction set, registers and pending operations. Several settings, including execution profiling, are process-wide.
+2. [InstructionSettings](../src/MixEmul/Settings/InstructionSettings.cs) reads [instructions.json](InstructionExtensions.md#configuring-instructions-with-json), constructs a machine with that vocabulary and loads [extensions.mixal](../src/MixEmul/extensions.mixal). A failed configuration or module load leaves a standard machine with the module disabled. Connect the resulting machine to the editors, execution controller, log and device windows. The GUI uses one active machine. Each machine owns its instruction set, registers and pending operations. Several settings, including execution profiling, are process-wide.
 3. Load [control.mixal](../src/MixEmul/control.mixal) into the main machine if present. [ProgramLoader](../src/MixEmul/ProgramLoader.cs) checks a relative path in the working directory before falling back to the application directory. When an edited module seems to be ignored, check which copy was loaded.
 
 The programs have different relationships to the machine. Control code uses the **main** PC and can access negative addresses. Floating-point code uses a **second** PC and a separate address space. Switching the selected memory tab changes what you inspect. It does not transfer execution.

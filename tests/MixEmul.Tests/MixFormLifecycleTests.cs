@@ -124,12 +124,13 @@ public class MixFormLifecycleTests
 	});
 
 	[Fact]
-	public Task FloatingEditorUsesModuleAddressBounds() => WithForm(form =>
+	public Task ExtensionEditorUsesModuleAddressBounds() => WithForm(form =>
 	{
 		var tabs = Find<TabControl>(form, "mMemoryTabControl");
 		_ = tabs.Handle;
 		tabs.SelectedIndex = 1;
-		var editor = Find<MemoryEditor>(tabs, "mFloatingPointMemoryEditor");
+		Assert.Equal("Extensions", tabs.SelectedTab.Text);
+		var editor = Find<MemoryEditor>(tabs, "mExtensionMemoryEditor");
 		var symbols = Find<SymbolListView>(form, "mSymbolListView");
 		Assert.Same(editor.Symbols, symbols.Symbols);
 		Assert.Equal(editor.Memory.MinWordIndex, symbols.MemoryMinIndex);
@@ -140,7 +141,7 @@ public class MixFormLifecycleTests
 	});
 
 	[Fact]
-	public Task ResetFromFloatingTabReturnsToSharedMainSymbols() => WithForm(form =>
+	public Task ResetFromExtensionTabReturnsToSharedMainSymbols() => WithForm(form =>
 	{
 		var tabs = Find<TabControl>(form, "mMemoryTabControl");
 		_ = tabs.Handle;
@@ -164,7 +165,7 @@ public class MixFormLifecycleTests
 		step.PerformClick();
 		bool locked = form.ReadOnly && !step.Enabled;
 		tabs.SelectedIndex = 1;
-		var editor = Find<MemoryEditor>(tabs, "mFloatingPointMemoryEditor");
+		var editor = Find<MemoryEditor>(tabs, "mExtensionMemoryEditor");
 		bool newEditorLocked = editor.ReadOnly;
 		var timeout = Stopwatch.StartNew();
 		while (form.ReadOnly && timeout.Elapsed < TimeSpan.FromSeconds(3))
@@ -208,7 +209,7 @@ public class MixFormLifecycleTests
 		var tabs = Find<TabControl>(form, "mMemoryTabControl");
 		_ = tabs.Handle;
 		tabs.SelectedIndex = 1;
-		var editor = Find<MemoryEditor>(tabs, "mFloatingPointMemoryEditor");
+		var editor = Find<MemoryEditor>(tabs, "mExtensionMemoryEditor");
 		Assert.NotNull(editor.Symbols["FLOT"]);
 		Assert.Equal(7, editor.Memory[0].LongValue);
 		File.WriteAllLines(ModuleSettings.FloatingPointProgramFile, [" BADOP", " END 0"]);

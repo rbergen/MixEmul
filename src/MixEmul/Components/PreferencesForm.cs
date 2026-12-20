@@ -29,7 +29,7 @@ namespace MixGui.Components
 		private MixByteCollectionCharTextBox[] loaderCardTextBoxes;
 		private string[] loaderCards;
 		private int deviceReloadInterval;
-		private int? floatingPointMemoryWordCount;
+		private int? extensionMemoryWordCount;
 
 		public PreferencesForm(Configuration configuration, Devices devices, string defaultDirectory)
 		{
@@ -328,16 +328,16 @@ namespace MixGui.Components
 			UpdateDeviceFileControls((DeviceFileComboBoxItem)this.deviceFileSelectionBox.SelectedItem);
 			UpdateTickCountControls((TickCountComboBoxItem)this.tickCountSelectionBox.SelectedItem);
 			UpdateDeviceReloadIntervalControls();
-			this.floatingPointMemoryWordCount = null;
-			UpdateFloatingPointControls();
+			this.extensionMemoryWordCount = null;
+			UpdateExtensionControls();
 
 			LoadLoaderCards(null);
 		}
 
-		private void UpdateFloatingPointControls()
+		private void UpdateExtensionControls()
 		{
-			this.floatingPointMemoryWordCountBox.LongValue = this.floatingPointMemoryWordCount ?? ModuleSettings.FloatingPointMemoryWordCountDefault;
-			this.floatingPointMemoryWordCountDefaultButton.Enabled = this.floatingPointMemoryWordCount != null;
+			this.extensionMemoryWordCountBox.LongValue = this.extensionMemoryWordCount ?? ModuleSettings.FloatingPointMemoryWordCountDefault;
+			this.extensionMemoryWordCountDefaultButton.Enabled = this.extensionMemoryWordCount != null;
 		}
 
 		private void DeviceDirectoryDefaultButton_Click(object sender, EventArgs e)
@@ -415,7 +415,7 @@ namespace MixGui.Components
 		internal bool SavePreferences()
 		{
 			CommitInput(this.tickCountBox);
-			CommitInput(this.floatingPointMemoryWordCountBox);
+			CommitInput(this.extensionMemoryWordCountBox);
 			foreach (var card in this.loaderCardTextBoxes)
 				CommitInput(card);
 
@@ -434,7 +434,7 @@ namespace MixGui.Components
 			this.configuration.ColorProfilingCounts = this.colorProfilingCountsCheckBox.Checked;
 			this.configuration.DeviceFilesDirectory = this.deviceFilesDirectory;
 			this.configuration.DeviceReloadInterval = this.deviceReloadInterval;
-			this.configuration.FloatingPointMemoryWordCount = this.floatingPointMemoryWordCount;
+			this.configuration.FloatingPointMemoryWordCount = this.extensionMemoryWordCount;
 			this.configuration.LoaderCards = this.loaderCards;
 
 			if (BeforeSave?.Invoke(this.configuration) == false)
@@ -487,8 +487,8 @@ namespace MixGui.Components
 			FillTickCountSelectionBox();
 			this.deviceReloadInterval = this.configuration.DeviceReloadInterval;
 			UpdateDeviceReloadIntervalControls();
-			this.floatingPointMemoryWordCount = this.configuration.FloatingPointMemoryWordCount;
-			UpdateFloatingPointControls();
+			this.extensionMemoryWordCount = this.configuration.FloatingPointMemoryWordCount;
+			UpdateExtensionControls();
 			LoadLoaderCards(this.configuration.LoaderCards);
 		}
 
@@ -624,16 +624,16 @@ namespace MixGui.Components
 			this.deviceReloadIntervalDefaultButton.Enabled = true;
 		}
 
-		private void FloatingPointMemoryWordCountDefaultButton_Click(object sender, EventArgs e)
+		private void ExtensionMemoryWordCountDefaultButton_Click(object sender, EventArgs e)
 		{
-			this.floatingPointMemoryWordCount = null;
-			UpdateFloatingPointControls();
+			this.extensionMemoryWordCount = null;
+			UpdateExtensionControls();
 		}
 
-		private void FloatingPointMemoryWordCountBox_ValueChanged(LongValueTextBox source, LongValueTextBox.ValueChangedEventArgs args)
+		private void ExtensionMemoryWordCountBox_ValueChanged(LongValueTextBox source, LongValueTextBox.ValueChangedEventArgs args)
 		{
-			this.floatingPointMemoryWordCount = (int)this.floatingPointMemoryWordCountBox.LongValue;
-			UpdateFloatingPointControls();
+			this.extensionMemoryWordCount = (int)this.extensionMemoryWordCountBox.LongValue;
+			UpdateExtensionControls();
 		}
 
 		/// <summary>

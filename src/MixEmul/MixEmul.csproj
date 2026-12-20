@@ -24,7 +24,7 @@
     <Content Include="bitwise-arithmetic.mixal">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="floatingpoint.mixal">
+    <Content Include="extensions.mixal">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
     <None Include="..\..\docs\Changes.txt" Link="docs\Changes.txt">

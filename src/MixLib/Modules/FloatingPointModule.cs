@@ -9,7 +9,7 @@ namespace MixLib.Modules
 {
 	public class FloatingPointModule : ModuleBase
 	{
-		private const string MyModuleName = "Float";
+		private const string MyModuleName = "Extensions";
 		private const string ExitSymbol = "EXIT";
 
 		private readonly Mix mix;

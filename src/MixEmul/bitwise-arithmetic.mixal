@@ -1,4 +1,4 @@
-* Alternative tail for floatingpoint.mixal. Replace everything from
+* Alternative tail for extensions.mixal. Replace everything from
 * the BITWISE ROUTINES marker through END with this block.
 * Each doubling exposes one bit in OV. The sum of both bits indexes
 * the selected truth table. Only the magnitude of RESULT is replaced.

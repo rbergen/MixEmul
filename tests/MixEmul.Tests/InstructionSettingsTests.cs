@@ -7,11 +7,13 @@ using MixLib.Modules;
 using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using MixGui;
 using MixGui.Components;
 using MixGui.Settings;
 using MixLib;
 using MixLib.Misc;
 using MixLib.Modules.Settings;
+using MixLib.Settings;
 using Xunit;
 
 namespace MixEmul.Tests;
@@ -398,6 +400,117 @@ public class InstructionSettingsTests : IDisposable
 		Assert.NotNull(machine.Memory.Instructions["XOR"]);
 		Assert.Equal(42, machine.Memory[100].LongValue);
 		Assert.Equal("XOR", Assert.Single(this.settings.Discovered).Definition.Mnemonic);
+	}
+
+	[Fact]
+	public void BundledModuleLoadsWithTheShippedSelection()
+	{
+		ModuleSettings.FloatingPointProgramFile = Path.Combine(AppContext.BaseDirectory, "extensions.mixal");
+		Assert.Equal("extensions.mixal", ModuleSettings.FloatingPointProgramFileDefault);
+		using var machine = this.settings.StartMachine(this.log.Add, discover: true);
+		Assert.NotNull(machine.FloatingPointModule);
+		Assert.Empty(this.settings.Discovered);
+		foreach (string name in new[] { "FADD", "FSUB", "FMUL", "FDIV", "FLOT", "FIX", "FCMP" })
+			Assert.NotNull(machine.Memory.Instructions[name]);
+		foreach (string name in new[] { "AND", "OR", "XOR" })
+			Assert.Null(machine.Memory.Instructions[name]);
+	}
+
+	private sealed class EntryBreakpoint : IBreakpointManager
+	{
+		public System.Collections.ICollection Breakpoints => new[] { 0 };
+		public bool IsBreakpointSet(int address) => address == 0;
+	}
+
+	[Fact]
+	public Task CustomOnlyWorkflowSurvivesPersistenceConflictsAndRepair() => UiThread.Run(() =>
+	{
+		const string declaration = "* @INSTRUCTION MAX 5 10 3 A,V A";
+		string[] program = ["MAX CMPA [V]", " JGE EXIT", " LDA [V]", "EXIT HLT 0", " END 0"];
+		this.settings.Save("""{"instructions":[]}""");
+		File.WriteAllLines(ModuleSettings.FloatingPointProgramFile, program);
+		var config = new Configuration();
+		using var machine = this.settings.StartMachine(this.log.Add);
+		Assert.Null(machine.Memory.Instructions["MAX"]);
+		Assert.Null(machine.Memory.Instructions["FADD"]);
+		bool saved = false;
+		using var dialog = new InstructionSettingsForm(this.settings, config,
+			_ => this.settings.Reload(machine, this.log.Add, config.DiscoverInstructionComments, () => true),
+			saved: () => saved = true) { Opacity = 0 };
+		dialog.Show();
+		Application.DoEvents();
+		File.WriteAllLines(ModuleSettings.FloatingPointProgramFile, [declaration, .. program]);
+		Find<CheckBox>(dialog, "discoverInstructions").Checked = true;
+		Find<Button>(dialog, "reloadExtensions").PerformClick();
+		var choices = Find<CheckedListBox>(dialog, "declarations");
+		Assert.Equal("MAX", Assert.Single(choices.Items.Cast<ModuleDeclaration>()).Definition.Mnemonic);
+		CheckProfiledCall(machine);
+		choices.SetItemChecked(0, true);
+		Find<Button>(dialog, "appendDeclarations").PerformClick();
+		Find<Button>(dialog, "saveJson").PerformClick();
+		Assert.True(saved);
+		dialog.Close();
+		string persisted = this.settings.Read();
+		Assert.NotNull(InstructionConfiguration.Parse(persisted)["MAX"]);
+
+		// A conflicting comment must not change the persisted instruction's cost.
+		File.WriteAllLines(ModuleSettings.FloatingPointProgramFile, [declaration.Replace("3 A,V", "7 A,V"), .. program]);
+		using var next = this.settings.StartMachine(this.log.Add, discover: true);
+		Assert.Empty(this.settings.Discovered);
+		Assert.Contains(this.log, line => line.Severity == Severity.Warning && line.Message.Contains("JSON instruction MAX"));
+		CheckProfiledCall(next);
+
+		File.WriteAllText(this.settings.PathForSave, """{"instructions":["HLT"]}""");
+		using var disabled = this.settings.StartMachine(this.log.Add, discover: true);
+		Assert.Null(disabled.FloatingPointModule);
+		Assert.NotNull(disabled.Memory.Instructions["HLT"]);
+		this.settings.Save(this.settings.OpenDocument(), persisted);
+		Assert.Null(disabled.Memory.Instructions["MAX"]);
+		File.WriteAllLines(ModuleSettings.FloatingPointProgramFile, program);
+		using var repaired = this.settings.StartMachine(this.log.Add);
+		CheckProfiledCall(repaired);
+	});
+
+	private static void CheckProfiledCall(Mix machine)
+	{
+		var module = machine.FloatingPointModule;
+		Assert.NotNull(module);
+		Assert.Equal("Extensions", module.ModuleName);
+		Assert.Null(machine.Memory.Instructions["FADD"]);
+		var result = new ProgramLoader(_ => { }, machine.Memory.Instructions).AssembleSource([" MAX 200", " END 0"]);
+		Assert.True(machine.LoadInstructionInstances(result.Instances, result.Symbols));
+		machine.Memory[200].LongValue = 9;
+		machine.Registers.RA.LongValue = 3;
+		machine.Registers.RX.LongValue = 41;
+		module.BreakpointManager = new EntryBreakpoint();
+		bool profiling = ExecutionSettings.ProfilingEnabled;
+		try
+		{
+			ExecutionSettings.ProfilingEnabled = true;
+			for (int i = 0; i < 3; i++)
+				machine.Tick();
+			Assert.Equal(ModuleBase.RunStatus.BreakpointReached, machine.Status);
+			Assert.Equal(ModuleBase.RunMode.Module, machine.Mode);
+			Assert.Equal(0, module.Memory[0].ProfilingExecutionCount);
+			Assert.Equal(0, machine.Memory[0].ProfilingExecutionCount);
+			for (int i = 0; i < 8 && machine.ProgramCounter == 0; i++)
+				machine.Tick();
+			Assert.Equal(1, machine.ProgramCounter);
+			Assert.Equal(9, machine.Registers.RA.LongValue);
+			Assert.Equal(41, machine.Registers.RX.LongValue);
+			Assert.Equal(3, machine.TickCounter);
+			Assert.Equal(3, machine.Memory[0].ProfilingTickCount);
+			Assert.Equal(1, machine.Memory[0].ProfilingExecutionCount);
+			Assert.Equal(1, module.Memory[0].ProfilingExecutionCount);
+			Assert.Equal(2, module.Memory[0].ProfilingTickCount);
+			machine.ResetProfilingCounts();
+			Assert.Equal(0, machine.Memory[0].ProfilingTickCount);
+			Assert.Equal(0, module.Memory[0].ProfilingExecutionCount);
+		}
+		finally
+		{
+			ExecutionSettings.ProfilingEnabled = profiling;
+		}
 	}
 
 	[Fact]
