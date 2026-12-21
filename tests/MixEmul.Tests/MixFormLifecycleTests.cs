@@ -51,6 +51,11 @@ public class MixFormLifecycleTests
 	public Task MainWindowSuppliesMixEmulIconToWindows() => WithForm(form =>
 	{
 		const int WM_GETICON = 0x007F, IconBig = 1, IconSmall = 0;
+		var icon = form.Icon;
+		form.Opacity = 0;
+		form.Show();
+		Application.DoEvents();
+		Assert.Same(icon, form.Icon);
 		Assert.True(form.ShowIcon && form.ShowInTaskbar);
 		Assert.Equal(form.Icon.Handle, SendMessageW(form.Handle, WM_GETICON, IconBig, 0));
 		Assert.NotEqual(0, SendMessageW(form.Handle, WM_GETICON, IconSmall, 0));

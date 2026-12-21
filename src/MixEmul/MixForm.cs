@@ -167,6 +167,16 @@ namespace MixGui
 			LocationChanged += This_LocationChanged;
 		}
 
+		protected override void OnShown(EventArgs e)
+		{
+			// Explorer can keep a generic taskbar icon after a slow startup. Reassigning
+			// the same icon alone is a no-op, so restore it after the window is visible.
+			var applicationIcon = Icon;
+			Icon = null;
+			Icon = applicationIcon;
+			base.OnShown(e);
+		}
+
 		private MemoryEditor ActiveMemoryEditor
 			=> this.memoryTabControl.SelectedTab == this.extensionMemoryTab ? this.extensionMemoryEditor : this.mainMemoryEditor;
 
