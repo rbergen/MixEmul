@@ -258,7 +258,9 @@ public class InstructionSettingsTests : IDisposable
 		int oldWidth = path.Width;
 		var split = Find<SplitContainer>(dialog, "sourceSplit");
 		Assert.Equal(80, split.Panel2.Height);
+		Assert.Equal(0, edit.Top);
 		split.SplitterDistance = 115;
+		Assert.Equal(0, edit.Top);
 		dialog.Size = dialog.MinimumSize;
 		Application.DoEvents();
 		Assert.True(path.Width < oldWidth);
@@ -310,6 +312,9 @@ public class InstructionSettingsTests : IDisposable
 		var editor = Find<RichTextBox>(dialog, "jsonDraft");
 		var choices = Find<CheckedListBox>(dialog, "declarations");
 		Assert.Same(discover.Parent.Parent, reload.Parent.Parent);
+		Assert.IsType<GroupBox>(reload.Parent.Parent);
+		Assert.IsType<GroupBox>(choices.Parent.Parent);
+		Assert.IsType<GroupBox>(Find<Button>(dialog, "openJson").Parent.Parent);
 		Assert.False(choices.Visible);
 		editor.Text = "unsaved draft";
 		discover.Checked = true;

@@ -45,11 +45,11 @@ internal static class SourceDialogLayout
 		var footer = PathRow("Save to:", path, save, DockStyle.Bottom);
 		split.Panel1.Controls.AddRange([listing, draft, footer]);
 		var buttons = new Panel { Dock = DockStyle.Right, Size = new Size(width + ColumnGap + RightMargin, resultsHeight) };
-		int top = resultsHeight - stackHeight;
+		int top = 0;
 		foreach (var button in actions)
 		{
 			button.Location = new Point(ColumnGap, top);
-			button.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+			button.Anchor = AnchorStyles.Top | AnchorStyles.Right;
 			buttons.Controls.Add(button);
 			top += ButtonHeight + ButtonGap;
 		}

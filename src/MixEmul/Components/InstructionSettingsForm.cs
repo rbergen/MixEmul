@@ -27,7 +27,7 @@ internal sealed class InstructionSettingsForm : Form
 	private readonly HorizontalSplitContainer sections = new()
 	{
 		Name = "instructionSections", Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1,
-		Size = new Size(568, 480), SplitterDistance = 104, Panel1MinSize = 60, Panel2MinSize = 244
+		Size = new Size(568, 480), SplitterDistance = 104, Panel1MinSize = 60, Panel2MinSize = 252
 	};
 	private readonly TextBox modulePath = FileBox("modulePath");
 	private readonly Panel declarations = new() { Dock = DockStyle.Fill, Padding = new Padding(8, 0, RightMargin, ButtonGap) };
@@ -49,7 +49,8 @@ internal sealed class InstructionSettingsForm : Form
 		StartPosition = FormStartPosition.CenterParent;
 		MinimizeBox = false;
 		ShowInTaskbar = false;
-		ClientSize = new Size(568, 564);
+		ClientSize = new Size(568, 584);
+		Padding = new Padding(5, 5, 5, 0);
 		MinimumSize = new Size(400, 500);
 		var strip = new StatusStrip();
 		strip.Items.Add(this.status);
@@ -79,9 +80,9 @@ internal sealed class InstructionSettingsForm : Form
 
 		var open = ActionButton("openJson", "&Open...");
 		open.Click += (_, _) => OpenFile();
-		this.sections.Panel1.Controls.AddRange([this.declarations, Heading("Instructions identified in module comments")]);
-		this.sections.Panel2.Controls.AddRange([split, PathRow("Source:", this.sourcePath, open, DockStyle.Top),
-			Heading("Persisted instruction definitions (JSON)")]);
+		this.sections.Panel1.Controls.Add(Section("Instructions identified in module comments", this.declarations));
+		this.sections.Panel2.Controls.Add(Section("Persisted instruction definitions (JSON)", split,
+			PathRow("Source:", this.sourcePath, open, DockStyle.Top)));
 		Controls.AddRange([this.sections, strip, CreateModuleRow(configuration, reload)]);
 		AddDeclarationControls();
 		RefreshDeclarations();
@@ -160,11 +161,12 @@ internal sealed class InstructionSettingsForm : Form
 		}
 	}
 
-	private static Label Heading(string text) => new()
+	private static GroupBox Section(string title, params Control[] controls)
 	{
-		Text = text, Dock = DockStyle.Top, Height = 24, Padding = new Padding(8, 0, 0, 0),
-		TextAlign = ContentAlignment.MiddleLeft
-	};
+		var group = new GroupBox { Text = title, Dock = DockStyle.Fill, Padding = new Padding(5) };
+		group.Controls.AddRange(controls);
+		return group;
+	}
 
 	private string statusMessage;
 
@@ -177,7 +179,6 @@ internal sealed class InstructionSettingsForm : Form
 
 	private Control CreateModuleRow(Configuration configuration, Func<IWin32Window, bool> reload)
 	{
-		var row = new Panel { Dock = DockStyle.Top, Height = 8 + ButtonHeight * 2 + ButtonGap, Padding = new Padding(0, 8, 0, 0) };
 		var options = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 0, 0, 0) };
 		this.discover.Checked = configuration.DiscoverInstructionComments;
 		var help = new CommentLabel(this.discover);
@@ -189,7 +190,9 @@ internal sealed class InstructionSettingsForm : Form
 		var reloadButton = ActionButton("reloadExtensions", "&Reload");
 		reloadButton.Enabled = reload != null;
 		options.Controls.AddRange([help, this.discover]);
-		row.Controls.AddRange([options, PathRow("Module:", this.modulePath, reloadButton, DockStyle.Top)]);
+		var row = Section("Extension module (MIXAL)", options, PathRow("Source:", this.modulePath, reloadButton, DockStyle.Top));
+		row.Dock = DockStyle.Top;
+		row.Height = Font.Height + row.Padding.Vertical + ButtonHeight * 2 + ButtonGap;
 		this.discover.TabIndex = 0;
 		help.TabIndex = 1;
 		this.discover.CheckedChanged += (_, _) =>
