@@ -189,7 +189,7 @@ namespace MixLib
 			this.currentInstructionTicksLeft = 0;
 		}
 
-		/// <summary>Replace the idle module and reset main memory only if the instruction mapping changed.</summary>
+		/// <summary>Replace the idle module and reinterpret existing words under the new definitions.</summary>
 		public bool ReloadExtensions(InstructionSet instructions, InstructionInstanceBase[] instances, SymbolCollection symbols)
 		{
 			ArgumentNullException.ThrowIfNull(instructions);
@@ -201,8 +201,14 @@ namespace MixLib
 
 			if (!this.fullMemory.Instructions.HasSameExtensions(instructions))
 			{
+				// A paused instruction can keep its remaining ticks only if its cost still applies.
+				if (this.currentInstructionTicksLeft > 0 && this.currentInstructionAddress == ProgramCounter && PendingMove == null)
+				{
+					var word = Memory[ProgramCounter];
+					if (Memory.Instructions.GetInstruction(word)?.TickCount != instructions.GetInstruction(word)?.TickCount)
+						ClearInstructionState();
+				}
 				this.fullMemory.Instructions = instructions;
-				Reset();
 			}
 			return true;
 		}

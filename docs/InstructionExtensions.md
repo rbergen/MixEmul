@@ -114,7 +114,7 @@ Separate resources with commas without spaces. A dash means no resources in that
 ### Try the comment workflow
 
 1. Use the supplied `extensions.mixal` unchanged to try `FSQRT`. To try `XOR` as well, add `* @INSTRUCTION XOR` on its own line.
-2. Select the Instruction extensions option in the Tools menu and check ‘Process instruction comments’. Click the ‘instruction comments’ link to view the format and copy examples without changing the setting. This option starts off and is saved with the GUI preferences on exit, independently of the JSON file. Click Reload on the right while idle. Reload preserves unsaved JSON edits. The switch is applied on the next module load. Accepting a changed instruction set resets the main machine, so save any work you need first.
+2. Select the Instruction extensions option in the Tools menu and check ‘Process instruction comments’. Click the ‘instruction comments’ link to view the format and copy examples without changing the setting. This option starts off and is saved with the GUI preferences on exit, independently of the JSON file. The list appears immediately and shows instructions identified on the last successful module load. Edit the MIXAL file shown next to Reload, then click Reload while idle to process its comments. Open applies only to the JSON section. Reload preserves unsaved JSON edits.
 3. Assemble and run the [square-root example](ExtensionContract.md#fsqrt-in-mixal) or the [XOR example](#configuring-instructions-with-json). To try another custom operation, add the `MAX` comment and routine from the [worked example](ExtensionContract.md) before the module’s final `END`. Reuse its existing `EXIT` label.
 4. Select the Instruction extensions option in the Tools menu. Check the accepted declarations you want to keep. Choose ‘Add to JSON’. Review the updated preview. This step validates the complete candidate and leaves the file untouched. If an entry conflicts with a pending JSON edit, resolve it before retrying.
 5. Choose Save, then restart MixEmul. Remove the persisted comments or turn discovery off. If discovery remains enabled and the comment is still present, the log reports a warning and JSON takes precedence. Leave the routine itself in the MIXAL file.
@@ -151,12 +151,12 @@ flowchart TD
 | Missing or out-of-range entry for a selected instruction | Reject the candidate image. Require a valid shared `EXIT`. Do not require unselected entry points |
 | Failed module reload | Retain the previous image, active definitions and loaded program together |
 | Reload while running or paused inside a call | Require completion or explicit abandonment first |
-| Successful reload with changed definitions | Invalidate programs assembled for the old mapping and require reassembly. Account for control code, edited words, listings and disassembly caches too |
+| Successful reload with changed definitions | Warn before applying the new mapping. Keep main and control memory intact and use the new definitions for execution, display, search and assembly. |
 | Implementation-only reload | Retain the main program if the active definition set is identical. Rebind module symbols and review address-based breakpoints |
 
 A reload starts from the **startup JSON snapshot**, then adds comments from the current module source. Never merge into the previous comment set. Removing a development comment must remove its claim on the next successful reload. Saving a newer JSON file during that session must not change this rule.
 
-**Reload versus Reset.** Reload retains the main program if the accepted definitions are identical, even if their source order changes. It clears the module’s address breakpoints and history. Declining a reset or failing to load the module leaves the working machine unchanged. An explicit GUI Reset always clears the main program and module image before reloading. A failed Reset can therefore leave module memory empty. Neither command reads pending JSON changes.
+**Reload versus Reset.** Reload preserves the main program, registers, timing and main breakpoints. A word may now denote a different instruction or become invalid. Check the disassembly before resuming. It clears the module’s address breakpoints and history. Declining a change or failing to load the module leaves the working machine unchanged. An explicit GUI Reset always clears the main program and module image before reloading. A failed Reset can therefore leave module memory empty. Neither command reads pending JSON changes.
 
 ## Implementation guide
 

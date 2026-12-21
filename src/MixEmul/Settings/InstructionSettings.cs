@@ -45,26 +45,36 @@ internal sealed class InstructionSettings(string directory)
 	private InstructionSet startup;
 	public IReadOnlyList<ModuleDeclaration> Discovered { get; private set; } = [];
 
-	public bool Reload(Mix machine, Action<LogLine> log, bool discover, Func<bool> confirmReset)
+	public string ModulePath { get; private set; }
+	public bool CommentsProcessed { get; private set; }
+
+	private void RecordModule(ProgramLoader.ModuleImage image)
+	{
+		ModulePath = image?.SourcePath;
+		CommentsProcessed = image?.Declarations != null;
+		Discovered = image?.Declarations?.Accepted ?? [];
+	}
+
+	public bool Reload(Mix machine, Action<LogLine> log, bool discover, Func<bool> confirmChange)
 	{
 		if (this.startup == null || machine.IsExecuting || machine.Mode == ModuleBase.RunMode.Module)
 			return false;
 
 		var loader = new ProgramLoader(log);
 		var image = loader.PrepareModule(ModuleSettings.ExtensionProgramFile, this.startup, discover);
-		if (image == null || (!machine.Memory.Instructions.HasSameExtensions(image.Instructions) && !confirmReset()))
+		if (image == null || (!machine.Memory.Instructions.HasSameExtensions(image.Instructions) && !confirmChange()))
 			return false;
 		if (!machine.ReloadExtensions(image.Instructions, image.Program.Instances, image.Program.Symbols))
 			return false;
 
-		Discovered = image.Declarations?.Accepted ?? [];
+		RecordModule(image);
 		return true;
 	}
 
 	public Mix StartMachine(Action<LogLine> log, bool discover = false)
 	{
 		this.startup = null;
-		Discovered = [];
+		RecordModule(null);
 		if (ModuleSettings.ExtensionModuleEnabled)
 		{
 			try
@@ -78,7 +88,7 @@ internal sealed class InstructionSettings(string directory)
 					if (loader.Load(machine.ExtensionModule, image.Program, "extension module"))
 					{
 						this.startup = instructions;
-						Discovered = image.Declarations?.Accepted ?? [];
+						RecordModule(image);
 						return machine;
 					}
 

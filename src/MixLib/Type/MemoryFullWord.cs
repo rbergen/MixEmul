@@ -5,7 +5,7 @@ namespace MixLib.Type
 {
 	public class MemoryFullWord : FullWord, IMemoryFullWord
 	{
-		public InstructionSet Instructions { get; internal init; } = InstructionSet.Instance;
+		public InstructionSet Instructions { get; internal set; } = InstructionSet.Instance;
 
 		public int Index { get; private set; }
 		public string SourceLine { get; set; }

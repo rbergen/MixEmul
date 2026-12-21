@@ -36,11 +36,12 @@ internal sealed class ProgramLoader(Action<LogLine> log, InstructionSet instruct
 		}
 	}
 
-	public sealed record ModuleImage(InstructionSet Instructions, ModuleDeclarations Declarations, AssemblyResult Program);
+	public sealed record ModuleImage(string SourcePath, InstructionSet Instructions, ModuleDeclarations Declarations, AssemblyResult Program);
 
 	public ModuleImage PrepareModule(string path, InstructionSet startup, bool discover)
 	{
-		var lines = ReadSource(ResolveModulePath(path));
+		path = ResolveModulePath(path);
+		var lines = ReadSource(path);
 		if (lines == null)
 			return null;
 
@@ -61,7 +62,7 @@ internal sealed class ProgramLoader(Action<LogLine> log, InstructionSet instruct
 
 		var program = Assembler.Assemble(lines, InstructionSet.ExtensionModule);
 		if (program.Instances != null)
-			return new ModuleImage(declarations?.Instructions ?? startup, declarations, program);
+			return new ModuleImage(Path.GetFullPath(path), declarations?.Instructions ?? startup, declarations, program);
 
 		ReportFailure(program, "extension module");
 		return null;

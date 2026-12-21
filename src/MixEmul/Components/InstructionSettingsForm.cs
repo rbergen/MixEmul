@@ -24,7 +24,13 @@ internal sealed class InstructionSettingsForm : Form
 	private readonly Button edit = ActionButton("editJson", "&Edit");
 	private readonly Button append = ActionButton("appendDeclarations", "&Add to JSON");
 	private readonly CheckedListBox choices = new() { Name = "declarations", Dock = DockStyle.Fill, CheckOnClick = true, BorderStyle = BorderStyle.FixedSingle, IntegralHeight = false };
-	private readonly Panel declarations = new() { Dock = DockStyle.Top, Height = 80, Padding = new Padding(8, 0, RightMargin, ButtonGap) };
+	private readonly HorizontalSplitContainer sections = new()
+	{
+		Name = "instructionSections", Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1,
+		Size = new Size(568, 480), SplitterDistance = 104, Panel1MinSize = 60, Panel2MinSize = 244
+	};
+	private readonly TextBox modulePath = FileBox("modulePath");
+	private readonly Panel declarations = new() { Dock = DockStyle.Fill, Padding = new Padding(8, 0, RightMargin, ButtonGap) };
 	private readonly TextBox sourcePath = FileBox("sourcePath");
 	private SourceDocument destination;
 	private string loadedJson = string.Empty;
@@ -43,8 +49,8 @@ internal sealed class InstructionSettingsForm : Form
 		StartPosition = FormStartPosition.CenterParent;
 		MinimizeBox = false;
 		ShowInTaskbar = false;
-		ClientSize = new Size(568, 465);
-		MinimumSize = new Size(400, 420);
+		ClientSize = new Size(568, 564);
+		MinimumSize = new Size(400, 500);
 		var strip = new StatusStrip();
 		strip.Items.Add(this.status);
 		this.listing = new NumberedSource(this.preview);
@@ -59,8 +65,8 @@ internal sealed class InstructionSettingsForm : Form
 		this.draft.BindFindings(this.findings, () =>
 		{
 			var errors = InstructionJsonView.ValidateDraft(this.draft.Input.Text);
-			this.status.Text = errors.Count == 0 ? "No errors. Click Confirm to review changes."
-				: $"Editing JSON. Errors found: {errors.Count}.";
+			RefreshStatus(errors.Count == 0 ? "No errors. Click Confirm to review changes."
+				: $"Editing JSON. Errors found: {errors.Count}.");
 			return errors;
 		});
 		this.findings.SelectionChanged += (_, args) =>
@@ -73,9 +79,13 @@ internal sealed class InstructionSettingsForm : Form
 
 		var open = ActionButton("openJson", "&Open...");
 		open.Click += (_, _) => OpenFile();
-		Controls.AddRange([split, strip, this.declarations, PathRow("Source:", this.sourcePath, open, DockStyle.Top), CreateModuleRow(configuration, reload)]);
+		this.sections.Panel1.Controls.AddRange([this.declarations, Heading("Instructions identified in module comments")]);
+		this.sections.Panel2.Controls.AddRange([split, PathRow("Source:", this.sourcePath, open, DockStyle.Top),
+			Heading("Persisted instruction definitions (JSON)")]);
+		Controls.AddRange([this.sections, strip, CreateModuleRow(configuration, reload)]);
 		AddDeclarationControls();
 		RefreshDeclarations();
+		this.modulePath.SizeChanged += (_, _) => this.modulePath.ScrollToCaret();
 		this.save.Enabled = false;
 		this.edit.Click += (_, _) => ToggleEdit();
 		this.save.Click += (_, _) => TryAction(() =>
@@ -150,9 +160,25 @@ internal sealed class InstructionSettingsForm : Form
 		}
 	}
 
+	private static Label Heading(string text) => new()
+	{
+		Text = text, Dock = DockStyle.Top, Height = 24, Padding = new Padding(8, 0, 0, 0),
+		TextAlign = ContentAlignment.MiddleLeft
+	};
+
+	private string statusMessage;
+
+	private void RefreshStatus(string message = null)
+	{
+		this.statusMessage = message ?? this.statusMessage;
+		this.status.Text = this.discover.Checked != this.settings.CommentsProcessed
+			? "Reload module code to apply." : this.statusMessage;
+	}
+
 	private Control CreateModuleRow(Configuration configuration, Func<IWin32Window, bool> reload)
 	{
-		var row = new Panel { Dock = DockStyle.Top, Height = ButtonHeight + ButtonGap + 8, Padding = new Padding(8, 8, RightMargin, ButtonGap) };
+		var row = new Panel { Dock = DockStyle.Top, Height = 8 + ButtonHeight * 2 + ButtonGap, Padding = new Padding(0, 8, 0, 0) };
+		var options = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 0, 0, 0) };
 		this.discover.Checked = configuration.DiscoverInstructionComments;
 		var help = new CommentLabel(this.discover);
 		help.LinkClicked += (_, _) =>
@@ -161,25 +187,26 @@ internal sealed class InstructionSettingsForm : Form
 			dialog.ShowDialog(this);
 		};
 		var reloadButton = ActionButton("reloadExtensions", "&Reload");
-		reloadButton.Dock = DockStyle.Right;
 		reloadButton.Enabled = reload != null;
-		row.Controls.AddRange([help, this.discover, reloadButton]);
+		options.Controls.AddRange([help, this.discover]);
+		row.Controls.AddRange([options, PathRow("Module:", this.modulePath, reloadButton, DockStyle.Top)]);
 		this.discover.TabIndex = 0;
 		help.TabIndex = 1;
 		this.discover.CheckedChanged += (_, _) =>
 		{
 			configuration.DiscoverInstructionComments = this.discover.Checked;
-			this.status.Text = "Discovery preference changed. It applies on the next module load.";
+			RefreshDeclarations();
+			RefreshStatus();
 		};
 		reloadButton.Click += (_, _) =>
 		{
 			if (!reload(this))
 			{
-				this.status.Text = "Module unchanged. Check the log for errors.";
+				RefreshStatus("Module unchanged.");
 				return;
 			}
 			RefreshDeclarations();
-			this.status.Text = $"Module reloaded. Declarations discovered: {this.choices.Items.Count}.";
+			RefreshStatus($"Module reloaded. Instructions identified in comments: {this.choices.Items.Count}.");
 		};
 		return row;
 	}
@@ -208,7 +235,10 @@ internal sealed class InstructionSettingsForm : Form
 		this.choices.Items.Clear();
 		foreach (var declaration in this.settings.Discovered)
 			this.choices.Items.Add(declaration);
-		this.declarations.Visible = this.choices.Items.Count > 0;
+		this.modulePath.Text = this.settings.ModulePath ?? "No module loaded";
+		this.modulePath.SelectionStart = this.modulePath.TextLength;
+		this.modulePath.ScrollToCaret();
+		this.sections.Panel1Collapsed = !this.discover.Checked;
 		this.append.Enabled = false;
 	}
 
@@ -271,7 +301,7 @@ internal sealed class InstructionSettingsForm : Form
 		this.draft.Input.Select(this.draft.Input.SelectionStart, 0);
 		if (selectFinding)
 			this.draft.SelectFinding(finding);
-		this.status.Text = "Editing JSON. Click Confirm to check your changes.";
+		RefreshStatus("Editing JSON. Click Confirm to check your changes.");
 	}
 
 	private void ParseDraft()
@@ -286,8 +316,8 @@ internal sealed class InstructionSettingsForm : Form
 		this.valid = !errors.ContainsErrors;
 		this.save.Enabled = this.valid && this.destination != null && this.draft.Input.Text != this.destination.Text;
 		this.append.Enabled = this.valid && this.choices.CheckedItems.Count > 0;
-		this.status.Text = this.valid ? (this.save.Enabled ? "No errors. Saved changes take effect after restart." : "No changes to save.")
-			: $"Showing {errors.Count} error{(errors.Count == 1 ? "" : "s")}. Select an error to locate it.";
+		RefreshStatus(this.valid ? (this.save.Enabled ? "No errors. Saved changes take effect after restart." : "No changes to save.")
+			: $"Showing {errors.Count} error{(errors.Count == 1 ? "" : "s")}. Select an error to locate it.");
 	}
 
 	private void TryAction(Action action)

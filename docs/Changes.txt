@@ -12,7 +12,7 @@ x: Bugfix
 0.7.0.0 (unreleased)
 ! Extract the complete package into a new folder. Back up any changes to floatingpoint.mixal. The new extensions.mixal replaces it and uses a different calling convention. Port custom routines before using them with this version.
 ! The extension module now defaults to 320 program words. Existing memory size preferences are retained. If you explicitly set 200 or 256 words, restore the default in Preferences and restart.
-! Changing the active instruction set on Reload requires a reset and reassembly of the main program. Save your source first. Saving instructions.json takes effect on restart. Reset does not apply pending JSON changes.
+! Reload preserves MIX memory and registers. Changed instruction definitions may invalidate existing instructions or change how a loaded program behaves. Saving instructions.json takes effect on restart. Reset does not apply pending JSON changes.
 ! MixLib users should update references to ExtensionModule, Mix.ExtensionModule, SetExtensionModuleEnabled and the renamed ModuleSettings properties. FieldSpec.FloatingPoint was removed. Use the instruction set for the target memory to decode a word.
 + Define instructions in MIXAL with @INSTRUCTION comments or in instructions.json. Inspect, edit and validate the configuration in the Instruction extensions window. Reload the module while idle and save selected declarations to JSON.
 + The seven floating-point operations remain enabled by default. AND, OR and XOR are available individually. The module supplies a NAND implementation and the package includes an alternative in bitwise-arithmetic.mixal.

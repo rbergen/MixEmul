@@ -45,7 +45,7 @@ namespace MixGui
 		private ToolStripButton detachToolStripButton;
 		private ToolStripButton resetToolStripButton;
 		private ToolStripButton teletypeToolStripButton;
-		private SplitContainer splitContainer;
+		private HorizontalSplitContainer splitContainer;
 		private GroupBox memoryGroup;
 		private MemoryEditor mainMemoryEditor;
 		private GroupBox registersGroup;
@@ -125,7 +125,7 @@ namespace MixGui
 			this.modeCycleButton = new ToolStripCycleButton(this.components);
 			this.statusToolStripStatusLabel = new ToolStripStatusLabel();
 			this.toolStripStatusLabel = new ToolStripStatusLabel();
-			this.splitContainer = new SplitContainer();
+			this.splitContainer = new HorizontalSplitContainer();
 			this.memoryGroup = new GroupBox();
 			this.memoryTabControl = new TabControl();
 			this.mainMemoryTab = new TabPage();
@@ -552,7 +552,6 @@ namespace MixGui
 			this.splitContainer.FixedPanel = FixedPanel.Panel2;
 			this.splitContainer.Location = new Point(0, 0);
 			this.splitContainer.Name = "mSplitContainer";
-			this.splitContainer.Orientation = Orientation.Horizontal;
 			//
 			// mSplitContainer.Panel1
 			//

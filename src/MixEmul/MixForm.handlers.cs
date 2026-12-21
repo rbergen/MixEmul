@@ -202,12 +202,12 @@ namespace MixGui
 
 			var previous = this.mix.Memory.Instructions;
 			if (!this.instructionSettings.Reload(this.mix, this.logListView.AddLogLine, this.configuration.DiscoverInstructionComments,
-				() => MessageBox.Show(owner, "The instruction set has changed. Reset the machine and clear the main program? You will need to reassemble it.",
+				() => MessageBox.Show(owner, "Changing instruction definitions may invalidate instructions in memory or change how a loaded program behaves. Reload the module?",
 					"Reload instruction module", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes))
 				return false;
 
 			if (this.mix.Memory.Instructions != previous)
-				RefreshAfterReset();
+				this.programLoader = new ProgramLoader(this.logListView.AddLogLine, this.mix.Memory.Instructions);
 
 			RefreshModuleEditor();
 			RefreshMachineView();

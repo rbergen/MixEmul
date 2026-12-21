@@ -9,7 +9,20 @@ namespace MixLib
 {
 	public class Memory(int minIndex, int maxIndex) : IMemory, IEnumerable
 	{
-		public InstructionSet Instructions { get; internal set; } = InstructionSet.Instance;
+		public InstructionSet Instructions
+		{
+			get;
+			internal set
+			{
+				lock (this.syncLock)
+				{
+					field = value;
+					// Instruction searches decode the stored words directly.
+					foreach (var word in this.words.Values)
+						word.Instructions = value;
+				}
+			}
+		} = InstructionSet.Instance;
 
 		public static readonly FieldSpec DefaultFieldSpec = new(0, 5);
 

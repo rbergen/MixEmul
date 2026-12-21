@@ -36,10 +36,10 @@ internal static class SourceDialogLayout
 		int width = actions[0].Width;
 		int stackHeight = actions.Length * (ButtonHeight + ButtonGap) - ButtonGap + 1;
 		int resultsHeight = System.Math.Max(80, stackHeight);
-		var split = new SplitContainer
+		var split = new HorizontalSplitContainer
 		{
-			Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, FixedPanel = FixedPanel.Panel2,
-			Size = new Size(568, 400), SplitterWidth = 8, SplitterDistance = 400 - 8 - resultsHeight,
+			Name = "sourceSplit", Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel2,
+			Size = new Size(568, 400), SplitterDistance = 400 - HorizontalSplitContainer.DividerHeight - resultsHeight,
 			Panel1MinSize = 100, Panel2MinSize = resultsHeight, TabStop = false
 		};
 		var footer = PathRow("Save to:", path, save, DockStyle.Bottom);

@@ -207,7 +207,7 @@ public class InstructionSettingsTests : IDisposable
 		Assert.Equal(open.Size, reload.Size);
 		Assert.Equal(open.Size, edit.Size);
 		Assert.Equal(open.PointToScreen(default).X, edit.PointToScreen(default).X);
-		Assert.Equal(5, open.PointToScreen(default).Y - reload.PointToScreen(default).Y - reload.Height);
+		Assert.True(open.PointToScreen(default).Y > reload.PointToScreen(default).Y + reload.Height);
 		Assert.Equal(open.PointToScreen(default).X, reload.PointToScreen(default).X);
 		Assert.StartsWith("{", source.Text);
 		var list = Find<ListView>(dialog, "mFindingsListView");
@@ -256,7 +256,7 @@ public class InstructionSettingsTests : IDisposable
 		Assert.False(save.Enabled);
 		Assert.Empty(list.Items);
 		int oldWidth = path.Width;
-		var split = dialog.Controls.OfType<SplitContainer>().Single();
+		var split = Find<SplitContainer>(dialog, "sourceSplit");
 		Assert.Equal(80, split.Panel2.Height);
 		split.SplitterDistance = 115;
 		dialog.Size = dialog.MinimumSize;
@@ -309,10 +309,24 @@ public class InstructionSettingsTests : IDisposable
 		Find<Button>(dialog, "editJson").PerformClick();
 		var editor = Find<RichTextBox>(dialog, "jsonDraft");
 		var choices = Find<CheckedListBox>(dialog, "declarations");
-		Assert.Same(discover.Parent, reload.Parent);
+		Assert.Same(discover.Parent.Parent, reload.Parent.Parent);
 		Assert.False(choices.Visible);
 		editor.Text = "unsaved draft";
 		discover.Checked = true;
+		Assert.True(choices.Visible);
+		Assert.Empty(choices.Items);
+		var sections = Find<SplitContainer>(dialog, "instructionSections");
+		sections.SplitterDistance = 180;
+		dialog.Size = dialog.MinimumSize;
+		Application.DoEvents();
+		Assert.True(sections.Panel2.Height >= sections.Panel2MinSize);
+		var close = Find<Button>(dialog, "close");
+		Assert.True(close.PointToScreen(default).Y + close.Height <= dialog.Controls.OfType<StatusStrip>().Single().PointToScreen(default).Y);
+		var modulePath = Find<TextBox>(dialog, "modulePath");
+		Assert.True(modulePath.ReadOnly);
+		Assert.Equal(ModuleSettings.ExtensionProgramFile, modulePath.Text);
+		var status = Assert.Single(dialog.Controls.OfType<StatusStrip>()).Items[0];
+		Assert.Equal("Reload module code to apply.", status.Text);
 		configuration.Save(this.directory.FullName);
 		Assert.True(Configuration.Load(this.directory.FullName).DiscoverInstructionComments);
 		reload.PerformClick();
@@ -322,6 +336,7 @@ public class InstructionSettingsTests : IDisposable
 		Assert.Equal("unsaved draft", editor.Text);
 
 		discover.Checked = false;
+		Assert.False(choices.Visible);
 		reload.PerformClick();
 		Assert.False(choices.Visible);
 		Assert.Null(machine.Memory.Instructions["XOR"]);
@@ -335,7 +350,7 @@ public class InstructionSettingsTests : IDisposable
 		this.settings.Save("""{"instructions":["FIX"]}""");
 		WriteModule("* @INSTRUCTION XOR", "* @INSTRUCTION MAX 5 8 2 A,V A");
 		using var first = this.settings.StartMachine(this.log.Add, discover: true);
-		using var dialog = new InstructionSettingsForm(this.settings, new Configuration(), null, confirmDiscard: () => true) { ShowInTaskbar = false, Opacity = 0 };
+		using var dialog = new InstructionSettingsForm(this.settings, new Configuration { DiscoverInstructionComments = true }, null, confirmDiscard: () => true) { ShowInTaskbar = false, Opacity = 0 };
 		dialog.Show();
 		Application.DoEvents();
 		var choices = Find<CheckedListBox>(dialog, "declarations");
@@ -373,7 +388,7 @@ public class InstructionSettingsTests : IDisposable
 		Assert.Same(original, machine.Memory.Instructions);
 		Assert.Equal(71, retained.LongValue);
 		Assert.True(this.settings.Reload(machine, this.log.Add, true, () => true));
-		Assert.Equal(0, retained.LongValue);
+		Assert.Equal(71, retained.LongValue);
 		Assert.Same(machine.Memory.Instructions, retained.Instructions);
 		Assert.Null(retained.Instructions["XOR"]);
 		Assert.NotNull(retained.Instructions["FIX"]);
@@ -581,6 +596,39 @@ public class InstructionSettingsTests : IDisposable
 		Assert.Null(machine.ExtensionModule);
 		Assert.Null(machine.Memory.Instructions["XOR"]);
 		Assert.Empty(this.settings.Discovered);
+	}
+
+	[Fact]
+	public void ReloadReinterpretsExistingProgramAndSearchWithoutChangingMachineState()
+	{
+		this.settings.Save("""{"instructions":[]}""");
+		WriteModule("* @INSTRUCTION MAX 5 10 3 A,V A");
+		using var machine = this.settings.StartMachine(this.log.Add, discover: true);
+		var program = Assembler.Assemble([" NOP", " MAX 200", " END 0"], machine.Memory.Instructions);
+		Assert.True(machine.LoadInstructionInstances(program.Instances, program.Symbols));
+		machine.Tick();
+		Assert.Equal(1, machine.ProgramCounter);
+		machine.Registers.RA.LongValue = 73;
+		var word = machine.Memory[1];
+		var value = word.LongValue;
+		var ticks = machine.TickCounter;
+		var search = new MixLib.Type.SearchParameters { SearchFields = MixLib.Type.FieldTypes.Instruction, SearchText = "MAX" };
+		Assert.Equal(1, machine.Memory.FindMatch(search).WordIndex);
+		Assert.True(this.settings.Reload(machine, this.log.Add, false, () => true));
+		Assert.Equal(value, word.LongValue);
+		Assert.Null(word.Instructions.Decode(word));
+		Assert.Null(machine.Memory.FindMatch(search));
+		Assert.Equal(73, machine.Registers.RA.LongValue);
+		Assert.Equal(1, machine.ProgramCounter);
+		Assert.Equal(ticks, machine.TickCounter);
+		Assert.True(this.settings.Reload(machine, this.log.Add, true, () => true));
+		Assert.Equal(1, machine.Memory.FindMatch(search).WordIndex);
+
+		machine.Tick();
+		WriteModule("* @INSTRUCTION MAX 5 10 1 A,V A");
+		Assert.True(this.settings.Reload(machine, this.log.Add, true, () => true));
+		machine.Tick();
+		Assert.Equal(ModuleBase.RunMode.Module, machine.Mode);
 	}
 
 	[Fact]
