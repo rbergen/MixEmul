@@ -67,7 +67,7 @@ namespace MixGui.Components
 			CancelButton = close;
 			this.loadButton.DialogResult = DialogResult.OK;
 			var split = CreateSplit(this.sourceControl, this.draft, this.findingListView,
-				this.pathBox, this.saveButton, this.editButton, this.loadButton, this.exportButton, close);
+				this.pathBox, this.saveButton, close, this.editButton, this.loadButton, this.exportButton);
 			Controls.AddRange([split, strip]);
 			this.saveButton.Enabled = false;
 			this.saveButton.Click += (_, _) => SaveSource();

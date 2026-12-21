@@ -57,10 +57,11 @@ public class AssemblyDialogTests : IDisposable
 		dialog.Size = dialog.MinimumSize;
 		Application.DoEvents();
 		Assert.True(draft.Height >= split.Panel1MinSize - 30);
-		Assert.True(edit.Top >= 0);
-		Assert.True(close.Bottom <= close.Parent.ClientSize.Height);
+		Assert.Equal(0, edit.Top);
+		Assert.Equal(close.Parent.ClientSize.Height - 1, close.Bottom);
+		Assert.True(close.Top >= export.Bottom + 5);
 		int previous = edit.Top;
-		foreach (var button in new[] { edit, load, export, close })
+		foreach (var button in new[] { edit, load, export })
 		{
 			Assert.Equal(edit.Size, button.Size);
 			Assert.Equal(previous, button.Top);

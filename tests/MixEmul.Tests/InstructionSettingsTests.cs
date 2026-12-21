@@ -259,7 +259,10 @@ public class InstructionSettingsTests : IDisposable
 		var split = Find<SplitContainer>(dialog, "sourceSplit");
 		Assert.Equal(80, split.Panel2.Height);
 		Assert.Equal(0, edit.Top);
+		var close = Find<Button>(dialog, "close");
+		Assert.Equal(close.Parent.ClientSize.Height - 1, close.Bottom);
 		split.SplitterDistance = 115;
+		Assert.Equal(close.Parent.ClientSize.Height - 1, close.Bottom);
 		Assert.Equal(0, edit.Top);
 		dialog.Size = dialog.MinimumSize;
 		Application.DoEvents();

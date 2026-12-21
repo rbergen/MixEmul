@@ -31,10 +31,10 @@ internal static class SourceDialogLayout
 	}
 
 	public static SplitContainer CreateSplit(Control listing, NumberedSource draft, AssemblyFindingListView findings,
-		TextBox path, Button save, params Button[] actions)
+		TextBox path, Button save, Button close, params Button[] actions)
 	{
 		int width = actions[0].Width;
-		int stackHeight = actions.Length * (ButtonHeight + ButtonGap) - ButtonGap + 1;
+		int stackHeight = actions.Length * (ButtonHeight + ButtonGap) + ButtonHeight + 1;
 		int resultsHeight = System.Math.Max(80, stackHeight);
 		var split = new HorizontalSplitContainer
 		{
@@ -45,6 +45,8 @@ internal static class SourceDialogLayout
 		var footer = PathRow("Save to:", path, save, DockStyle.Bottom);
 		split.Panel1.Controls.AddRange([listing, draft, footer]);
 		var buttons = new Panel { Dock = DockStyle.Right, Size = new Size(width + ColumnGap + RightMargin, resultsHeight) };
+		close.Location = new Point(ColumnGap, resultsHeight - ButtonHeight - 1);
+		close.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
 		int top = 0;
 		foreach (var button in actions)
 		{
@@ -53,6 +55,7 @@ internal static class SourceDialogLayout
 			buttons.Controls.Add(button);
 			top += ButtonHeight + ButtonGap;
 		}
+		buttons.Controls.Add(close);
 		findings.Dock = DockStyle.Fill;
 		split.Panel2.Controls.AddRange([findings, buttons]);
 		return split;

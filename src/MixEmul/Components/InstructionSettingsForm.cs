@@ -60,7 +60,7 @@ internal sealed class InstructionSettingsForm : Form
 		CancelButton = close;
 		var path = FileBox("configurationPath");
 		path.Text = settings.PathForSave;
-		var split = CreateSplit(this.listing, this.draft, this.findings, path, this.save, this.edit, close);
+		var split = CreateSplit(this.listing, this.draft, this.findings, path, this.save, close, this.edit);
 		this.findings.SeverityImageList = severityImages;
 		this.preview.BindEditor(this.draft.Input, () => BeginEditing(selectFinding: false));
 		this.draft.BindFindings(this.findings, () =>
