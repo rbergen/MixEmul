@@ -48,6 +48,27 @@ public class ModuleDeclarationTests
 	}
 
 	[Fact]
+	public void DraftComparisonPreservesCommentOrderWhenRemovingAnExistingDefinition()
+	{
+		var startup = InstructionConfiguration.Parse("""
+			{"instructions":[{"mnemonic":"MAX","opcode":5,"field":8,"ticks":2,"inputs":[],"outputs":[]}]}
+			""");
+		var module = new ModuleDeclarations(startup,
+			["* @INSTRUCTION MAX 5 8 2 - -", "* @INSTRUCTION OTHER 5 8 3 - -"], _ => { });
+		Assert.Empty(module.Accepted);
+		Assert.Equal(2, module.Identified.Count);
+		var saved = module.Compare(startup);
+		Assert.Equal(ExtensionIssue.Duplicate, saved[module.Identified[0]].Issue);
+		Assert.Equal(ExtensionIssue.EncodingConflict, saved[module.Identified[1]].Issue);
+		var draft = InstructionSet.CreateMain([]);
+		var conflict = Assert.Single(module.Compare(draft));
+		Assert.Equal("OTHER", conflict.Key.Definition.Mnemonic);
+		Assert.Equal(1, conflict.Value.EarlierLine);
+		Assert.Null(draft["MAX"]);
+		Assert.Same(startup, module.Instructions);
+	}
+
+	[Fact]
 	public void JsonPreservesExistingRecordsAndRoundTripsResourceLists()
 	{
 		const string json = """

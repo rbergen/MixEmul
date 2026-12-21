@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Text.Json;
 using MixLib.Type;
 
@@ -7,6 +8,56 @@ namespace MixLib.Tests;
 
 public class InstructionConfigurationTests
 {
+	[Fact]
+	public void SemanticFindingsIdentifyTheClaimAndItsOwnerWithoutPublishingPartialResults()
+	{
+		const string json = """
+			{"instructions":[
+			  {"mnemonic":"FSQRT","opcode":5,"field":8,"ticks":20,"inputs":["A"],"outputs":["A","OV"]},
+			  {"mnemonic":"FSQRT","opcode":5,"field":8,"ticks":20,"inputs":["A"],"outputs":["OV","A"]},
+			  {"mnemonic":"FSQRT","opcode":5,"field":9,"ticks":2,"inputs":[],"outputs":[]},
+			  {"mnemonic":"OTHER","opcode":5,"field":8,"ticks":2,"inputs":[],"outputs":[]},
+			  {"mnemonic":"LDA","opcode":5,"field":9,"ticks":2,"inputs":[],"outputs":[]},
+			  {"mnemonic":"FADD","opcode":5,"field":9,"ticks":2,"inputs":[],"outputs":[]},
+			  {"mnemonic":"MASK","opcode":5,"field":3,"ticks":2,"inputs":[],"outputs":[]},
+			  {"mnemonic":"ALT","opcode":1,"field":1,"ticks":2,"inputs":[],"outputs":[]},
+			  "FIX","FIX","UNKNOWN","LDA"]}
+			""";
+		var errors = new Dictionary<int, ExtensionFinding>();
+		Assert.Null(InstructionConfiguration.Validate(json, errors.Add));
+		Assert.Equal(10, errors.Count);
+		Assert.Equal(ExtensionIssue.Duplicate, errors[1].Issue);
+		Assert.Equal(errors[1].Definition, errors[1].Existing);
+		Assert.Equal(ExtensionIssue.NameConflict, errors[2].Issue);
+		Assert.Equal(8, errors[2].Existing.Field);
+		Assert.Equal(9, errors[2].Definition.Field);
+		Assert.Equal(new[] { "field", "tick count", "inputs", "outputs" }, errors[2].Differences);
+		Assert.Equal(ExtensionIssue.EncodingConflict, errors[3].Issue);
+		Assert.Equal("OTHER", errors[3].Definition.Mnemonic);
+		Assert.Equal("Opcode 5 with field 8 is already assigned to FSQRT.", errors[3].Message);
+		Assert.Equal(ExtensionIssue.StandardName, errors[4].Issue);
+		Assert.Equal(ExtensionIssue.PredefinedName, errors[5].Issue);
+		Assert.Equal("AND", errors[6].Existing.Mnemonic);
+		Assert.Equal("ADD", errors[7].ExistingName);
+		Assert.Equal(ExtensionIssue.Duplicate, errors[9].Issue);
+		Assert.Equal(ExtensionIssue.UnknownSelection, errors[10].Issue);
+		Assert.Equal(ExtensionIssue.StandardName, errors[11].Issue);
+		Assert.Equal("Instruction 2: FSQRT is already defined.",
+			Assert.Throws<JsonException>(() => InstructionConfiguration.Parse(json)).Message);
+	}
+
+	[Theory]
+	[InlineData("""{"mnemonic":"EXTRA"}""", "Missing instruction properties")]
+	[InlineData("""{"other":1}""", "Unknown instruction property 'other'")]
+	[InlineData("""{"mnemonic":"MAX","opcode":5,"field":8,"ticks":"two","inputs":[],"outputs":[]}""", "'ticks' must be an integer")]
+	[InlineData("""{"mnemonic":"MAX","opcode":5,"field":8,"ticks":2,"inputs":["A","A"],"outputs":[]}""", "Resource 'A' occurs more than once in inputs")]
+	public void EntryErrorsUseInstructionPropertyNames(string entry, string expected)
+	{
+		var error = Assert.Throws<JsonException>(() => InstructionConfiguration.Parse("{\"instructions\":[" + entry + "]}"));
+		Assert.Contains(expected, error.Message);
+		Assert.DoesNotContain("CustomRecord", error.Message);
+	}
+
 	[Fact]
 	public void ShippedFileSelectsExactlyTheFloatingPointOperations()
 	{

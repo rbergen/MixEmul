@@ -47,30 +47,26 @@ public sealed record ExtensionDefinition(string Mnemonic, int Opcode, int Field,
 		new("XOR", 5, 5, 2, A | V, A)
 	}.ToDictionary(d => d.Mnemonic, StringComparer.Ordinal);
 
-	internal void Validate()
-	{
-		ValidateCharacteristics();
-		if (Predefined.ContainsKey(Mnemonic) || Predefined.Values.Any(d => d.Opcode == Opcode && d.Field == Field))
-			throw new ArgumentException($"Reserved extension name or encoding for '{Mnemonic}'.");
-	}
+	internal bool IsPredefined => Predefined.GetValueOrDefault(Mnemonic) == this;
 
-	internal void ValidateCharacteristics()
+	internal ExtensionFinding CheckCharacteristics()
 	{
 		if (Mnemonic is null or "" or "EXIT" or "EQU" or "ORIG" or "CON" or "ALF" or "END" ||
 			Mnemonic.Length > 10 || !Mnemonic.Any(char.IsAsciiLetterUpper) ||
 			!Mnemonic.All(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c)) ||
 			(Mnemonic.Length == 2 && char.IsAsciiDigit(Mnemonic[0]) && Mnemonic[1] is 'H' or 'F' or 'B'))
-			throw new ArgumentException($"Invalid or reserved extension name or encoding for '{Mnemonic}'.");
+			return new(ExtensionIssue.InvalidName, this);
 		if (Opcode is < 0 or > 63)
-			throw new ArgumentException($"{Mnemonic} requires an opcode from 0 to 63.");
+			return new(ExtensionIssue.InvalidOpcode, this);
 		if (Field is < 0 or > 63)
-			throw new ArgumentException($"{Mnemonic} requires a field from 0 to 63.");
+			return new(ExtensionIssue.InvalidField, this);
 		if (Ticks <= 0)
-			throw new ArgumentException($"{Mnemonic} requires a positive tick count.");
+			return new(ExtensionIssue.InvalidTicks, this);
 		if ((Inputs & ~(Writable | I | V)) != None)
-			throw new ArgumentException($"{Mnemonic} has invalid inputs.");
+			return new(ExtensionIssue.InvalidInputs, this);
 		if ((Outputs & ~Writable) != None)
-			throw new ArgumentException($"{Mnemonic} cannot return {Outputs & ~Writable} as output.");
+			return new(ExtensionIssue.InvalidOutputs, this, Detail: (Outputs & ~Writable).ToString());
+		return null;
 	}
 
 	internal bool Execute(ModuleBase caller, MixInstruction.Instance instance)

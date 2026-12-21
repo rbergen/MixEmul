@@ -35,14 +35,14 @@ internal sealed class InstructionJsonView : SourcePreview
 		Dock = DockStyle.Fill;
 	}
 
-	public AssemblyFindingCollection ShowSource(string json)
+	public AssemblyFindingCollection ShowSource(string json, out InstructionSet instructions)
 	{
 		Text = json.ReplaceLineEndings("\n");
 		SelectAll();
 		SelectionFont = Font;
 		SelectionColor = GuiSettings.GetColor(GuiSettings.RenderedText);
 
-		var findings = ValidateDraft(json, ColorRange);
+		var findings = ValidateDraft(json, out instructions, ColorRange);
 		using var underline = new Font(Font, FontStyle.Underline);
 		foreach (var finding in findings)
 		{
@@ -55,7 +55,7 @@ internal sealed class InstructionJsonView : SourcePreview
 		return findings;
 	}
 
-	internal static AssemblyFindingCollection ValidateDraft(string json, Action<int, int, string> color = null)
+	internal static AssemblyFindingCollection ValidateDraft(string json, out InstructionSet instructions, Action<int, int, string> color = null)
 	{
 		string normalized = json.ReplaceLineEndings("\n");
 		var entries = new List<Span>();
@@ -63,14 +63,15 @@ internal sealed class InstructionJsonView : SourcePreview
 		try
 		{
 			ReadTokens(Encoding.UTF8.GetBytes(normalized), entries, color);
-			InstructionConfiguration.ValidateEntries(json, (index, message) =>
+			instructions = InstructionConfiguration.Validate(json, (index, finding) =>
 			{
 				var span = entries[index];
-				findings.Add(new Error(span.Line, span.Column, span.Length, message));
+				findings.Add(new Error(span.Line, span.Column, span.Length, finding.Message));
 			});
 		}
 		catch (JsonException error)
 		{
+			instructions = null;
 			var lines = normalized.Split('\n');
 			int line = Math.Clamp((int)(error.LineNumber ?? 0), 0, lines.Length - 1);
 			var bytes = Encoding.UTF8.GetBytes(lines[line]);

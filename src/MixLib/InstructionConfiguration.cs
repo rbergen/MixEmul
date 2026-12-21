@@ -45,32 +45,70 @@ public sealed class InstructionConfiguration
 		this.instructions = document.Instructions;
 	}
 
-	// Both startup and preview use the same registration rules. Only preview continues after a bad entry.
-	internal void Register(Action<string> select, Action<ExtensionDefinition> add, Action<int, string> report)
+	// Parse stops at the first rejection. Validation reports all independent entry errors.
+	internal void Register(InstructionSet set, Action<int, ExtensionFinding> report)
 	{
 		for (int i = 0; i < this.instructions.Length; i++)
 		{
-			var item = this.instructions[i];
+			ExtensionFinding finding;
 			try
 			{
-				if (item.ValueKind == JsonValueKind.String)
-				{
-					select(item.Deserialize<string>(Options));
-					continue;
-				}
-
-				var record = item.Deserialize<CustomRecord>(Options)
-					?? throw new JsonException("Expected a predefined name or a complete instruction definition.");
-				add(new ExtensionDefinition(record.Mnemonic, record.Opcode, record.Field, record.Ticks,
-					Resources(record.Inputs, "inputs"), Resources(record.Outputs, "outputs")));
+				finding = RegisterEntry(set, this.instructions[i]);
 			}
-			catch (Exception error) when (error is JsonException or ArgumentException)
+			catch (JsonException error)
 			{
-				if (report == null)
-					throw new JsonException($"instructions[{i}] {error.Message}", error);
-				report(i, error.Message);
+				finding = new(ExtensionIssue.InvalidEntry, null, Detail: EntryError(this.instructions[i], error));
 			}
+
+			if (finding == null)
+				continue;
+			if (report == null)
+				throw new JsonException($"Instruction {i + 1}: {finding.Message}");
+			report(i, finding);
 		}
+	}
+
+	private static string EntryError(JsonElement item, JsonException error)
+	{
+		if (item.ValueKind == JsonValueKind.String)
+			return "The predefined instruction name contains invalid text.";
+		if (error.Path == null)
+			return error.Message;
+
+		// Avoid exposing serializer type names or paths in the editor and startup log.
+		var properties = Options.GetTypeInfo(typeof(CustomRecord)).Properties.Select(p => p.Name).ToHashSet();
+		var seen = new HashSet<string>();
+		foreach (var property in item.EnumerateObject())
+		{
+			if (!properties.Contains(property.Name))
+				return $"Unknown instruction property '{property.Name}'.";
+			if (!seen.Add(property.Name))
+				return $"Instruction property '{property.Name}' occurs more than once.";
+		}
+		properties.ExceptWith(seen);
+		if (properties.Count > 0)
+			return $"Missing instruction properties: {string.Join(", ", properties)}.";
+
+		return error.Path.Split('[')[0] switch
+		{
+			"$.mnemonic" => "The mnemonic must be a string.",
+			"$.opcode" or "$.field" or "$.ticks" => $"The value of '{error.Path[2..]}' must be an integer.",
+			"$.inputs" or "$.outputs" => "Inputs and outputs must be arrays of resource names.",
+			_ => "Expected a complete instruction definition."
+		};
+	}
+
+	private static ExtensionFinding RegisterEntry(InstructionSet set, JsonElement item)
+	{
+		if (item.ValueKind == JsonValueKind.String)
+			return set.SelectPredefined(item.Deserialize<string>(Options));
+		if (item.ValueKind != JsonValueKind.Object)
+			return new(ExtensionIssue.InvalidEntry, null, Detail: "Expected a predefined name or a complete instruction definition.");
+
+		var record = item.Deserialize<CustomRecord>(Options);
+		var definition = new ExtensionDefinition(record.Mnemonic, record.Opcode, record.Field, record.Ticks,
+			Resources(record.Inputs, "inputs"), Resources(record.Outputs, "outputs"));
+		return set.TryRegister(definition, selection: false);
 	}
 
 	internal static ExtensionResource Resources(string[] names, string property)
@@ -82,9 +120,10 @@ public sealed class InstructionConfiguration
 		foreach (string name in names)
 		{
 			if (name == null || !Enum.IsDefined(typeof(ExtensionResource), name) ||
-				!Enum.TryParse<ExtensionResource>(name, out var resource) || resource == ExtensionResource.None ||
-				result.HasFlag(resource))
-				throw new JsonException($"Invalid or repeated resource '{name}' in {property}.");
+				!Enum.TryParse<ExtensionResource>(name, out var resource) || resource == ExtensionResource.None)
+				throw new JsonException($"Unknown resource '{name}' in {property}.");
+			if (result.HasFlag(resource))
+				throw new JsonException($"Resource '{name}' occurs more than once in {property}.");
 			result |= resource;
 		}
 		return result;
@@ -98,7 +137,7 @@ public sealed class InstructionConfiguration
 		var instructions = root["instructions"].AsArray();
 		foreach (var definition in definitions)
 		{
-			if (ExtensionDefinition.Predefined.GetValueOrDefault(definition.Mnemonic) == definition)
+			if (definition.IsPredefined)
 				instructions.Add(definition.Mnemonic);
 			else
 				instructions.Add(JsonSerializer.SerializeToNode(new CustomRecord(definition.Mnemonic, definition.Opcode,
@@ -118,7 +157,20 @@ public sealed class InstructionConfiguration
 	public static void ValidateEntries(string json, Action<int, string> report)
 	{
 		ArgumentNullException.ThrowIfNull(report);
-		_ = new InstructionSet(new InstructionConfiguration(json), report);
+		Validate(json, (index, finding) => report(index, finding.Message));
+	}
+
+	/// <summary>Report every invalid entry. Only a fully valid document yields an instruction set.</summary>
+	public static InstructionSet Validate(string json, Action<int, ExtensionFinding> report)
+	{
+		ArgumentNullException.ThrowIfNull(report);
+		bool valid = true;
+		var set = new InstructionSet(new InstructionConfiguration(json), (index, finding) =>
+		{
+			valid = false;
+			report(index, finding);
+		});
+		return valid ? set : null;
 	}
 
 	public static InstructionSet Parse(string json)

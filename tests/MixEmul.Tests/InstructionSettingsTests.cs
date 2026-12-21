@@ -300,6 +300,100 @@ public class InstructionSettingsTests : IDisposable
 	}
 
 	[Fact]
+	public Task DeclarationsFollowDraftConflictsAndCannotBeAddedTwice() => UiThread.Run(() =>
+	{
+		this.settings.Save("""{"instructions":["FIX"]}""");
+		WriteModule("* @INSTRUCTION MAX 5 8 2 A,V A", "* @INSTRUCTION XOR");
+		using var machine = this.settings.StartMachine(this.log.Add, discover: true);
+		using var dialog = new InstructionSettingsForm(this.settings, new Configuration { DiscoverInstructionComments = true },
+			null, confirmDiscard: () => true, saved: () => { }) { Opacity = 0 };
+		dialog.Show();
+		Application.DoEvents();
+		var choices = Find<CheckedListBox>(dialog, "declarations");
+		var add = Find<Button>(dialog, "appendDeclarations");
+		var save = Find<Button>(dialog, "saveJson");
+		var draft = Find<RichTextBox>(dialog, "jsonDraft");
+		string Status(int i) => choices.GetItemText(choices.Items[i]);
+		choices.SetItemChecked(0, true);
+		add.PerformClick();
+		Assert.Contains("Already in JSON", Status(0));
+		string added = draft.Text;
+		choices.SetItemChecked(0, true);
+		Assert.Empty(choices.CheckedItems);
+		Assert.False(add.Enabled);
+		save.PerformClick();
+		Assert.Contains("Already in JSON", Status(0));
+		choices.SetItemChecked(1, true);
+		Assert.True(add.Enabled);
+		choices.SetItemChecked(0, true);
+		Assert.Single(choices.CheckedItems);
+		Assert.Equal(added, draft.Text);
+		dialog.ShowFile("changed.json", added.Replace("\"ticks\": 2", "\"ticks\": 3"));
+		Assert.Contains("Conflict with JSON: tick count", Status(0));
+		choices.SetItemChecked(0, true);
+		Assert.False(choices.GetItemChecked(0));
+		dialog.ShowFile("other.json", added.Replace("MAX", "OTHER"));
+		Assert.Contains("opcode 5, field 8 used by OTHER", Status(0));
+		Assert.Equal(2, machine.Memory.Instructions["MAX"].TickCount);
+		dialog.ShowFile("invalid.json", "{");
+		Assert.False(choices.Enabled);
+		Assert.False(add.Enabled);
+		dialog.ShowFile("empty.json", """{"instructions":[]}""");
+		Assert.Equal("MAX   (line 1)", Status(0));
+		Assert.Empty(choices.CheckedItems);
+		choices.SetItemChecked(1, true);
+		choices.SetItemChecked(0, true);
+		Assert.True(add.Enabled);
+		add.PerformClick();
+		Assert.Contains("Already in JSON", Status(0));
+		Assert.Contains("Already in JSON", Status(1));
+		Assert.False(add.Enabled);
+	});
+
+	[Fact]
+	public Task SavedCommentRemainsVisibleAfterRestartAndFollowsLiveEdits() => UiThread.Run(() =>
+	{
+		this.settings.Save("""{"instructions":["FIX","XOR"]}""");
+		WriteModule("* @INSTRUCTION XOR");
+		using var machine = this.settings.StartMachine(this.log.Add, discover: true);
+		Assert.Empty(this.settings.Discovered);
+		using var dialog = new InstructionSettingsForm(this.settings, new Configuration { DiscoverInstructionComments = true },
+			null, confirmDiscard: () => true) { Opacity = 0 };
+		dialog.Show();
+		Application.DoEvents();
+		var choices = Find<CheckedListBox>(dialog, "declarations");
+		var edit = Find<Button>(dialog, "editJson");
+		Assert.Contains("Already in JSON", choices.GetItemText(Assert.Single(choices.Items)));
+		choices.SetItemChecked(0, true);
+		Assert.Empty(choices.CheckedItems);
+		edit.PerformClick();
+		Find<RichTextBox>(dialog, "jsonDraft").Text = """{"instructions":["FIX"]}""";
+		var watch = System.Diagnostics.Stopwatch.StartNew();
+		while (choices.GetItemText(choices.Items[0]).Contains("Already") && watch.ElapsedMilliseconds < 3000)
+		{
+			Application.DoEvents();
+			System.Threading.Thread.Sleep(10);
+		}
+		Assert.Equal("XOR   (line 1)", choices.GetItemText(choices.Items[0]));
+		Assert.False(choices.Enabled);
+		edit.PerformClick();
+		choices.SetItemChecked(0, true);
+		Assert.True(Find<Button>(dialog, "appendDeclarations").Enabled);
+		Assert.NotNull(machine.Memory.Instructions["XOR"]);
+	});
+
+	[Fact]
+	public void StartupReportsEachConflictAndRejectsTheEntireConfiguration()
+	{
+		File.WriteAllText(this.settings.PathForSave, """{"instructions":["FIX","FIX","LDA"]}""");
+		using var machine = this.settings.StartMachine(this.log.Add);
+		Assert.Null(machine.ExtensionModule);
+		Assert.Null(machine.Memory.Instructions["FIX"]);
+		Assert.Contains(this.log, line => line.Message.Contains("Instruction 2: FIX is already defined."));
+		Assert.Contains(this.log, line => line.Message.Contains("Instruction 3: LDA is a standard MIX instruction"));
+	}
+
+	[Fact]
 	public Task SaveKeepsJsonOpenAndTracksSubsequentEdits() => UiThread.Run(() =>
 	{
 		this.settings.Save("""{"instructions":[]}""");

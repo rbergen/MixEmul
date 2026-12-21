@@ -43,16 +43,16 @@ internal sealed class InstructionSettings(string directory)
 		=> error is IOException or UnauthorizedAccessException or JsonException or DecoderFallbackException;
 
 	private InstructionSet startup;
-	public IReadOnlyList<ModuleDeclaration> Discovered { get; private set; } = [];
+	public ModuleDeclarations Declarations { get; private set; }
+	public IReadOnlyList<ModuleDeclaration> Discovered => Declarations?.Accepted ?? [];
 
 	public string ModulePath { get; private set; }
-	public bool CommentsProcessed { get; private set; }
+	public bool CommentsProcessed => Declarations != null;
 
 	private void RecordModule(ProgramLoader.ModuleImage image)
 	{
 		ModulePath = image?.SourcePath;
-		CommentsProcessed = image?.Declarations != null;
-		Discovered = image?.Declarations?.Accepted ?? [];
+		Declarations = image?.Declarations;
 	}
 
 	public bool Reload(Mix machine, Action<LogLine> log, bool discover, Func<bool> confirmChange)
@@ -79,9 +79,11 @@ internal sealed class InstructionSettings(string directory)
 		{
 			try
 			{
-				var instructions = InstructionConfiguration.Parse(Read());
+				var instructions = InstructionConfiguration.Validate(Read(), (index, finding) =>
+					log(new LogLine("Extensions", Severity.Error, InstructionConfiguration.FileName,
+						$"Instruction {index + 1}: {finding.Message}")));
 				var loader = new ProgramLoader(log);
-				var image = loader.PrepareModule(ModuleSettings.ExtensionProgramFile, instructions, discover);
+				var image = instructions == null ? null : loader.PrepareModule(ModuleSettings.ExtensionProgramFile, instructions, discover);
 				if (image != null)
 				{
 					var machine = new Mix(image.Instructions);

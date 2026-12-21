@@ -34,18 +34,20 @@ namespace MixLib
 			ArgumentNullException.ThrowIfNull(custom);
 			var result = new InstructionSet(module: false);
 			foreach (var name in selections)
-				result.SelectPredefined(name);
+				if (result.SelectPredefined(name) is { } problem)
+					throw new ArgumentException(problem.Message);
 			foreach (var definition in custom)
-				result.AddCustom(definition);
+				if (result.TryRegister(definition, selection: false) is { } problem)
+					throw new ArgumentException(problem.Message);
 			return result;
 		}
 
 		// Library callers use the packaged defaults independently of the GUI's editable file.
 		public InstructionSet() : this(InstructionConfiguration.Defaults) { }
 
-		internal InstructionSet(InstructionConfiguration configuration, Action<int, string> report = null)
+		internal InstructionSet(InstructionConfiguration configuration, Action<int, ExtensionFinding> report = null)
 			: this(module: false)
-			=> configuration.Register(SelectPredefined, AddCustom, report);
+			=> configuration.Register(this, report);
 
 		private InstructionSet(bool module)
 		{
@@ -126,22 +128,59 @@ namespace MixLib
 			AddInstruction("JRED", 38, ioMetaSpec, 1, IOInstructions.JumpIfReady, IOInstructions.InstanceValid);
 		}
 
-		private void SelectPredefined(string name)
+		internal InstructionSet CopyMain()
 		{
-			if (name == null || !ExtensionDefinition.Predefined.TryGetValue(name, out var definition))
-				throw new ArgumentException($"Unknown predefined extension '{name}'.");
-			if (this.mnemonicInstructionMap.ContainsKey(name))
-				throw new ArgumentException($"Duplicate extension '{name}'.");
-			RegisterExtension(definition);
+			var copy = new InstructionSet(module: false);
+			foreach (var definition in Extensions)
+				copy.RegisterExtension(definition);
+			return copy;
 		}
 
-		private void AddCustom(ExtensionDefinition definition)
+		internal ExtensionFinding SelectPredefined(string name)
+		{
+			if (name != null && ExtensionDefinition.Predefined.TryGetValue(name, out var definition))
+				return TryRegister(definition, selection: true);
+			if (name != null && this[name] != null && !this.extensions.ContainsKey(name))
+				return new(ExtensionIssue.StandardName, null, ExistingName: name);
+			return new(ExtensionIssue.UnknownSelection, null, Detail: name);
+		}
+
+		internal ExtensionFinding TryRegister(ExtensionDefinition definition, bool selection)
+		{
+			var finding = CheckExtension(definition, selection);
+			if (finding == null)
+				RegisterExtension(definition);
+			return finding;
+		}
+
+		internal ExtensionFinding CheckExtension(ExtensionDefinition definition, bool selection)
 		{
 			ArgumentNullException.ThrowIfNull(definition);
-			definition.Validate();
-			if (this[definition.Mnemonic] != null || FindInstruction((byte)definition.Opcode, (byte)definition.Field) != null)
-				throw new ArgumentException($"Instruction name or encoding already taken for {definition.Mnemonic}.");
-			RegisterExtension(definition);
+			if (definition.CheckCharacteristics() is { } invalid)
+				return invalid;
+
+			string name = definition.Mnemonic;
+			if (!selection && ExtensionDefinition.Predefined.TryGetValue(name, out var reserved))
+				return new(ExtensionIssue.PredefinedName, definition, reserved);
+			if (this.extensions.TryGetValue(name, out var existing))
+				return new(existing == definition ? ExtensionIssue.Duplicate : ExtensionIssue.NameConflict, definition, existing);
+			if (this[name] != null)
+				return new(ExtensionIssue.StandardName, definition, ExistingName: name);
+
+			// Only a predefined selection may specialize a general decoder such as ADD.
+			if (!selection)
+			{
+				var owner = ExtensionDefinition.Predefined.Values.FirstOrDefault(d =>
+					d.Opcode == definition.Opcode && d.Field == definition.Field);
+				if (owner != null)
+					return new(ExtensionIssue.EncodingConflict, definition, owner);
+				var instruction = FindInstruction((byte)definition.Opcode, (byte)definition.Field);
+				if (instruction != null)
+					return new(ExtensionIssue.EncodingConflict, definition,
+						this.extensions.GetValueOrDefault(instruction.Mnemonic), instruction.Mnemonic);
+			}
+
+			return null;
 		}
 
 		private void RegisterExtension(ExtensionDefinition definition)

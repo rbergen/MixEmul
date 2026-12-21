@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
@@ -23,7 +24,11 @@ internal sealed class InstructionSettingsForm : Form
 	private readonly Button save = ActionButton("saveJson", "&Save");
 	private readonly Button edit = ActionButton("editJson", "&Edit");
 	private readonly Button append = ActionButton("appendDeclarations", "&Add to JSON");
-	private readonly CheckedListBox choices = new() { Name = "declarations", Dock = DockStyle.Fill, CheckOnClick = true, BorderStyle = BorderStyle.FixedSingle, IntegralHeight = false };
+	private readonly CheckedListBox choices = new()
+	{
+		Name = "declarations", Dock = DockStyle.Fill, CheckOnClick = true, FormattingEnabled = true,
+		HorizontalScrollbar = true, BorderStyle = BorderStyle.FixedSingle, IntegralHeight = false
+	};
 	private readonly HorizontalSplitContainer sections = new()
 	{
 		Name = "instructionSections", Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1,
@@ -36,7 +41,8 @@ internal sealed class InstructionSettingsForm : Form
 	private string loadedJson = string.Empty;
 	private readonly Func<bool> confirmDiscard;
 	private bool editing;
-	private bool valid;
+	private InstructionSet draftInstructions;
+	private IReadOnlyDictionary<ModuleDeclaration, ExtensionFinding> conflicts;
 
 	public InstructionSettingsForm(InstructionSettings settings, Configuration configuration, Func<IWin32Window, bool> reload,
 		ImageList severityImages = null, Func<bool> confirmDiscard = null, Action saved = null)
@@ -75,7 +81,8 @@ internal sealed class InstructionSettingsForm : Form
 		this.preview.BindEditor(this.draft.Input, () => BeginEditing(selectFinding: false));
 		this.draft.BindFindings(this.findings, () =>
 		{
-			var errors = InstructionJsonView.ValidateDraft(this.draft.Input.Text);
+			var errors = InstructionJsonView.ValidateDraft(this.draft.Input.Text, out this.draftInstructions);
+			UpdateChoices();
 			RefreshStatus(errors.Count == 0 ? "No errors. Click Confirm to review changes."
 				: $"Editing JSON. Errors found: {errors.Count}.");
 			return errors;
@@ -232,29 +239,69 @@ internal sealed class InstructionSettingsForm : Form
 		this.append.Dock = DockStyle.Top;
 		actions.Controls.Add(this.append);
 		this.declarations.Controls.AddRange([this.choices, actions]);
-		this.choices.ItemCheck += (_, e) => this.append.Enabled = this.valid && !this.editing &&
-			this.choices.CheckedItems.Count + (e.NewValue == CheckState.Checked ? 1 : -1) > 0;
+		this.choices.Format += (_, e) =>
+		{
+			if (e.ListItem is ModuleDeclaration item && this.conflicts?.GetValueOrDefault(item) is { } conflict)
+				e.Value = $"{item}   {DescribeConflict(conflict)}";
+		};
+		this.choices.ItemCheck += (_, e) =>
+		{
+			var item = (ModuleDeclaration)this.choices.Items[e.Index];
+			if (e.NewValue != CheckState.Unchecked && (!this.choices.Enabled || this.conflicts.ContainsKey(item)))
+			{
+				e.NewValue = CheckState.Unchecked;
+				return;
+			}
+			int delta = e.NewValue == CheckState.Unchecked ? -1 : 1;
+			this.append.Enabled = this.choices.Enabled && this.choices.CheckedItems.Count + delta > 0;
+		};
 		this.append.Click += (_, _) => TryAction(() =>
 		{
 			var selected = this.choices.CheckedItems.Cast<ModuleDeclaration>().ToArray();
 			var candidate = InstructionConfiguration.Append(this.draft.Input.Text, selected.Select(item => item.Definition));
 			this.draft.Input.Text = candidate.ReplaceLineEndings("\n");
 			ParseDraft();
-			foreach (var item in selected)
-				this.choices.SetItemChecked(this.choices.Items.IndexOf(item), false);
 		});
+	}
+
+	private static string DescribeConflict(ExtensionFinding conflict) => conflict switch
+	{
+		{ EarlierLine: int line } => $"Conflict with {conflict.Existing.Mnemonic} on line {line}",
+		{ Issue: ExtensionIssue.Duplicate } => "Already in JSON",
+		{ Issue: ExtensionIssue.NameConflict } => $"Conflict with JSON: {string.Join(", ", conflict.Differences)}",
+		{ Issue: ExtensionIssue.EncodingConflict } => $"Conflict: opcode {conflict.Definition.Opcode}, field {conflict.Definition.Field} used by {conflict.Existing?.Mnemonic ?? conflict.ExistingName}",
+		_ => conflict.Message
+	};
+
+	private void UpdateChoices()
+	{
+		this.conflicts = this.draftInstructions == null ? null : this.settings.Declarations?.Compare(this.draftInstructions);
+		this.choices.Enabled = !this.editing && this.conflicts != null;
+		// Formatted labels change without replacing the items. Recalculate their scroll width.
+		int width = 0;
+		for (int i = 0; i < this.choices.Items.Count; i++)
+		{
+			var item = (ModuleDeclaration)this.choices.Items[i];
+			if (this.choices.GetItemChecked(i) && this.conflicts?.ContainsKey(item) == true)
+				this.choices.SetItemChecked(i, false);
+			int labelWidth = TextRenderer.MeasureText(this.choices.GetItemText(item), this.choices.Font).Width;
+			width = Math.Max(width, labelWidth + this.choices.ItemHeight + ColumnGap);
+		}
+		this.choices.HorizontalExtent = width;
+		this.choices.Invalidate();
+		this.append.Enabled = this.choices.Enabled && this.choices.CheckedItems.Count > 0;
 	}
 
 	private void RefreshDeclarations()
 	{
 		this.choices.Items.Clear();
-		foreach (var declaration in this.settings.Discovered)
+		foreach (var declaration in this.settings.Declarations?.Identified ?? [])
 			this.choices.Items.Add(declaration);
 		this.modulePath.Text = this.settings.ModulePath ?? "No module loaded";
 		this.modulePath.SelectionStart = this.modulePath.TextLength;
 		this.modulePath.ScrollToCaret();
 		this.sections.Panel1Collapsed = !this.discover.Checked;
-		this.append.Enabled = false;
+		UpdateChoices();
 	}
 
 	private void OpenFile()
@@ -284,6 +331,8 @@ internal sealed class InstructionSettingsForm : Form
 		// Native text controls truncate at NUL. Never validate a truncated file as a valid draft.
 		if (json.Contains('\0'))
 			throw new System.Text.Json.JsonException("The selected file contains a NUL character.");
+		foreach (int index in this.choices.CheckedIndices.Cast<int>().ToArray())
+			this.choices.SetItemChecked(index, false);
 		this.sourcePath.Text = path;
 		this.loadedJson = json.ReplaceLineEndings("\n");
 		this.draft.ResetDraft(this.loadedJson);
@@ -308,7 +357,7 @@ internal sealed class InstructionSettingsForm : Form
 	{
 		this.editing = true;
 		this.edit.Text = "Con&firm";
-		this.save.Enabled = this.append.Enabled = false;
+		this.save.Enabled = this.append.Enabled = this.choices.Enabled = false;
 		var finding = this.findings.SelectedFinding;
 		this.listing.Visible = false;
 		this.draft.Visible = true;
@@ -325,13 +374,12 @@ internal sealed class InstructionSettingsForm : Form
 		this.draft.Visible = false;
 		this.listing.Visible = true;
 		this.edit.Text = "&Edit";
-		var errors = this.preview.ShowSource(this.draft.Input.Text);
+		var errors = this.preview.ShowSource(this.draft.Input.Text, out this.draftInstructions);
 		this.findings.Findings = errors;
 		ActiveControl = this.preview;
-		this.valid = !errors.ContainsErrors;
-		this.save.Enabled = this.valid && this.destination != null && this.draft.Input.Text != this.destination.Text;
-		this.append.Enabled = this.valid && this.choices.CheckedItems.Count > 0;
-		RefreshStatus(this.valid ? (this.save.Enabled ? "No errors. Saved changes take effect after restart." : "No changes to save.")
+		UpdateChoices();
+		this.save.Enabled = this.draftInstructions != null && this.destination != null && this.draft.Input.Text != this.destination.Text;
+		RefreshStatus(this.draftInstructions != null ? (this.save.Enabled ? "No errors. Saved changes take effect after restart." : "No changes to save.")
 			: $"Showing {errors.Count} error{(errors.Count == 1 ? "" : "s")}. Select an error to locate it.");
 	}
 

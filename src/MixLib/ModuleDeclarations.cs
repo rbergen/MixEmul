@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
-using MixLib.Type;
 
 namespace MixLib;
 
@@ -17,10 +16,14 @@ public sealed class ModuleDeclarations
 {
 	public InstructionSet Instructions { get; }
 	public IReadOnlyList<ModuleDeclaration> Accepted { get; }
+	public IReadOnlyList<ModuleDeclaration> Identified { get; }
 
 	public ModuleDeclarations(InstructionSet startup, string[] source, Action<string> warn)
 	{
 		var accepted = new List<ModuleDeclaration>();
+		var identified = new List<ModuleDeclaration>();
+		var active = startup.CopyMain();
+		InstructionSet standard = null;
 		for (int i = 0; i < source.Length; i++)
 		{
 			if (!source[i].StartsWith('*'))
@@ -36,18 +39,41 @@ public sealed class ModuleDeclarations
 					var earlier = accepted.Find(d => d.Definition.Mnemonic == parts[1]);
 					if (earlier != null || startup[parts[1]] != null)
 					{
-						string origin = earlier == null ? "the startup instruction set" : $"line {earlier.Line}";
-						warn($"Line {i + 1}: ignored {parts[1]}. Already defined by {origin}.");
+						string sourceName = earlier == null ? "the startup instruction set" : $"line {earlier.Line}";
+						warn($"Line {i + 1}: ignored {parts[1]}. Already defined by {sourceName}.");
 						continue;
 					}
 				}
 
 				var definition = Parse(parts);
-				string conflict = Conflict(startup, accepted, definition, parts.Length == 2);
-				if (conflict != null)
-					warn($"Line {i + 1}: ignored {definition.Mnemonic}. Already claimed by {conflict}.");
-				else
-					accepted.Add(new ModuleDeclaration(i + 1, definition));
+				var declaration = new ModuleDeclaration(i + 1, definition);
+				var conflict = active.TryRegister(definition, selection: parts.Length == 2);
+				if (conflict == null)
+				{
+					accepted.Add(declaration);
+					identified.Add(declaration);
+					continue;
+				}
+
+				if (!conflict.IsConflict)
+					throw new ArgumentException(conflict.Message);
+
+				string origin = "";
+				if (conflict.Existing != null && conflict.Issue != ExtensionIssue.PredefinedName)
+				{
+					var earlier = accepted.Find(d => d.Definition == conflict.Existing);
+					if (earlier != null)
+						origin = $" See {earlier.Definition.Mnemonic} on line {earlier.Line}.";
+					else if (startup.Extensions.Contains(conflict.Existing))
+					{
+						origin = $" See JSON instruction {conflict.Existing.Mnemonic}.";
+						// A persisted declaration is still useful when comparing a different JSON draft.
+						standard ??= InstructionSet.CreateMain([]);
+						if (standard.CheckExtension(definition, parts.Length == 2) == null)
+							identified.Add(declaration);
+					}
+				}
+				warn($"Line {i + 1}: ignored {definition.Mnemonic}. {conflict.Message}{origin}");
 			}
 			catch (Exception error) when (error is ArgumentException or JsonException)
 			{
@@ -56,10 +82,8 @@ public sealed class ModuleDeclarations
 		}
 
 		Accepted = accepted.AsReadOnly();
-		var all = startup.Extensions.Concat(accepted.Select(d => d.Definition)).ToArray();
-		Instructions = accepted.Count == 0 ? startup : InstructionSet.CreateMain(
-			all.Where(d => ExtensionDefinition.Predefined.ContainsKey(d.Mnemonic)).Select(d => d.Mnemonic),
-			all.Where(d => !ExtensionDefinition.Predefined.ContainsKey(d.Mnemonic)));
+		Identified = identified.AsReadOnly();
+		Instructions = accepted.Count == 0 ? startup : active;
 	}
 
 	private static ExtensionDefinition Parse(string[] parts)
@@ -71,10 +95,8 @@ public sealed class ModuleDeclarations
 		if (parts.Length != 7 || !Number(parts[2], out int opcode) || !Number(parts[3], out int field) || !Number(parts[4], out int ticks))
 			throw new ArgumentException("Expected @INSTRUCTION name [opcode field ticks inputs outputs].");
 
-		var definition = new ExtensionDefinition(parts[1], opcode, field, ticks,
+		return new ExtensionDefinition(parts[1], opcode, field, ticks,
 			Resources(parts[5], "inputs"), Resources(parts[6], "outputs"));
-		definition.ValidateCharacteristics();
-		return definition;
 
 		static bool Number(string text, out int value)
 			=> int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
@@ -83,22 +105,27 @@ public sealed class ModuleDeclarations
 			=> InstructionConfiguration.Resources(text == "-" ? [] : text.Split(','), property);
 	}
 
-	private static string Conflict(InstructionSet startup, List<ModuleDeclaration> accepted, ExtensionDefinition candidate, bool selection)
+	/// <summary>Compare in source order without modifying the draft or the running machine.</summary>
+	public IReadOnlyDictionary<ModuleDeclaration, ExtensionFinding> Compare(InstructionSet draft)
 	{
-		bool Matches(ExtensionDefinition existing) => existing.Mnemonic == candidate.Mnemonic ||
-			(existing.Opcode == candidate.Opcode && existing.Field == candidate.Field);
+		var conflicts = new Dictionary<ModuleDeclaration, ExtensionFinding>();
+		var available = new Dictionary<ExtensionDefinition, int>();
+		var candidates = InstructionSet.CreateMain([]);
+		foreach (var item in Identified)
+		{
+			var definition = item.Definition;
+			if (draft.CheckExtension(definition, definition.IsPredefined) is { } conflict)
+			{
+				conflicts.Add(item, conflict);
+				continue;
+			}
 
-		if (startup.Extensions.FirstOrDefault(Matches) is { } configured)
-			return $"JSON instruction {configured.Mnemonic}";
-		if (accepted.Find(d => Matches(d.Definition)) is { } earlier)
-			return $"{earlier.Definition.Mnemonic} on line {earlier.Line}";
-
-		// A predefined selection can legitimately override a general decoder such as ADD.
-		if (selection)
-			return null;
-		if (ExtensionDefinition.Predefined.Values.FirstOrDefault(Matches) is { } reserved)
-			return $"predefined instruction {reserved.Mnemonic}";
-		var native = startup[candidate.Mnemonic] ?? startup.GetInstruction((byte)candidate.Opcode, new FieldSpec(candidate.Field));
-		return native == null ? null : $"standard instruction {native.Mnemonic}";
+			// Removing a JSON entry can expose multiple previously shadowed comments.
+			if (candidates.TryRegister(definition, definition.IsPredefined) is { } duplicate)
+				conflicts.Add(item, duplicate with { EarlierLine = available[duplicate.Existing] });
+			else
+				available.Add(definition, item.Line);
+		}
+		return conflicts;
 	}
 }
