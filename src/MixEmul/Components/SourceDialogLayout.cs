@@ -33,7 +33,7 @@ internal static class SourceDialogLayout
 	public static SplitContainer CreateSplit(Control listing, NumberedSource draft, AssemblyFindingListView findings,
 		TextBox path, Button save, Button close, params Button[] actions)
 	{
-		int width = actions[0].Width;
+		int width = close.Width;
 		int stackHeight = actions.Length * (ButtonHeight + ButtonGap) + ButtonHeight + 1;
 		int resultsHeight = System.Math.Max(80, stackHeight);
 		var split = new HorizontalSplitContainer

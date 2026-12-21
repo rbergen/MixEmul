@@ -49,7 +49,7 @@ internal sealed class InstructionSettingsForm : Form
 		StartPosition = FormStartPosition.CenterParent;
 		MinimizeBox = false;
 		ShowInTaskbar = false;
-		ClientSize = new Size(568, 584);
+		ClientSize = new Size(568, 540);
 		Padding = new Padding(5, 5, 5, 0);
 		MinimumSize = new Size(400, 500);
 		var strip = new StatusStrip();
@@ -60,7 +60,17 @@ internal sealed class InstructionSettingsForm : Form
 		CancelButton = close;
 		var path = FileBox("configurationPath");
 		path.Text = settings.PathForSave;
-		var split = CreateSplit(this.listing, this.draft, this.findings, path, this.save, close, this.edit);
+		var split = CreateSplit(this.listing, this.draft, this.findings, path, this.save, close);
+		var editColumn = new Panel
+		{
+			Dock = DockStyle.Right, Width = ColumnGap + this.edit.Width + RightMargin,
+			Padding = new Padding(ColumnGap, 0, RightMargin, 0)
+		};
+		this.edit.Dock = DockStyle.Top;
+		editColumn.Controls.Add(this.edit);
+		split.Panel1.Controls.Add(editColumn);
+		// Reserve the full width of the save row before docking the editor column.
+		split.Panel1.Controls.SetChildIndex(editColumn, split.Panel1.Controls.Count - 2);
 		this.findings.SeverityImageList = severityImages;
 		this.preview.BindEditor(this.draft.Input, () => BeginEditing(selectFinding: false));
 		this.draft.BindFindings(this.findings, () =>
@@ -92,12 +102,14 @@ internal sealed class InstructionSettingsForm : Form
 		this.save.Click += (_, _) => TryAction(() =>
 		{
 			settings.Save(this.destination, this.draft.Input.Text);
-			this.loadedJson = this.draft.Input.Text;
+			this.loadedJson = this.destination.Text;
+			this.sourcePath.Text = this.destination.Path;
+			this.save.Enabled = false;
+			RefreshStatus("Saved. Restart MixEmul to apply the new instruction set.");
 			if (saved != null)
 				saved();
 			else
 				MessageBox.Show(this, "Saved. Restart MixEmul to apply the new instruction set.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
-			DialogResult = DialogResult.OK;
 		});
 		Shown += (_, _) => TryAction(() =>
 		{

@@ -207,6 +207,7 @@ public class InstructionSettingsTests : IDisposable
 		Assert.Equal(open.Size, reload.Size);
 		Assert.Equal(open.Size, edit.Size);
 		Assert.Equal(open.PointToScreen(default).X, edit.PointToScreen(default).X);
+		Assert.Equal(open.PointToScreen(default).Y + open.Height + 5, edit.PointToScreen(default).Y);
 		Assert.True(open.PointToScreen(default).Y > reload.PointToScreen(default).Y + reload.Height);
 		Assert.Equal(open.PointToScreen(default).X, reload.PointToScreen(default).X);
 		Assert.StartsWith("{", source.Text);
@@ -264,6 +265,7 @@ public class InstructionSettingsTests : IDisposable
 		split.SplitterDistance = 115;
 		Assert.Equal(close.Parent.ClientSize.Height - 1, close.Bottom);
 		Assert.Equal(0, edit.Top);
+		Assert.Equal(open.PointToScreen(default).Y + open.Height + 5, edit.PointToScreen(default).Y);
 		dialog.Size = dialog.MinimumSize;
 		Application.DoEvents();
 		Assert.True(path.Width < oldWidth);
@@ -296,6 +298,33 @@ public class InstructionSettingsTests : IDisposable
 		Assert.True(ordinary.Findings.ContainsErrors);
 		Assert.Null(next.Memory.Instructions["AND"]);
 	}
+
+	[Fact]
+	public Task SaveKeepsJsonOpenAndTracksSubsequentEdits() => UiThread.Run(() =>
+	{
+		this.settings.Save("""{"instructions":[]}""");
+		using var dialog = new InstructionSettingsForm(this.settings, new Configuration(), null,
+			confirmDiscard: () => throw new InvalidOperationException(), saved: () => { }) { Opacity = 0 };
+		dialog.Show();
+		Application.DoEvents();
+		var save = Find<Button>(dialog, "saveJson");
+		var edit = Find<Button>(dialog, "editJson");
+		dialog.ShowFile("import.json", """{"instructions":["FIX"]}""");
+		save.PerformClick();
+		Assert.True(dialog.Visible);
+		Assert.Equal(DialogResult.None, dialog.DialogResult);
+		Assert.False(save.Enabled);
+		Assert.Equal(this.settings.PathForSave, Find<TextBox>(dialog, "sourcePath").Text);
+		edit.PerformClick();
+		Find<RichTextBox>(dialog, "jsonDraft").Text = """{"instructions":["FLOT"]}""";
+		edit.PerformClick();
+		Assert.True(save.Enabled);
+		save.PerformClick();
+		Assert.False(save.Enabled);
+		Assert.Equal("""{"instructions":["FLOT"]}""", this.settings.Read());
+		dialog.Close();
+		Assert.False(dialog.Visible);
+	});
 
 	[Fact]
 	public Task DiscoveryPersistsSeparatelyAndReloadKeepsPendingJson() => UiThread.Run(() =>
