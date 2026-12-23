@@ -137,16 +137,16 @@ public class MixFormLifecycleTests
 		Assert.True(pc.ReadOnly);
 		Assert.Equal(((ToolStripTextBox)strip.Items["mTicksToolStripTextBox"]).TextBox.BackColor, pc.BackColor);
 		Assert.True(memory.IsAddressVisible(200));
-		strip.Items["EventBack"].PerformClick();
+		strip.Items["StateBack"].PerformClick();
 		Assert.Equal(2, pc.LongValue);
 		Assert.True(memory.IsAddressVisible(2));
 		var last = status.Items["traceStatus"].Text;
 		Assert.Equal("Tick 4 (3/3)", last);
 		long clock = tick.LongValue;
-		strip.Items["EventBack"].PerformClick();
+		strip.Items["StateBack"].PerformClick();
 		Assert.Equal(clock, tick.LongValue);
 		Assert.Equal("Tick 4 (2/3)", status.Items["traceStatus"].Text);
-		strip.Items["EventNext"].PerformClick();
+		strip.Items["StateNext"].PerformClick();
 		Assert.Equal(last, status.Items["traceStatus"].Text);
 
 		const int WM_CHAR = 0x102;
@@ -159,7 +159,7 @@ public class MixFormLifecycleTests
 		SendMessageW(tick.Handle, WM_CHAR, 13, 0);
 		Assert.Equal(1, tick.LongValue);
 		Assert.Equal("1", tick.Text);
-		Assert.False(strip.Items["EventBack"].Enabled);
+		Assert.False(strip.Items["StateBack"].Enabled);
 		tick.SelectAll();
 		SendMessageW(tick.Handle, WM_CHAR, '9', 0);
 		SendMessageW(tick.Handle, WM_CHAR, '9', 0);
@@ -176,7 +176,7 @@ public class MixFormLifecycleTests
 	});
 
 	[Fact]
-	public Task EventArrowsVisitEveryStateRegardlessOfMenuFilter() => WithForm(form =>
+	public Task StateArrowsVisitEveryStateRegardlessOfMenuFilter() => WithForm(form =>
 	{
 		form.Opacity = 0;
 		form.Show();
@@ -191,6 +191,8 @@ public class MixFormLifecycleTests
 
 		var trace = ((ToolStripMenuItem)menu.Items["traceNavigation"]).DropDownItems;
 		var filter = (ToolStripComboBox)trace["traceFilter"];
+		Assert.Contains(strip.Items.OfType<ToolStripLabel>(), label => label.Text == "State:");
+		Assert.Equal("Previous State", strip.Items["StateBack"].ToolTipText);
 		string[] states = ["Tick 0", "Tick 1 (1/2)", "Tick 1 (2/2)", "Tick 2", "Tick 3"];
 		foreach (int selection in new[] { 0, 3 }) // All events and I/O only
 		{
@@ -198,16 +200,23 @@ public class MixFormLifecycleTests
 			CheckPosition(states.Length - 1);
 			for (int i = states.Length - 2; i >= 0; i--)
 			{
-				strip.Items["EventBack"].PerformClick();
+				strip.Items["StateBack"].PerformClick();
 				CheckPosition(i);
 			}
 			for (int i = 1; i < states.Length; i++)
 			{
-				strip.Items["EventNext"].PerformClick();
+				strip.Items["StateNext"].PerformClick();
 				CheckPosition(i);
 			}
 		}
 
+		filter.SelectedIndex = 0;
+		trace.Cast<ToolStripItem>().Single(item => item.Text == "Previous Event").PerformClick();
+		CheckPosition(1);
+		Assert.False(trace.Cast<ToolStripItem>().Single(item => item.Text == "Next Event").Enabled);
+		strip.Items["StateNext"].PerformClick();
+		CheckPosition(2);
+		filter.SelectedIndex = 3;
 		trace.Cast<ToolStripItem>().Single(item => item.Text == "Previous Event").PerformClick();
 		CheckPosition(1);
 		status.Items["traceMode"].PerformClick();
@@ -215,8 +224,8 @@ public class MixFormLifecycleTests
 		void CheckPosition(int index)
 		{
 			Assert.Equal(states[index], status.Items["traceStatus"].Text);
-			Assert.Equal(index > 0, strip.Items["EventBack"].Enabled);
-			Assert.Equal(index < states.Length - 1, strip.Items["EventNext"].Enabled);
+			Assert.Equal(index > 0, strip.Items["StateBack"].Enabled);
+			Assert.Equal(index < states.Length - 1, strip.Items["StateNext"].Enabled);
 		}
 	});
 

@@ -131,6 +131,32 @@ public partial class MixForm
 			};
 			this.navigation.DropDownItems.Add("First", null, (_, _) => Move(0));
 			this.navigation.DropDownItems.Add("Last", null, (_, _) => Move(this.reader.Count - 1));
+			foreach (var target in new[] { Target.State, Target.Tick, Target.Step, Target.Breakpoint })
+			{
+				this.commands.Add(new ToolStripSeparator());
+				this.commands.Add(new ToolStripLabel(target + ":"));
+				var color = target switch
+				{
+					Target.State => Color.Gold,
+					Target.Tick => Color.RoyalBlue,
+					Target.Step => Color.ForestGreen,
+					_ => Color.Firebrick
+				};
+				foreach (int direction in new[] { -1, 1 })
+				{
+					string full = (direction < 0 ? "Previous " : "Next ") + target;
+					var image = Arrow(direction, color);
+					var button = new ToolStripButton(full, image, (_, _) => Find(target, direction))
+					{
+						DisplayStyle = ToolStripItemDisplayStyle.Image,
+						ToolTipText = full, Name = target + (direction < 0 ? "Back" : "Next")
+					};
+					button.Disposed += (_, _) => image.Dispose();
+					this.commands.Add(button);
+					this.directions.Add((button, target, direction));
+				}
+			}
+
 			Target[] menuTargets = [Target.Event, Target.Tick, Target.Step, Target.Breakpoint, Target.Change, Target.Execution, Target.InputOutput];
 			foreach (var target in menuTargets)
 			{
@@ -142,12 +168,6 @@ public partial class MixForm
 					this.navigation.DropDownItems.Add(this.filter);
 				}
 				string label = target == Target.InputOutput ? "I/O action" : target.ToString();
-				bool onToolbar = target is Target.Event or Target.Tick or Target.Step or Target.Breakpoint;
-				if (onToolbar)
-				{
-					this.commands.Add(new ToolStripSeparator());
-					this.commands.Add(new ToolStripLabel(label + ":"));
-				}
 				foreach (int direction in new[] { -1, 1 })
 				{
 					string full = (direction < 0 ? "Previous " : "Next ") + label;
@@ -156,27 +176,6 @@ public partial class MixForm
 					this.directions.Add((menuItem, target, direction));
 					if (target is Target.Change or Target.Execution)
 						this.directions.Add((this.addressMenu.Items.Add(full, null, Navigate), target, direction));
-					if (onToolbar)
-					{
-						var color = target switch
-						{
-							Target.Event => Color.Gold,
-							Target.Tick => Color.RoyalBlue,
-							Target.Step => Color.ForestGreen,
-							_ => Color.Firebrick
-						};
-						var image = Arrow(direction, color);
-						// Event arrows always visit adjacent recorded states. Only the menu uses the search filter.
-						var buttonTarget = target == Target.Event ? Target.State : target;
-						var button = new ToolStripButton(full, image, (_, _) => Find(buttonTarget, direction))
-						{
-							DisplayStyle = ToolStripItemDisplayStyle.Image,
-							ToolTipText = full, Name = target + (direction < 0 ? "Back" : "Next")
-						};
-						button.Disposed += (_, _) => image.Dispose();
-						this.commands.Add(button);
-						this.directions.Add((button, buttonTarget, direction));
-					}
 				}
 				if (target == Target.Breakpoint)
 				{
@@ -219,7 +218,7 @@ public partial class MixForm
 			3 => !entry.Actions.IsEmpty,
 			4 => entry.Kind == TraceEvent.Fault || entry.Actions.Any(a => a.Failed),
 			5 => index > 0 && this.reader[index - 1].Mode != entry.Mode,
-			_ => true
+			_ => entry.IsEvent
 		};
 
 		private async void Find(Target target, int direction)
