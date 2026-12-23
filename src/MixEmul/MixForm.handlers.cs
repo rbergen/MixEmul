@@ -39,6 +39,11 @@ namespace MixGui
 
 		private void DevicesControl_DeviceDoubleClick(object sender, DeviceEventArgs e)
 		{
+			if (this.inspection != null)
+			{
+				this.inspection.ShowUnit(e.Device.Id);
+				return;
+			}
 			if (e.Device is TeletypeDevice)
 			{
 				if (!this.teletype.Visible)
@@ -179,6 +184,7 @@ namespace MixGui
 					return;
 
 				this.configuration = pending;
+				this.mix.Trace.LimitMiB = pending.TraceMemoryMiB;
 				RuntimeSettings.UpdatePreferences(pending, this.mix.Devices);
 				this.deviceEditor.UpdateSettings();
 				UpdateLayout();
@@ -278,6 +284,7 @@ namespace MixGui
 			if (this.shutdownStarted)
 				return;
 
+			LeaveTrace();
 			if (!this.deviceEditor.SavePendingChanges())
 				return;
 
@@ -342,6 +349,11 @@ namespace MixGui
 
 		private void DeviceEditorItem_Click(object sender, EventArgs e)
 		{
+			if (this.inspection != null)
+			{
+				this.inspection.ToggleDetails();
+				return;
+			}
 			if (this.deviceEditor.Visible)
 				this.deviceEditor.Hide();
 

@@ -359,6 +359,7 @@ namespace MixGui.Components
 						path => this.openStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None));
 				}
 				this.fileSnapshot = saved;
+				Monitor.NotifyChange();
 
 				this.readBytes.Clear();
 

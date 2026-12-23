@@ -86,6 +86,13 @@ namespace MixGui.Components
 				this.tapeSelectorComboBox.SelectedIndex = this.lastSelectedTape;
 		}
 
+		internal void ObserveChanges(Action changed)
+		{
+			foreach (var monitor in new[] { this.diskEditor.Monitor, this.tapeEditor.Monitor,
+				this.cardReaderEditor.Monitor, this.cardWriterEditor.Monitor, this.printerEditor.Monitor, this.paperTapeEditor.Monitor })
+				monitor.ContentsChanged += changed;
+		}
+
 		public new void Hide()
 		{
 			if (SavePendingChanges())

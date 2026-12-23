@@ -73,6 +73,41 @@ namespace MixGui.Components
 			UpdateLayout();
 		}
 
+		internal void ShowActivity(MixLib.Tracing.DeviceIndicator indicator, string activity)
+		{
+			ContextMenuStrip = null;
+			this.statusLabel.Text = indicator.Name;
+			this.statusLabel.BackColor = GuiSettings.GetColor(indicator.Busy ? GuiSettings.DeviceBusy : GuiSettings.DeviceIdle);
+			this.statusLabel.BorderStyle = activity.Length == 0 ? BorderStyle.FixedSingle : BorderStyle.Fixed3D;
+			this.indexLabel.BackColor = activity.Length == 0 ? Color.Transparent : SystemColors.Highlight;
+			this.indexLabel.ForeColor = activity.Length == 0 ? SystemColors.ControlText : SystemColors.HighlightText;
+			string description = $"{indicator.Name} — {(indicator.Busy ? "Busy" : "Idle")} · {indicator.Status} {activity}";
+			AccessibleName = description;
+			ToolTip?.SetToolTip(this.statusLabel, description);
+			ToolTip?.SetToolTip(this.indexLabel, description);
+		}
+
+		internal void RestoreLive()
+		{
+			ContextMenuStrip = this.contextMenuStrip;
+			this.statusLabel.BorderStyle = BorderStyle.FixedSingle;
+			this.indexLabel.BackColor = Color.Transparent;
+			this.indexLabel.ForeColor = SystemColors.ControlText;
+			ToolTip?.SetToolTip(this.indexLabel, null);
+			AccessibleName = null;
+			Update();
+		}
+
+		protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+		{
+			if (ContextMenuStrip == null && keyData is Keys.Enter or Keys.Space)
+			{
+				OnDoubleClick(EventArgs.Empty);
+				return true;
+			}
+			return base.ProcessCmdKey(ref msg, keyData);
+		}
+
 		private void Control_DoubleClick(object sender, EventArgs e)
 			=> OnDoubleClick(e);
 

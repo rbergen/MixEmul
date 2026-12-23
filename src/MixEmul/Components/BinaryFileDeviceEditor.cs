@@ -374,6 +374,7 @@ namespace MixGui.Components
 						createOnly: this.recordSnapshot == null, minimumLength: minimumLength);
 				}
 
+				Monitor.NotifyChange();
 				this.lastReadLength = Math.Max(this.lastReadLength, Math.Max(end, minimumLength));
 				for (int i = 0; i < this.recordReadWords.Length; i++)
 					this.recordReadWords[i].CopyValueFrom(this.recordEditWords[i]);
@@ -502,6 +503,7 @@ namespace MixGui.Components
 					using var edit = Device.BeginFileEdit();
 					BinaryDeviceFile.Truncate(this.device.FilePath, this.calculateBytePosition(this.deviceRecordCount), newLength, tail);
 					this.lastReadLength = newLength;
+					Monitor.NotifyChange();
 				}
 
 				SetDeviceRecordCount(remaining);

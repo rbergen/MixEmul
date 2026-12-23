@@ -34,6 +34,7 @@ namespace MixGui.Settings
 		public Size TeletypeWindowSize { get; set; }
 		public int DeviceReloadInterval { get; set; } = DeviceSettings.UnsetDeviceReloadInterval;
 		public int? ExtensionMemoryWordCount { get; set; }
+		public int TraceMemoryMiB { get; set; } = 64;
 		public bool DiscoverInstructionComments { get; set; }
 		public bool ProfilingEnabled { get; set; }
 		public Dictionary<string, int> TickCounts { get; set; } = [];
@@ -43,6 +44,7 @@ namespace MixGui.Settings
 
 		internal void Normalize()
 		{
+			if (TraceMemoryMiB is < 4 or > 1024) TraceMemoryMiB = 64;
 			Colors ??= [];
 			TickCounts ??= [];
 			DeviceFilePaths ??= [];

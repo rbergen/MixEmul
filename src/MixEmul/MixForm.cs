@@ -118,6 +118,12 @@ namespace MixGui
 
 			this.deviceEditor = new DeviceEditorForm(this.mix.Devices, this.logListView.AddLogLine);
 			this.deviceEditor.VisibleChanged += DeviceEditor_VisibleChanged;
+			this.deviceEditor.ObserveChanges(() =>
+			{
+				if (this.execution.Busy) return;
+				this.mix.Trace.Seal();
+				if (this.inspection != null) this.recording.Text = " | Live device file changed";
+			});
 
 			if (this.configuration.DeviceEditorWindowLocation != Point.Empty)
 			{
@@ -145,6 +151,7 @@ namespace MixGui
 			this.readOnly = false;
 
 			SetMainSymbols([]);
+			InitializeTrace();
 
 			this.programCounterView = new ProgramCounterView(this.mix, this.mainMemoryEditor, this.pcBox, this.modeCycleButton);
 			this.programCounterView.CallerRestored += RefreshMachineView;
@@ -190,7 +197,7 @@ namespace MixGui
 			}
 		}
 
-		private void FindNext() => ActiveMemoryEditor.FindMatch(this.searchOptions);
+		private void FindNext() => (this.inspection?.ActiveEditor ?? ActiveMemoryEditor).FindMatch(this.searchOptions);
 
 		private int CalculateIndexedAddress(int address, int index) => InstructionHelpers.GetValidIndexedAddress(this.mix, address, index, false);
 
@@ -248,6 +255,7 @@ namespace MixGui
 
 		private void SetMainSymbols(SymbolCollection symbols)
 		{
+			this.mix.Trace.Symbols = symbols;
 			this.mainMemoryEditor.Symbols = symbols;
 			this.memoryTabControl.SelectedIndex = MainMemoryEditorIndex;
 			RefreshSymbols();
@@ -271,6 +279,7 @@ namespace MixGui
 		private void UpdateExecutionControls()
 		{
 			ReadOnly = this.execution.Busy;
+			UpdateTraceCommands();
 			this.deviceEditor.Enabled = !this.execution.Busy;
 			string caption = this.execution.Busy ? "St&op" : "R&un";
 			this.runToolStripButton.Text = caption;
@@ -300,6 +309,8 @@ namespace MixGui
 
 		private void RefreshMachineView()
 		{
+			if (this.inspection != null) return;
+			UpdateTraceCommands();
 			this.programCounterView.RefreshMain();
 			if (this.extensionMemoryEditor != null)
 				this.programCounterView.UpdateMarker(this.extensionMemoryEditor, this.mix.ExtensionModule.ProgramCounter);

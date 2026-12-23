@@ -284,7 +284,7 @@ namespace MixGui.Components
 			// mOkButton
 			//
 			this.okButton.Anchor = (AnchorStyles.Bottom | AnchorStyles.Right);
-			this.okButton.Location = new Point(224, 382);
+			this.okButton.Location = new Point(224, 410);
 			this.okButton.Name = "mOkButton";
 			this.okButton.Size = new Size(75, 23);
 			this.okButton.TabIndex = 8;
@@ -296,7 +296,7 @@ namespace MixGui.Components
 			//
 			this.cancelButton.Anchor = (AnchorStyles.Bottom | AnchorStyles.Right);
 			this.cancelButton.DialogResult = DialogResult.Cancel;
-			this.cancelButton.Location = new Point(304, 382);
+			this.cancelButton.Location = new Point(304, 410);
 			this.cancelButton.Name = "mCancelButton";
 			this.cancelButton.Size = new Size(75, 23);
 			this.cancelButton.TabIndex = 9;
@@ -356,7 +356,7 @@ namespace MixGui.Components
 			// mDefaultsButton
 			//
 			this.defaultsButton.Anchor = (AnchorStyles.Bottom | AnchorStyles.Right);
-			this.defaultsButton.Location = new Point(144, 382);
+			this.defaultsButton.Location = new Point(144, 410);
 			this.defaultsButton.Name = "mDefaultsButton";
 			this.defaultsButton.Size = new Size(75, 23);
 			this.defaultsButton.TabIndex = 7;
@@ -373,7 +373,7 @@ namespace MixGui.Components
 			this.miscGroupBox.Controls.Add(this.deviceReloadIntervalDefaultButton);
 			this.miscGroupBox.Location = new Point(12, 327);
 			this.miscGroupBox.Name = "mMiscGroupBox";
-			this.miscGroupBox.Size = new Size(366, 48);
+			this.miscGroupBox.Size = new Size(366, 76);
 			this.miscGroupBox.TabIndex = 6;
 			this.miscGroupBox.TabStop = false;
 			this.miscGroupBox.Text = "Miscellaneous";
@@ -602,7 +602,7 @@ namespace MixGui.Components
 			//
 			// PreferencesForm
 			//
-			ClientSize = new Size(384, 412);
+			ClientSize = new Size(384, 440);
 			Controls.Add(this.extensionGroupBox);
 			Controls.Add(this.loaderCardsGroupBox);
 			Controls.Add(this.miscGroupBox);
@@ -615,9 +615,9 @@ namespace MixGui.Components
 			Icon = ((Icon)(resources.GetObject("$this.Icon")));
 			KeyPreview = true;
 			MaximizeBox = false;
-			MaximumSize = new Size(800, 450);
+			MaximumSize = new Size(800, 478);
 			MinimizeBox = false;
-			MinimumSize = new Size(400, 450);
+			MinimumSize = new Size(400, 478);
 			Name = "PreferencesForm";
 			ShowInTaskbar = false;
 			SizeGripStyle = SizeGripStyle.Hide;

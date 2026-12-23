@@ -48,6 +48,45 @@ public class MixFormLifecycleTests
 	private static extern nint SendMessageW(nint window, int message, int key, nint flags);
 
 	[Fact]
+	public Task TraceInspectionIsReadOnlyAndReturnsToTheSameLiveMachine() => WithForm(form =>
+	{
+		form.Opacity = 0;
+		form.Show();
+		var menu = Find<MenuStrip>(form, "mMainMenuStrip");
+		var tools = (ToolStripMenuItem)menu.Items["mToolsToolStripMenuItem"];
+		var strip = Find<ToolStrip>(form, "mControlToolStrip");
+		var memory = Find<TabControl>(form, "mMemoryTabControl").TabPages[0].Controls.OfType<MemoryEditor>().Single();
+		var live = Find<RegistersEditor>(form, "mRegistersEditor").Registers;
+		memory.Memory[0].LongValue = (42 << 18) + (2 << 6) + 48; // ENTA 42
+		tools.DropDownItems["enableTrace"].PerformClick();
+		strip.Items["mTickToolStripButton"].PerformClick();
+		Assert.Equal(42, live.RA.LongValue);
+		for (int pass = 0; pass < 2; pass++)
+		{
+			tools.DropDownItems["inspectTrace"].PerformClick();
+			var recorded = Find<RegistersEditor>(form, "traceRegisters");
+			var banner = ((ToolStripControlHost)strip.Items["traceBanner"]).Control;
+			Assert.True(banner.Visible);
+			Assert.Contains("Inspecting trace", banner.Text);
+			Assert.True(recorded.ReadOnly);
+			Assert.True(Find<MemoryEditor>(form, "traceMain").ReadOnly);
+			Assert.Equal(42, recorded.Registers.RA.LongValue);
+			Assert.False(strip.Items["mRunToolStripButton"].Enabled);
+			strip.Items["TickBack"].PerformClick();
+			Assert.Equal(0, recorded.Registers.RA.LongValue);
+			Assert.Equal(42, live.RA.LongValue);
+			strip.Items["StepNext"].PerformClick();
+			Assert.Equal(42, recorded.Registers.RA.LongValue);
+			Find<Button>(form, "mDeviceEditorButton").PerformClick();
+			Assert.True(Find<ListView>(form, "traceTransfers").Visible);
+			strip.Items["returnToMix"].PerformClick();
+			Assert.True(strip.Items["mRunToolStripButton"].Enabled);
+			Assert.False(form.ReadOnly);
+			Assert.Equal(42, live.RA.LongValue);
+		}
+	});
+
+	[Fact]
 	public Task MainWindowSuppliesMixEmulIconToWindows() => WithForm(form =>
 	{
 		const int WM_GETICON = 0x007F, IconBig = 1, IconSmall = 0;

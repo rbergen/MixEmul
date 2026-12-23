@@ -2,6 +2,12 @@
 
 Proposed interaction for MixEmul 0.7.0.0 · [Recorder design](Tracing.md) · [Current GUI](Gui.md)
 
+## Trying the debugger
+
+With MIX stopped, choose Tools → Enable tracing. Tick, Step, Run or GO starts recording. Stop execution and choose Tools → Inspect trace. The Trace menu offers additional searches by instruction address, event type and device. Choose Return to MIX to leave inspection. Tools → Clear trace releases the recording.
+
+Recording starts off each time MixEmul opens. Preferences saves the memory budget (64 MiB by default, adjustable from 4 to 1,024 MiB). When older entries have been discarded, the banner shows the retained range. A live edit leaves the previous recording available until recorded execution starts again.
+
 ## Finding the instruction that changed a word
 
 Use the [MOVE example](InstructionExecution.md) with recording enabled. Execute ENT1 and MOVE. Word 100 now contains 42. Which instruction put it there, and what was in rI1 at the time?
