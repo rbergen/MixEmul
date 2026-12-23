@@ -17,6 +17,34 @@ public sealed class PreferencesTests : IDisposable
 
 	public void Dispose() => directory.Delete(recursive: true);
 
+	[Theory]
+	[InlineData(null, false)]
+	[InlineData(64, true)]
+	[InlineData(2048, false)]
+	public Task TraceBudgetDistinguishesInheritedAndExplicitDefaults(int? limit, bool explicitlySet) => UiThread.Run(() =>
+	{
+		using var machine = Mix.CreateSynchronous();
+		var settings = new Configuration { TraceMemoryMiB = limit };
+		using var dialog = new PreferencesForm(settings, machine.Devices, directory.FullName);
+		dialog.Opacity = 0;
+		dialog.Show();
+		var reset = (Button)Assert.Single(dialog.Controls.Find("traceMemoryDefault", true));
+		var budget = (NumericUpDown)Assert.Single(dialog.Controls.Find("traceMemoryMiB", true));
+		Assert.Equal(64, budget.Value);
+		Assert.Equal(explicitlySet, reset.Enabled);
+		dialog.SavePreferences();
+		Assert.Equal(explicitlySet ? 64 : (int?)null, Configuration.Load(directory.FullName).TraceMemoryMiB);
+		budget.Value = 128;
+		budget.Value = 64;
+		Assert.True(reset.Enabled);
+		dialog.SavePreferences();
+		Assert.Equal(64, Configuration.Load(directory.FullName).TraceMemoryMiB);
+		reset.PerformClick();
+		Assert.False(reset.Enabled);
+		dialog.SavePreferences();
+		Assert.Null(Configuration.Load(directory.FullName).TraceMemoryMiB);
+	});
+
 	[Fact]
 	public void DiscardingEditsKeepsActiveCollectionsIntact()
 	{

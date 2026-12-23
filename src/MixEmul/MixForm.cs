@@ -122,7 +122,7 @@ namespace MixGui
 			{
 				if (this.execution.Busy) return;
 				this.mix.Trace.Seal();
-				if (this.inspection != null) this.recording.Text = " | Live device file changed";
+				if (this.inspection != null) this.toolStripStatusLabel.Text = "Live device file changed";
 			});
 
 			if (this.configuration.DeviceEditorWindowLocation != Point.Empty)
@@ -317,6 +317,8 @@ namespace MixGui
 
 			this.ticksToolStripTextBox.Text = this.mix.TickCounter.ToString();
 			UpdateStatusIndicator();
+			if (this.mix.Trace.Error is string error)
+				this.toolStripStatusLabel.Text += " · " + error;
 			this.mix.NeutralizeStatus();
 
 			this.registersEditor.Update();

@@ -30,6 +30,7 @@ namespace MixGui.Components
 		private string[] loaderCards;
 		private int deviceReloadInterval;
 		private int? extensionMemoryWordCount;
+		private readonly Button resetTrace = new() { Name = "traceMemoryDefault", Text = "Default", Anchor = AnchorStyles.Top | AnchorStyles.Right, FlatStyle = FlatStyle.Flat };
 		private readonly NumericUpDown traceMemory = new()
 		{
 			Name = "traceMemoryMiB", Minimum = 4, Maximum = 1024, Location = new(156, 43), Width = 80
@@ -44,14 +45,14 @@ namespace MixGui.Components
 
 			configuration.Normalize();
 			this.configuration = configuration;
-			this.traceMemory.Value = configuration.TraceMemoryMiB;
-			var resetTrace = new Button
-			{
-				Text = "Default", Anchor = AnchorStyles.Top | AnchorStyles.Right, FlatStyle = FlatStyle.Flat,
-				Location = new(this.deviceReloadIntervalDefaultButton.Left, 42), Size = this.deviceReloadIntervalDefaultButton.Size
-			};
-			resetTrace.Click += (_, _) => this.traceMemory.Value = 64;
-			this.miscGroupBox.Controls.AddRange([new Label { Text = "Trace memory (MiB):", AutoSize = true, Location = new(6, 46) }, this.traceMemory, resetTrace]);
+			this.traceMemory.Value = configuration.TraceLimit;
+			this.resetTrace.Location = new(this.deviceReloadIntervalDefaultButton.Left, 42);
+			this.resetTrace.Size = this.deviceReloadIntervalDefaultButton.Size;
+			this.resetTrace.Enabled = configuration.TraceMemoryMiB.HasValue;
+			this.traceMemory.ValueChanged += (_, _) => this.resetTrace.Enabled = true;
+			this.traceMemory.TextChanged += (_, _) => this.resetTrace.Enabled = true;
+			this.resetTrace.Click += (_, _) => ResetTraceMemory();
+			this.miscGroupBox.Controls.AddRange([new Label { Text = "Trace memory (MiB):", AutoSize = true, Location = new(6, 46) }, this.traceMemory, this.resetTrace]);
 			this.devices = devices;
 			this.defaultDirectory = defaultDirectory;
 			this.deviceReloadInterval = DeviceSettings.UnsetDeviceReloadInterval;
@@ -319,12 +320,18 @@ namespace MixGui.Components
 			}
 		}
 
+		private void ResetTraceMemory()
+		{
+			this.traceMemory.Value = MixLib.Tracing.TraceRecorder.DefaultLimitMiB;
+			this.resetTrace.Enabled = false;
+		}
+
 		private void DefaultsButton_Click(object sender, EventArgs e)
 		{
 			foreach (ColorComboBoxItem colorItem in this.colorSelectionBox.Items)
 				colorItem.ResetDefault();
 
-			this.traceMemory.Value = 64;
+			ResetTraceMemory();
 			this.colorProfilingCountsCheckBox.Checked = true;
 
 			foreach (DeviceFileComboBoxItem deviceFileItem in this.deviceFileSelectionBox.Items)
@@ -447,7 +454,7 @@ namespace MixGui.Components
 			this.configuration.ColorProfilingCounts = this.colorProfilingCountsCheckBox.Checked;
 			this.configuration.DeviceFilesDirectory = this.deviceFilesDirectory;
 			this.configuration.DeviceReloadInterval = this.deviceReloadInterval;
-			this.configuration.TraceMemoryMiB = (int)this.traceMemory.Value;
+			this.configuration.TraceMemoryMiB = this.resetTrace.Enabled ? (int)this.traceMemory.Value : null;
 			this.configuration.ExtensionMemoryWordCount = this.extensionMemoryWordCount;
 			this.configuration.LoaderCards = this.loaderCards;
 

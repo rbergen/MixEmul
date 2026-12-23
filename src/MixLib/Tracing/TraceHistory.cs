@@ -19,15 +19,18 @@ public sealed class TraceHistory
 	private readonly Queue<Block> blocks = new();
 	private readonly long budget;
 	private Block tail;
+	private volatile TraceEntry latest;
+	private volatile bool trimmed;
 	private long workingBytes;
 	private int peakCells;
 	internal readonly Dictionary<TraceAddress, TraceCell> Current = [];
 	internal InstructionSet Instructions { get; }
 	internal int ModuleMax { get; }
 	public long First => this.blocks.Peek().First;
+	public long LatestTick => this.latest?.Ticks ?? 0;
 	public long Last { get; private set; } = -1;
 	public long EstimatedBytes { get; private set; }
-	public bool Truncated => First > 0;
+	public bool Truncated => this.trimmed;
 	public bool Sealed { get; internal set; }
 	public bool DifferentProgram { get; internal set; }
 	public ImmutableDictionary<string, long> MainSymbols { get; }
@@ -81,7 +84,11 @@ public sealed class TraceHistory
 		EstimatedBytes += bytes;
 		Last = entry.Sequence;
 		while (EstimatedBytes > this.budget && this.blocks.Count > 1)
+		{
 			EstimatedBytes -= this.blocks.Dequeue().Bytes;
+			this.trimmed = true;
+		}
+		this.latest = entry;
 	}
 
 	// Only obtain a reader at a handoff, when the recording is not being extended.

@@ -12,39 +12,26 @@ public partial class MixForm
 {
 	private sealed partial class Inspection
 	{
-		private readonly HorizontalSplitContainer details = new()
+		private readonly ReportListView transfers = new()
 		{
-			Dock = DockStyle.Fill, Name = "traceDetails", Panel1Collapsed = true
+			Name = "traceTransfers", View = View.Details, BorderStyle = BorderStyle.FixedSingle,
+			GridLines = true, FullRowSelect = true, MultiSelect = false, HideSelection = false,
+			HeaderStyle = ColumnHeaderStyle.Nonclickable, ShowItemToolTips = true
 		};
-		private readonly ListView transfers = List("traceTransfers");
-		private readonly ListView messages = List("traceMessages");
-		private readonly List<(int Position, string Message)> diagnostics = [];
 		private readonly ToolStripComboBox unitFilter = new() { Name = "traceUnit", DropDownStyle = ComboBoxStyle.DropDownList };
-
-		private static ListView List(string name) => new()
-		{
-			Name = name, View = View.Details, Dock = DockStyle.Fill, FullRowSelect = true,
-			MultiSelect = false, HideSelection = false, ShowItemToolTips = true
-		};
 
 		private void SetupDetails()
 		{
-			this.form.logListGroup.Visible = false;
-			this.form.splitContainer.Panel2.Controls.Add(this.details);
-			this.details.Panel1.Controls.Add(this.transfers);
-			this.details.Panel2.Controls.Add(this.messages);
+			this.form.logListGroup.Text = "I/O details";
+			Cover(this.form.logListView, this.transfers);
 			this.transfers.Columns.Add("Unit", 80);
-			this.transfers.Columns.Add("Action", 174);
+			this.transfers.Columns.Add("Action", 162);
 			this.transfers.Columns.Add("Address", 70);
 			this.transfers.Columns.Add("Word", 78);
-			this.transfers.Columns.Add("Bytes", 154);
+			this.transfers.Columns.Add("Bytes", 144);
 			this.transfers.Columns.Add("Text", 76);
-			this.transfers.Columns.Add("Started at", 92);
-			this.messages.Columns.Add("Entry", 78);
-			this.messages.Columns.Add("Recorded messages", 680);
-			for (int i = 0; i < this.reader.Count; i++)
-				foreach (var message in this.reader[i].Messages)
-					this.diagnostics.Add((i, $"{message.ModuleName} · {message.Severity} · {message.Title} {message.Message}"));
+			this.transfers.Columns.Add("Started at", 74);
+			this.transfers.StretchColumn(1);
 			this.transfers.ItemActivate += (_, _) =>
 			{
 				if (this.transfers.SelectedItems.Count == 0 || this.transfers.SelectedItems[0].Tag is not DeviceAction action) return;
@@ -62,23 +49,10 @@ public partial class MixForm
 				this.unit = this.unitFilter.SelectedIndex == 0 ? null : this.unitFilter.SelectedIndex - 1;
 			this.unitFilter.SelectedIndex = 0;
 			this.navigation.DropDownItems.Add(this.unitFilter);
-			this.navigation.DropDownItems.Add("I/O details", null, (_, _) => ToggleDetails());
-		}
-
-		internal void ToggleDetails()
-		{
-			this.details.Panel1Collapsed = !this.details.Panel1Collapsed;
-			if (!this.details.Panel1Collapsed)
-			{
-				int available = this.form.splitContainer.Height - this.form.splitContainer.Panel1MinSize - this.form.splitContainer.SplitterWidth;
-				this.form.splitContainer.SplitterDistance -= Math.Max(0, Math.Min(190, available) - this.details.Height);
-				this.details.SplitterDistance = Math.Max(30, this.details.Height * 2 / 3);
-			}
 		}
 
 		internal void ShowUnit(int id)
 		{
-			if (this.details.Panel1Collapsed) ToggleDetails();
 			this.unitFilter.SelectedIndex = id + 1;
 			foreach (ListViewItem item in this.transfers.Items)
 				if (item.Tag is DeviceAction action && action.Unit == id)
@@ -103,7 +77,7 @@ public partial class MixForm
 				this.form.devicesControl.ShowActivity(id, units[id], string.Join(" · ", actions.Where(a => a.Unit == id).Select(a => a.Description)));
 			this.transfers.BeginUpdate();
 			this.transfers.Items.Clear();
-			var labels = new List<string>();
+
 			foreach (var action in actions)
 			{
 				string name = $"{action.Unit} {units[action.Unit].Name}";
@@ -114,7 +88,7 @@ public partial class MixForm
 					"Read from memory" => $"{action.Address} → {name}",
 					_ => $"{name} {action.Description}"
 				};
-				labels.Add(label);
+
 				this.transfers.Items.Add(new ListViewItem([name, action.Description, action.Address?.ToString() ?? "",
 					progress, action.Bytes ?? "", action.Characters ?? "", action.Origin?.ToString() ?? ""])
 					{ Tag = action, ToolTipText = label });
@@ -124,29 +98,6 @@ public partial class MixForm
 				first > 0 && e.Kind != TraceEvent.Loader && this.reader[first - 1].Ticks == e.Ticks ? "Device clock unchanged" : "No I/O this tick";
 			if (actions.Count == 0) this.transfers.Items.Add(new ListViewItem(["", empty]));
 			this.transfers.EndUpdate();
-			string caption = e.EndOfTick ? "Devices" : "Devices · So far this tick";
-			if (actions.Count == 0) caption += " · " + empty;
-			if (actions.Any(a => a.Failed)) caption += " · I/O failure";
-			for (int i = 0; i < labels.Count; i++)
-			{
-				string label = labels[i];
-				if (TextRenderer.MeasureText(caption + " · " + label, this.form.Font).Width > this.form.devicesGroup.Width - 92)
-				{
-					caption += $" · +{labels.Count - i} more";
-					break;
-				}
-				caption += " · " + label;
-			}
-			this.form.devicesGroup.Text = caption;
-			this.messages.BeginUpdate();
-			this.messages.Items.Clear();
-			for (int i = this.diagnostics.Count - 1; i >= 0; i--)
-			{
-				var (position, message) = this.diagnostics[i];
-				if (position <= this.reader.Position)
-					this.messages.Items.Add(new ListViewItem([this.reader[position].Sequence.ToString(), message]) { ToolTipText = message });
-			}
-			this.messages.EndUpdate();
 		}
 	}
 }

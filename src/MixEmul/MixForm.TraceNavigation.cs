@@ -17,20 +17,93 @@ public partial class MixForm
 		private readonly ToolStripComboBox field = new() { Name = "traceField", AutoSize = false, Width = 85, DropDownStyle = ComboBoxStyle.DropDownList };
 		private readonly ToolStripComboBox filter = new() { Name = "traceFilter", DropDownStyle = ComboBoxStyle.DropDownList };
 		private readonly ToolStripTextBox address = new() { Name = "traceAddress", AutoSize = false, Width = 56 };
-		private readonly List<(ToolStripItem Item, int Direction)> directions = [];
+		private readonly List<(ToolStripItem Item, Target Target, int Direction)> directions = [];
 		private readonly ToolStripButton cancel = new("Stop search") { Available = false };
 		private bool closed;
 		private int search;
 		private int? unit;
 
+		private readonly LongValueTextBox tickBox = new() { Name = "traceTick", Width = 90, ClearZero = false };
+		private readonly Dictionary<TraceAddress, (int First, int Last)> executions = [];
+		private readonly Dictionary<Target, (int First, int Last)> limits = [];
+
+		private static Bitmap Arrow(int direction, Color color)
+		{
+			var icon = new Bitmap(16, 16);
+			using var graphics = Graphics.FromImage(icon);
+			using var brush = new SolidBrush(color);
+			graphics.FillPolygon(brush, new Point[] { new(1, 8), new(8, 1), new(8, 5),
+				new(15, 5), new(15, 11), new(8, 11), new(8, 15) });
+			if (direction > 0) icon.RotateFlip(RotateFlipType.RotateNoneFlipX);
+			return icon;
+		}
+
+		private void IndexTargets()
+		{
+			for (int i = 0; i < this.reader.Count; i++)
+			{
+				var entry = this.reader[i];
+				if (entry.EndOfTick) Include(this.limits, Target.Tick, i);
+				if (entry.StepBoundary) Include(this.limits, Target.Step, i);
+				if (i > 0 && entry.Started is { } pc) Include(this.executions, pc, i - 1);
+			}
+
+			this.limits.TryAdd(Target.Tick, (this.reader.Count, -1));
+			this.limits.TryAdd(Target.Step, (this.reader.Count, -1));
+
+			static void Include<T>(Dictionary<T, (int First, int Last)> ranges, T key, int index)
+				=> ranges[key] = (ranges.TryGetValue(key, out var range) ? range.First : index, index);
+		}
+
+		private void RefreshDirections()
+		{
+			int first = this.reader.Count, last = -1;
+			IncludeBreakpoints(this.main, false);
+			if (this.module != null) IncludeBreakpoints(this.module, true);
+			this.limits[Target.Breakpoint] = (first, last);
+			foreach (var (item, target, direction) in this.directions)
+			{
+				var range = this.limits.GetValueOrDefault(target, (First: 0, Last: this.reader.Count - 1));
+				item.Enabled = direction < 0 ? this.reader.Position > range.First : this.reader.Position < range.Last;
+			}
+
+			void IncludeBreakpoints(MemoryEditor editor, bool module)
+			{
+				foreach (int address in editor.Breakpoints)
+					if (this.executions.TryGetValue(new(module, address), out var range))
+					{
+						first = Math.Min(first, range.First);
+						last = Math.Max(last, range.Last);
+					}
+			}
+		}
+
+		private void SeekTick(long tick)
+		{
+			// Several observations, including extension code, can share one MIX clock reading.
+			int low = 0, high = this.reader.Count;
+			while (low < high)
+			{
+				int mid = low + (high - low) / 2;
+				if (this.reader[mid].Ticks <= tick) low = mid + 1;
+				else high = mid;
+			}
+			Move(Math.Max(0, low - 1));
+		}
+
 		private void BuildCommands()
 		{
-			var back = new ToolStripButton("Return to &MIX", null, (_, _) => this.form.LeaveTrace())
-			{
-				Name = "returnToMix", Overflow = ToolStripItemOverflow.Never
-			};
-			this.commands.Add(back);
-			this.commands.Add(this.banner);
+			IndexTargets();
+			this.main.BreakpointsChanged += (_, _) => RefreshDirections();
+			if (this.module != null) this.module.BreakpointsChanged += (_, _) => RefreshDirections();
+			this.tickBox.MinValue = this.reader[0].Ticks;
+			this.tickBox.MaxValue = this.history.LatestTick;
+			this.tickBox.MaxLength = 19;
+			this.tickBox.LongValue = this.reader.Current.Ticks;
+			this.tickBox.ValueChanged += (_, args) => SeekTick(args.NewValue);
+			this.commands.Add(new ToolStripLabel("Ticks:"));
+			this.commands.Add(new LongValueToolStripTextBox(this.tickBox) { Name = "traceTickHost" });
+			this.commands.Add(new ToolStripLabel($"/{this.history.LatestTick}"));
 			this.addressMenu.Opening += (_, args) =>
 			{
 				for (Control control = this.addressMenu.SourceControl; control != null; control = control.Parent)
@@ -52,23 +125,37 @@ public partial class MixForm
 					this.navigation.DropDownItems.Add(this.filter);
 				}
 				string label = target == Target.InputOutput ? "I/O action" : target.ToString();
+				bool onToolbar = target is Target.Tick or Target.Step or Target.Breakpoint;
+				if (onToolbar)
+				{
+					this.commands.Add(new ToolStripSeparator());
+					this.commands.Add(new ToolStripLabel(label));
+				}
 				foreach (int direction in new[] { -1, 1 })
 				{
 					string full = (direction < 0 ? "Previous " : "Next ") + label;
 					void Navigate(object sender, EventArgs args) => Find(target, direction);
 					var menuItem = this.navigation.DropDownItems.Add(full, null, Navigate);
-					this.directions.Add((menuItem, direction));
+					this.directions.Add((menuItem, target, direction));
 					if (target is Target.Change or Target.Execution)
-						this.directions.Add((this.addressMenu.Items.Add(full, null, Navigate), direction));
-					if (target is Target.Tick or Target.Step or Target.Breakpoint or Target.Change)
+						this.directions.Add((this.addressMenu.Items.Add(full, null, Navigate), target, direction));
+					if (onToolbar)
 					{
-						string shortLabel = target == Target.Breakpoint ? "Break" : label;
-						var button = new ToolStripButton(direction < 0 ? "‹ " + shortLabel : shortLabel + " ›", null, Navigate)
+						var color = target switch
 						{
+							Target.Tick => Color.RoyalBlue,
+							Target.Step => Color.ForestGreen,
+							_ => Color.Firebrick
+						};
+						var image = Arrow(direction, color);
+						var button = new ToolStripButton(full, image, Navigate)
+						{
+							DisplayStyle = ToolStripItemDisplayStyle.Image,
 							ToolTipText = full, Name = target + (direction < 0 ? "Back" : "Next")
 						};
+						button.Disposed += (_, _) => image.Dispose();
 						this.commands.Add(button);
-						this.directions.Add((button, direction));
+						this.directions.Add((button, target, direction));
 					}
 				}
 				if (target == Target.Breakpoint)
@@ -80,8 +167,9 @@ public partial class MixForm
 					this.address.Text = this.form.ActiveMemoryEditor.SelectedAddress.ToString();
 					this.tabs.SelectedIndexChanged += (_, _) => this.address.Text = ActiveEditor.SelectedAddress.ToString();
 					this.address.ToolTipText = "Address in the selected tab. Double-click an address to select it.";
-					this.commands.Add(this.field);
-					this.commands.Add(this.address);
+					this.navigation.DropDownItems.Add(new ToolStripSeparator());
+					this.navigation.DropDownItems.Add(this.field);
+					this.navigation.DropDownItems.Add(this.address);
 				}
 			}
 			this.commands.Add(this.cancel);
@@ -196,18 +284,15 @@ public partial class MixForm
 		private void Render()
 		{
 			var e = this.reader.Current;
-			this.banner.Text = this.history.Truncated
-				? $"Inspecting trace · {e.Sequence} ({this.history.First}–{this.history.Last})"
-				: $"Inspecting trace · {e.Sequence} of {this.history.Last}";
-			this.banner.ToolTipText = this.history.Truncated ? $"Earlier entries discarded. First retained entry {this.history.First}." : "Read-only history";
-			foreach (var (item, direction) in this.directions)
-				item.Enabled = direction < 0 ? this.reader.Position > 0 : this.reader.Position < this.reader.Count - 1;
+			this.tickBox.LongValue = e.Ticks;
+			this.form.ShowTraceTick(e.Ticks, this.history.Truncated);
+			RefreshDirections();
 			this.form.modeCycleButton.Text = e.Mode.ToString();
 			string modulePC = e.ModulePC is int pc ? $" · Module PC {pc}" : "";
 			string state = e.Status is MixLib.Modules.ModuleBase.RunStatus.Running or MixLib.Modules.ModuleBase.RunStatus.Stepping
 				? "" : $" · {e.Status}";
 			string activity = e.Description == e.Status.ToString() ? "" : $" · {e.Description}";
-			this.form.toolStripStatusLabel.Text = $"PC {e.PC}{modulePC} · Ticks {e.Ticks}{activity}{state}";
+			this.form.toolStripStatusLabel.Text = $"PC {e.PC}{modulePC}{activity}{state}";
 			this.main.MarkedAddress = e.PC;
 			this.main.Update();
 			if (this.module != null)

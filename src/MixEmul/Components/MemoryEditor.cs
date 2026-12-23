@@ -171,7 +171,11 @@ namespace MixGui.Components
 
 			else
 				this.breakpoints.Remove(memoryAddress);
+
+			BreakpointsChanged?.Invoke(this, EventArgs.Empty);
 		}
+
+		internal event EventHandler BreakpointsChanged;
 
 		internal void UseTraceView(MemoryEditor live)
 		{

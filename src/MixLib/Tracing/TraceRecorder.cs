@@ -34,7 +34,8 @@ public sealed class TraceRecorder
 	private TraceEntry last;
 	private bool enabled;
 	private Memory module;
-	private int limit = 64;
+	public const int DefaultLimitMiB = 64;
+	private int limit = DefaultLimitMiB;
 	private long operation;
 
 	internal TraceRecorder(Mix machine) => this.machine = machine;

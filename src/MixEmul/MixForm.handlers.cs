@@ -184,7 +184,7 @@ namespace MixGui
 					return;
 
 				this.configuration = pending;
-				this.mix.Trace.LimitMiB = pending.TraceMemoryMiB;
+				this.mix.Trace.LimitMiB = pending.TraceLimit;
 				RuntimeSettings.UpdatePreferences(pending, this.mix.Devices);
 				this.deviceEditor.UpdateSettings();
 				UpdateLayout();
@@ -349,11 +349,7 @@ namespace MixGui
 
 		private void DeviceEditorItem_Click(object sender, EventArgs e)
 		{
-			if (this.inspection != null)
-			{
-				this.inspection.ToggleDetails();
-				return;
-			}
+			if (this.inspection != null) return;
 			if (this.deviceEditor.Visible)
 				this.deviceEditor.Hide();
 

@@ -58,18 +58,31 @@ public class MixFormLifecycleTests
 		var memory = Find<TabControl>(form, "mMemoryTabControl").TabPages[0].Controls.OfType<MemoryEditor>().Single();
 		var live = Find<RegistersEditor>(form, "mRegistersEditor").Registers;
 		memory.Memory[0].LongValue = (42 << 18) + (2 << 6) + 48; // ENTA 42
+		var status = Find<StatusStrip>(form, "mStatusStrip");
+		var toggle = status.Items["traceMode"];
+		Assert.False(toggle.Available);
 		tools.DropDownItems["enableTrace"].PerformClick();
+		Assert.Equal("Tick 0", status.Items["traceStatus"].Text);
+		Assert.False(toggle.Enabled);
 		strip.Items["mTickToolStripButton"].PerformClick();
 		Assert.Equal(42, live.RA.LongValue);
 		for (int pass = 0; pass < 2; pass++)
 		{
-			tools.DropDownItems["inspectTrace"].PerformClick();
+			Assert.Equal("Inspect", toggle.Text);
+			toggle.PerformClick();
 			var recorded = Find<RegistersEditor>(form, "traceRegisters");
-			var banner = ((ToolStripControlHost)strip.Items["traceBanner"]).Control;
-			Assert.True(banner.Visible);
-			Assert.Contains("Inspecting trace", banner.Text);
+			Assert.Equal("Emulate", toggle.Text);
+			Assert.False(strip.Items["BreakpointBack"].Enabled);
+			Assert.False(strip.Items["BreakpointNext"].Enabled);
+			Assert.False(strip.Items["TickNext"].Enabled);
+			Assert.False(strip.Items["StepNext"].Enabled);
 			Assert.True(recorded.ReadOnly);
-			Assert.True(Find<MemoryEditor>(form, "traceMain").ReadOnly);
+			var historicalMemory = Find<MemoryEditor>(form, "traceMain");
+			Assert.True(historicalMemory.ReadOnly);
+			var breakpoint = (CheckBox)historicalMemory.Controls.Find("mBreakPointBox", true).First();
+			breakpoint.Checked = true;
+			Assert.True(strip.Items["BreakpointBack"].Enabled);
+			Assert.False(strip.Items["BreakpointNext"].Enabled);
 			Assert.Equal(42, recorded.Registers.RA.LongValue);
 			Assert.False(strip.Items["mRunToolStripButton"].Enabled);
 			strip.Items["TickBack"].PerformClick();
@@ -77,14 +90,37 @@ public class MixFormLifecycleTests
 			Assert.Equal(42, live.RA.LongValue);
 			strip.Items["StepNext"].PerformClick();
 			Assert.Equal(42, recorded.Registers.RA.LongValue);
-			Find<Button>(form, "mDeviceEditorButton").PerformClick();
+			Assert.False(Find<Button>(form, "mDeviceEditorButton").Visible);
+			var tick = ((LongValueToolStripTextBox)strip.Items["traceTickHost"]).LongValueTextBox;
+			tick.Text = "0";
+			Assert.Equal("Tick 0", status.Items["traceStatus"].Text);
+			Assert.False(strip.Items["TickBack"].Enabled);
+			Assert.False(strip.Items["BreakpointBack"].Enabled);
+			Assert.False(strip.Items["BreakpointNext"].Enabled);
+			tick.Text = "999";
+			Assert.Equal(1, tick.LongValue);
+			Assert.Equal("Tick 1", status.Items["traceStatus"].Text);
 			Assert.True(Find<ListView>(form, "traceTransfers").Visible);
-			strip.Items["returnToMix"].PerformClick();
+			breakpoint.Checked = false;
+			Assert.False(strip.Items["BreakpointBack"].Enabled);
+			CheckScrolling(Find<ListView>(form, "traceTransfers"));
+			toggle.PerformClick();
+			CheckScrolling(Find<ListView>(Find<LogListView>(form, "mLogListView"), "mListView"));
 			Assert.True(strip.Items["mRunToolStripButton"].Enabled);
 			Assert.False(form.ReadOnly);
 			Assert.Equal(42, live.RA.LongValue);
 		}
 	});
+
+	private static void CheckScrolling(ListView list)
+	{
+		for (int i = 0; i < 30; i++) list.Items.Add(i.ToString());
+		list.EnsureVisible(list.Items.Count - 1);
+		Assert.True(list.TopItem.Index > 0);
+		Assert.False(Assert.Single(list.Controls.OfType<VScrollBar>()).Visible);
+		list.Items.Clear();
+		Assert.True(Assert.Single(list.Controls.OfType<VScrollBar>()).Visible);
+	}
 
 	[Fact]
 	public Task MainWindowSuppliesMixEmulIconToWindows() => WithForm(form =>

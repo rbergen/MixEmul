@@ -16,14 +16,48 @@ public partial class MixForm
 	private readonly ToolStripMenuItem inspectTrace = new("&Inspect trace") { Name = "inspectTrace" };
 	private readonly ToolStripMenuItem clearTrace = new("&Clear trace") { Name = "clearTrace" };
 	private readonly ToolStripStatusLabel recording = new() { Name = "traceStatus" };
+	private readonly ToolStripButton traceMode = new("Inspect") { Name = "traceMode", DisplayStyle = ToolStripItemDisplayStyle.Text };
+	private Timer traceTimer;
 	private Inspection inspection;
+
+	private static Bitmap HistoryIcon()
+	{
+		var icon = new Bitmap(16, 16);
+		using var graphics = Graphics.FromImage(icon);
+		graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+		using var pen = new Pen(Color.SteelBlue, 1.8f);
+		graphics.DrawArc(pen, 2, 2, 12, 12, 160, 330);
+		graphics.DrawLines(pen, new Point[] { new(1, 2), new(2, 6), new(6, 5) });
+		graphics.DrawLines(pen, new Point[] { new(8, 4), new(8, 8), new(11, 10) });
+		return icon;
+	}
 
 	private void InitializeTrace()
 	{
-		this.mix.Trace.LimitMiB = this.configuration.TraceMemoryMiB;
+		this.mix.Trace.LimitMiB = this.configuration.TraceLimit;
+		this.traceTimer = new Timer(this.components) { Interval = 125 };
+		this.traceTimer.Tick += (_, _) => ShowLatestTick();
 		var tools = (ToolStripMenuItem)this.mainMenuStrip.Items["mToolsToolStripMenuItem"];
 		tools.DropDownItems.AddRange(new ToolStripItem[] { new ToolStripSeparator(), this.enableTrace, this.inspectTrace, this.clearTrace });
+		this.toolStripStatusLabel.Spring = true;
+		this.toolStripStatusLabel.TextAlign = ContentAlignment.MiddleLeft;
+		this.recording.BorderSides = ToolStripStatusLabelBorderSides.Left;
+		this.recording.Padding = new Padding(6, 0, 4, 0);
+		this.recording.Image = HistoryIcon();
+		this.recording.Disposed += (_, _) => this.recording.Image?.Dispose();
+		this.recording.AccessibleName = "Trace";
 		this.statusStrip.Items.Add(this.recording);
+		this.traceMode.AutoSize = false;
+		this.traceMode.Size = new Size(68, 20);
+		this.traceMode.Margin = new Padding(2, 1, 0, 1);
+		this.traceMode.Paint += (_, e) => ControlPaint.DrawBorder(e.Graphics,
+			new Rectangle(Point.Empty, this.traceMode.Size), SystemColors.ControlDark, ButtonBorderStyle.Solid);
+		this.statusStrip.Items.Add(this.traceMode);
+		this.traceMode.Click += (_, _) =>
+		{
+			if (this.inspection == null) InspectTrace();
+			else LeaveTrace();
+		};
 		this.enableTrace.Click += (_, _) =>
 		{
 			if (this.execution.Busy || this.inspection != null) return;
@@ -47,11 +81,21 @@ public partial class MixForm
 		this.enableTrace.Enabled = idle;
 		this.enableTrace.Checked = trace.Enabled;
 		this.inspectTrace.Enabled = this.clearTrace.Enabled = idle && trace.History != null;
-		this.recording.Text = trace.Error ?? (trace.Enabled
-			? idle ? trace.History == null ? " | Trace armed" : $" | Trace {trace.History.First}–{trace.History.Last}"
-				: " | Recording trace"
-			: trace.History == null ? "" : " | Trace stopped");
+		this.recording.Available = this.traceMode.Available = trace.Enabled;
+		this.traceMode.Text = "Inspect";
+		this.traceMode.Enabled = this.inspectTrace.Enabled;
+		this.traceTimer.Enabled = trace.Enabled && this.execution.Busy && !this.shutdownStarted;
+		if (idle) ShowLatestTick();
 	}
+
+	private void ShowLatestTick()
+	{
+		var history = this.mix.Trace.History;
+		ShowTraceTick(history?.LatestTick ?? 0, history?.Truncated == true);
+	}
+
+	private void ShowTraceTick(long tick, bool trimmed)
+		=> this.recording.Text = $"Tick {tick}" + (trimmed ? " • trimmed" : "");
 
 	private void InspectTrace()
 	{
@@ -83,11 +127,6 @@ public partial class MixForm
 		private readonly List<ToolStripItem> hidden = [];
 		private readonly List<ToolStripItem> commands = [];
 		private readonly ToolStripMenuItem navigation = new("&Trace") { Name = "traceNavigation" };
-		private readonly ToolStripControlHost banner = new(new Label()
-		{
-			AutoSize = true, BackColor = SystemColors.Highlight, ForeColor = SystemColors.HighlightText,
-			Padding = new Padding(5, 3, 5, 3)
-		}) { Name = "traceBanner", Overflow = ToolStripItemOverflow.Never };
 		private readonly bool devicesVisible;
 		private readonly bool teletypeVisible;
 		private readonly string liveStatus;
@@ -194,10 +233,13 @@ public partial class MixForm
 			SetupDetails();
 			BuildCommands();
 			f.controlToolStrip.Items.AddRange(this.commands.ToArray());
-			f.deviceEditorButton.Text = "I/O &details";
+			f.deviceEditorButton.Visible = false;
 			f.Text = "MixEmul — Inspecting trace (read-only)";
-			f.recording.Text = this.history.DifferentProgram ? " | Earlier program" :
-				f.mix.Trace.Changed ? " | Live MIX has changed" : "";
+			f.traceMode.Available = f.recording.Available = true;
+			f.traceMode.Text = "Emulate";
+			f.traceMode.Enabled = true;
+			if (this.history.DifferentProgram) f.Text += " — Earlier program";
+			else if (f.mix.Trace.Changed) f.Text += " — Live MIX has changed";
 			Render();
 		}
 
@@ -221,13 +263,15 @@ public partial class MixForm
 			this.tabs.Dispose();
 			this.registers.Dispose();
 			this.symbols.Dispose();
-			this.details.Dispose();
+			this.transfers.Dispose();
+			f.logListView.Visible = true;
+			f.logListGroup.Text = "Messages";
 			this.traceTips.Dispose();
 			this.addressMenu.Dispose();
 			f.memoryTabControl.Visible = f.registersEditor.Visible = f.symbolListView.Visible = f.logListGroup.Visible = true;
 			f.devicesControl.RestoreLive();
 			f.devicesGroup.Text = "Devices";
-			f.deviceEditorButton.Text = "Show E&ditor";
+			f.deviceEditorButton.Visible = true;
 			f.modeCycleButton.Text = this.liveMode;
 			f.toolStripStatusLabel.Text = this.liveStatus;
 			f.Text = this.liveTitle;
