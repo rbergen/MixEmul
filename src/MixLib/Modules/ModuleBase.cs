@@ -119,6 +119,7 @@ namespace MixLib.Modules
 			}
 
 			ClearInstructionState();
+			if (this is Mix loaded) loaded.Trace.Seal(programChanged: true);
 			PrepareProgramMemory();
 			ResetProfilingCounts();
 
@@ -175,6 +176,9 @@ namespace MixLib.Modules
 
 			if (ExecutionSettings.ProfilingEnabled)
 				instructionWord.IncreaseProfilingExecutionCount();
+
+			if (this is Mix machine)
+				machine.ActiveTrace?.Complete(instance.MixInstruction.Mnemonic);
 
 			if (advance)
 			{

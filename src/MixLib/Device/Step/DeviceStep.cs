@@ -29,6 +29,8 @@ namespace MixLib.Device.Step
 		{
 			private object passthrough;
 
+			internal virtual string Progress => null;
+
 			public InOutputOperands Operands { get; set; }
 
 			public event ReportingEventHandler ReportingEvent;

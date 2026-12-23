@@ -4,6 +4,12 @@ Design for 0.7.0.0 · [Inspecting a trace](TraceInspection.md) · [Current archi
 
 The debugger answers “How did MIX arrive here?” While the user inspects an earlier value of rA, the actual register retains its present value. Returning to MIX drops the inspection view. There is no operation to install a recording in MIX, replay an instruction on the processor or resume execution from the cursor.
 
+## Implementation
+
+[TraceRecorder](../src/MixLib/Tracing/TraceRecorder.cs) observes execution on the thread advancing MIX. [TraceHistory](../src/MixLib/Tracing/TraceHistory.cs) keeps a rolling queue of blocks. Each block starts with a checkpoint of both address spaces and retains at most 2,048 observations. The budget limits estimated storage for the recording, including the working word map, checkpoints, changes and device observations. It does not cap the process working set or temporary allocations made while inspecting a recording.
+
+At a stopped-machine handoff, the [inspection window](../src/MixEmul/MixForm.Trace.cs) opens a reader. Nearby seeks apply word changes in either direction. A distant seek starts with the destination block's checkpoint. The reader owns the memory and registers bound to the historical controls. Only breakpoint choices for the same program carry back to the live debugger.
+
 ## Ownership
 
 ```mermaid

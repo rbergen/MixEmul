@@ -72,7 +72,10 @@ namespace MixLib.Instruction
 				return false;
 			}
 
-			InterruptHandler.HandleInterrupt((Mix)module, new Interrupt(Interrupt.Types.Forced));
+			var machine = (Mix)module;
+			InterruptHandler.HandleInterrupt(machine, new Interrupt(Interrupt.Types.Forced));
+			machine.ActiveTrace?.Event(Tracing.TraceEvent.Interrupt,
+				machine.Mode == ModuleBase.RunMode.Normal ? "Return from interrupt" : "Forced interrupt");
 			module.CompletedWithoutAdvance = true;
 
 			return false;

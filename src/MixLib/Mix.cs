@@ -45,6 +45,10 @@ namespace MixLib
 
 		public ExtensionModule ExtensionModule { get; private set; }
 		public long TickCounter { get; private set; }
+		public Tracing.TraceRecorder Trace { get; }
+		internal Tracing.TraceRecorder ActiveTrace { get; set; }
+		internal bool InstructionInProgress => PendingMove != null || Mode == RunMode.Module || this.currentInstructionTicksLeft > 0;
+		internal int TimerPhase => this.ticksUntilTimerUpdate;
 
 		public event EventHandler LogLineAdded;
 		public event EventHandler StepPerformed;
@@ -64,6 +68,7 @@ namespace MixLib
 			if (instructions == InstructionSet.ExtensionModule)
 				throw new ArgumentException("Module instructions cannot be installed on the main machine.", nameof(instructions));
 
+			Trace = new(this);
 			this.fullMemory = new Memory(MemoryMinIndex, MemoryMaxIndex) { Instructions = instructions };
 			SetExtensionModuleEnabled(ModuleSettings.ExtensionModuleEnabled);
 
@@ -151,6 +156,7 @@ namespace MixLib
 
 		public override void AddLogLine(LogLine line)
 		{
+			ActiveTrace?.Message(line);
 			this.log.Enqueue(line);
 
 			LogLineAdded?.Invoke(this, new EventArgs());
@@ -175,6 +181,7 @@ namespace MixLib
 
 		internal override void OnProgramCounterChanged()
 		{
+			ActiveTrace?.Edited();
 			base.OnProgramCounterChanged();
 			ExtensionModule?.CancelCall();
 			this.currentInstructionTicksLeft = 0;
@@ -199,6 +206,7 @@ namespace MixLib
 			if (!ExtensionModule.LoadInstructionInstances(instances, symbols, instructions))
 				return false;
 
+			Trace.Seal(programChanged: true);
 			if (!this.fullMemory.Instructions.HasSameExtensions(instructions))
 			{
 				// A paused instruction can keep its remaining ticks only if its cost still applies.
@@ -222,10 +230,12 @@ namespace MixLib
 			ClearInstructionState();
 			ExtensionModule?.ClearProgram();
 			this.fullMemory.Instructions = InstructionSet.CreateMain([]);
+			Trace.Seal(programChanged: true);
 		}
 
 		public override void Reset()
 		{
+			Trace.Seal(programChanged: true);
 			ExtensionModule?.ClearInstructionState();
 			ClearInstructionState();
 			this.fullMemory.Reset();
@@ -247,7 +257,10 @@ namespace MixLib
 
 		/// <summary>Reset the displayed elapsed ticks without changing the interrupt timer.</summary>
 		public void ResetTickCounter()
-			=> TickCounter = 0L;
+		{
+			Trace.Seal();
+			TickCounter = 0L;
+		}
 
 		public void StartRun()
 			=> ScheduleExecution(RunStatus.Running, TimeSpan.Zero);
@@ -317,14 +330,25 @@ namespace MixLib
 				long nextValue = timer.LongValue - 1;
 				timer.LongValue = nextValue;
 				if (nextValue == 0)
+				{
 					QueueInterrupt(new Interrupt(Interrupt.Types.Timer));
+					ActiveTrace?.Event(Tracing.TraceEvent.Interrupt, "Timer interrupt requested");
+				}
 			}
 
 			this.devices.Tick();
 		}
 
+		private void LoaderTick()
+		{
+			ActiveTrace?.Begin(loader: true);
+			try { IncreaseTickCounter(); }
+			finally { ActiveTrace?.End(); }
+		}
+
 		public void PrepareLoader()
 		{
+			Trace.Seal(programChanged: true);
 			var instructionWord = new FullWord
 			{
 				[MixInstruction.OpcodeByte] = IOInstructions.INOpCode,
@@ -333,20 +357,23 @@ namespace MixLib
 			var instance = Memory.Instructions.Decode(instructionWord);
 			int ticksLeft = instance.MixInstruction.TickCount;
 			while (ticksLeft-- > 0)
-				IncreaseTickCounter();
+				LoaderTick();
 
-			instance.Execute(this);
+			ActiveTrace?.Begin(loader: true);
+			try { instance.Execute(this); }
+			finally { ActiveTrace?.End(); }
 
 			while (this.devices[Devices.CardReaderUnitCode].Busy)
-				IncreaseTickCounter();
+				LoaderTick();
 
+			ActiveTrace?.Begin(loader: true);
 			ProgramCounter = 0;
-
 			IncreaseTickCounter();
-
+			ActiveTrace?.End();
+			ActiveTrace?.Begin(loader: true);
 			this.registers.RJ.LongValue = 0;
-
 			IncreaseTickCounter();
+			ActiveTrace?.End();
 		}
 
 		public void SignalInterruptExecuted()
@@ -354,6 +381,7 @@ namespace MixLib
 
 		public override void ResetProfilingCounts()
 		{
+			Trace.Seal();
 			this.fullMemory.ResetProfilingCounts();
 			ExtensionModule?.ResetProfilingCounts();
 		}
@@ -375,10 +403,24 @@ namespace MixLib
 				return false;
 
 			InterruptHandler.HandleInterrupt(this, interrupt);
+			ActiveTrace?.Event(Tracing.TraceEvent.Interrupt, $"{interrupt.Type} interrupt at {ProgramCounter}");
 			return true;
 		}
 
 		public void Tick()
+		{
+			if (ActiveTrace == null)
+			{
+				TickCore();
+				return;
+			}
+
+			ActiveTrace.Begin();
+			try { TickCore(); }
+			finally { ActiveTrace?.End(); }
+		}
+
+		private void TickCore()
 		{
 			CompletedWithoutAdvance = false;
 			// A paused call can be replaced in the memory editor before execution resumes.
@@ -415,6 +457,8 @@ namespace MixLib
 			var instruction = instance.MixInstruction;
 			if (this.currentInstructionAddress != ProgramCounter || this.currentInstructionMnemonic != instruction.Mnemonic || (this.currentInstructionTicksLeft <= 0 && Mode != RunMode.Module))
 			{
+				if (PendingMove == null && Mode != RunMode.Module)
+					ActiveTrace?.Start(false, ProgramCounter, instance.InstructionWord, instruction.Mnemonic);
 				this.currentInstructionAddress = ProgramCounter;
 				this.currentInstructionTicksLeft = instruction.TickCount;
 				this.currentInstructionMnemonic = instruction.Mnemonic;
@@ -451,6 +495,7 @@ namespace MixLib
 			{
 				if (this.mode != value)
 				{
+					ActiveTrace?.Edited();
 					if (this.mode == RunMode.Module)
 						ExtensionModule?.CancelCall();
 					this.mode = value;
@@ -507,6 +552,8 @@ namespace MixLib
 				lock (this.synchronousStepLock) { }
 			}
 
+			Trace.Enabled = false;
+			Trace.Clear();
 			this.devices.CloseStreams();
 		}
 

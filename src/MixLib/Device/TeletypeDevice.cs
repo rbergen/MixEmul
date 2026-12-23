@@ -38,7 +38,10 @@ namespace MixLib.Device
 			=> true;
 
 		public void AddInputLine(string line)
-			=> this.inputBuffer.Enqueue(line);
+		{
+			Recorder?.Edited();
+			this.inputBuffer.Enqueue(line);
+		}
 
 		public string GetOutputLine()
 			=> this.outputBuffer.TryDequeue(out var line) ? line : null;

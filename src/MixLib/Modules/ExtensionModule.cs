@@ -194,6 +194,8 @@ namespace MixLib.Modules
 			if (instance == null)
 				return;
 
+			if (PendingMove == null)
+				this.mix.ActiveTrace?.Start(true, ProgramCounter, instance.InstructionWord, instance.MixInstruction.Mnemonic);
 			CompletedWithoutAdvance = false;
 			if (ExecutionSettings.ProfilingEnabled)
 				instructionWord.IncreaseProfilingTickCount(instance.MixInstruction.TickCount);

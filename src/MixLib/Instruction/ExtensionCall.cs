@@ -37,7 +37,7 @@ internal sealed class ExtensionCall
 
 	internal static bool Execute(ModuleBase caller, MixInstruction.Instance instance, ExtensionDefinition definition)
 	{
-		if (caller is not Mix { ExtensionModule: { } module })
+		if (caller is not Mix { ExtensionModule: { } module } mix)
 		{
 			caller.ReportRuntimeError($"{definition.Mnemonic} requires an extension module");
 			return false;
@@ -66,7 +66,9 @@ internal sealed class ExtensionCall
 			call.transfer.CopySelectedFrom(caller.Registers, definition.Inputs);
 			module.Registers.Reset();
 			module.Registers.CopySelectedFrom(call.transfer, definition.Inputs);
-			if (module.SelectEntry(entry))
+			bool stopped = module.SelectEntry(entry);
+			mix.ActiveTrace?.Enter(definition.Mnemonic, operand);
+			if (stopped)
 			{
 				caller.ReportBreakpointReached();
 				return false;
