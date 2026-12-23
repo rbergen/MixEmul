@@ -83,10 +83,5 @@ internal sealed class ProgramCounterView
 	}
 
 	public void UpdateMarker(MemoryEditor editor, int address, bool forceVisible = false)
-	{
-		bool follow = forceVisible || editor.IsAddressVisible(editor.MarkedAddress);
-		editor.MarkedAddress = address;
-		if (follow)
-			editor.MakeAddressVisible(address, machine.Status == ModuleBase.RunStatus.Idle);
-	}
+		=> editor.UpdateProgramCounter(address, machine.Status == ModuleBase.RunStatus.Idle, forceVisible);
 }

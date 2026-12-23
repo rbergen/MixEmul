@@ -112,6 +112,68 @@ public class MixFormLifecycleTests
 		}
 	});
 
+	[Fact]
+	public Task TraceEventsShareTicksAndFollowVisibleProgramCounter() => WithForm(form =>
+	{
+		form.Opacity = 0;
+		form.Show();
+		var strip = Find<ToolStrip>(form, "mControlToolStrip");
+		var status = Find<StatusStrip>(form, "mStatusStrip");
+		var main = Find<TabControl>(form, "mMemoryTabControl").TabPages[0].Controls.OfType<MemoryEditor>().Single();
+		main.Memory[1].LongValue = (6 << 6) + 5; // FLOT
+		main.Memory[2].LongValue = (200 << 18) + 39; // JMP 200
+		strip.Items["mTickToolStripButton"].PerformClick();
+		var menu = Find<MenuStrip>(form, "mMainMenuStrip");
+		((ToolStripMenuItem)menu.Items["mToolsToolStripMenuItem"]).DropDownItems["enableTrace"].PerformClick();
+		strip.Items["mStepToolStripButton"].PerformClick();
+		UiThread.WaitFor(() => !form.ReadOnly);
+		strip.Items["mTickToolStripButton"].PerformClick();
+		status.Items["traceMode"].PerformClick();
+
+		var pc = ((LongValueToolStripTextBox)strip.Items["tracePCHost"]).LongValueTextBox;
+		var tick = ((LongValueToolStripTextBox)strip.Items["traceTickHost"]).LongValueTextBox;
+		var memory = Find<MemoryEditor>(form, "traceMain");
+		Assert.Equal(200, pc.LongValue);
+		Assert.True(pc.ReadOnly);
+		Assert.True(memory.IsAddressVisible(200));
+		strip.Items["EventBack"].PerformClick();
+		Assert.Equal(2, pc.LongValue);
+		Assert.True(memory.IsAddressVisible(2));
+		var last = status.Items["traceStatus"].Text;
+		Assert.Equal("Tick 4 (3/3)", last);
+		long clock = tick.LongValue;
+		strip.Items["EventBack"].PerformClick();
+		Assert.Equal(clock, tick.LongValue);
+		Assert.Equal("Tick 4 (2/3)", status.Items["traceStatus"].Text);
+		strip.Items["EventNext"].PerformClick();
+		Assert.Equal(last, status.Items["traceStatus"].Text);
+
+		const int WM_CHAR = 0x102;
+		tick.Focus();
+		tick.SelectAll();
+		SendMessageW(tick.Handle, WM_CHAR, '0', 0);
+		Assert.Equal("0", tick.Text);
+		Assert.Equal(clock, tick.LongValue);
+		Assert.Equal(GuiSettings.GetColor(GuiSettings.EditingText), tick.ForeColor);
+		SendMessageW(tick.Handle, WM_CHAR, 13, 0);
+		Assert.Equal(1, tick.LongValue);
+		Assert.Equal("1", tick.Text);
+		Assert.False(strip.Items["EventBack"].Enabled);
+		tick.SelectAll();
+		SendMessageW(tick.Handle, WM_CHAR, '9', 0);
+		SendMessageW(tick.Handle, WM_CHAR, '9', 0);
+		Assert.Equal("99", tick.Text);
+		Assert.Equal(1, tick.LongValue);
+		pc.Focus();
+		Assert.Equal(tick.MaxValue, tick.LongValue);
+		Assert.Equal(200, pc.LongValue);
+		Assert.Equal(main.FirstVisibleAddress, memory.FirstVisibleAddress);
+		memory.FirstVisibleAddress = 500;
+		strip.Items["TickBack"].PerformClick();
+		Assert.Equal(500, memory.FirstVisibleAddress);
+		status.Items["traceMode"].PerformClick();
+	});
+
 	private static void CheckScrolling(ListView list)
 	{
 		for (int i = 0; i < 30; i++) list.Items.Add(i.ToString());

@@ -12,7 +12,7 @@ public partial class MixForm
 {
 	private sealed partial class Inspection
 	{
-		private enum Target { Tick, Step, Breakpoint, Change, Execution, Event, InputOutput }
+		private enum Target { Event, Tick, Step, Breakpoint, Change, Execution, InputOutput }
 		private static readonly string[] registerNames = ["rA", "rI1", "rI2", "rI3", "rI4", "rI5", "rI6", "rX", "rJ", "CI", "OV"];
 		private readonly ToolStripComboBox field = new() { Name = "traceField", AutoSize = false, Width = 85, DropDownStyle = ComboBoxStyle.DropDownList };
 		private readonly ToolStripComboBox filter = new() { Name = "traceFilter", DropDownStyle = ComboBoxStyle.DropDownList };
@@ -23,7 +23,8 @@ public partial class MixForm
 		private int search;
 		private int? unit;
 
-		private readonly LongValueTextBox tickBox = new() { Name = "traceTick", Width = 90, ClearZero = false };
+		private readonly LongValueTextBox pcBox = new() { Name = "tracePC", Width = 44, ReadOnly = true, ClearZero = false };
+		private readonly LongValueTextBox tickBox = new() { Name = "traceTick", Width = 90, ClearZero = false, ClampOnCommit = true };
 		private readonly Dictionary<TraceAddress, (int First, int Last)> executions = [];
 		private readonly Dictionary<Target, (int First, int Last)> limits = [];
 
@@ -78,17 +79,27 @@ public partial class MixForm
 			}
 		}
 
-		private void SeekTick(long tick)
+		private void UpdateEventLimits()
 		{
-			// Several observations, including extension code, can share one MIX clock reading.
+			int first = 0, last = this.reader.Count - 1;
+			while (first <= last && !EventMatches(this.reader[first], first)) first++;
+			while (last >= first && !EventMatches(this.reader[last], last)) last--;
+			this.limits[Target.Event] = (first, last);
+			RefreshDirections();
+		}
+
+		// Lower and upper bounds in the retained recording, including module advances at a shared tick.
+		private int TickBoundary(long tick, bool after)
+		{
 			int low = 0, high = this.reader.Count;
 			while (low < high)
 			{
 				int mid = low + (high - low) / 2;
-				if (this.reader[mid].Ticks <= tick) low = mid + 1;
+				long value = this.reader[mid].Ticks;
+				if (value < tick || after && value == tick) low = mid + 1;
 				else high = mid;
 			}
-			Move(Math.Max(0, low - 1));
+			return low;
 		}
 
 		private void BuildCommands()
@@ -100,10 +111,13 @@ public partial class MixForm
 			this.tickBox.MaxValue = this.history.LatestTick;
 			this.tickBox.MaxLength = 19;
 			this.tickBox.LongValue = this.reader.Current.Ticks;
-			this.tickBox.ValueChanged += (_, args) => SeekTick(args.NewValue);
+			this.tickBox.ValueChanged += (_, args) => Move(TickBoundary(args.NewValue, after: true) - 1);
 			this.commands.Add(new ToolStripLabel("Ticks:"));
 			this.commands.Add(new LongValueToolStripTextBox(this.tickBox) { Name = "traceTickHost" });
 			this.commands.Add(new ToolStripLabel($"/{this.history.LatestTick}"));
+			this.commands.Add(new ToolStripSeparator());
+			this.commands.Add(new ToolStripLabel("PC:"));
+			this.commands.Add(new LongValueToolStripTextBox(this.pcBox) { Name = "tracePCHost" });
 			this.addressMenu.Opening += (_, args) =>
 			{
 				for (Control control = this.addressMenu.SourceControl; control != null; control = control.Parent)
@@ -121,15 +135,16 @@ public partial class MixForm
 				if (target == Target.Event)
 				{
 					this.filter.Items.AddRange(["All events", "Interrupts", "Module", "I/O", "Faults", "Mode changes"]);
+					this.filter.SelectedIndexChanged += (_, _) => UpdateEventLimits();
 					this.filter.SelectedIndex = 0;
 					this.navigation.DropDownItems.Add(this.filter);
 				}
 				string label = target == Target.InputOutput ? "I/O action" : target.ToString();
-				bool onToolbar = target is Target.Tick or Target.Step or Target.Breakpoint;
+				bool onToolbar = target is Target.Event or Target.Tick or Target.Step or Target.Breakpoint;
 				if (onToolbar)
 				{
 					this.commands.Add(new ToolStripSeparator());
-					this.commands.Add(new ToolStripLabel(label));
+					this.commands.Add(new ToolStripLabel(label + ":"));
 				}
 				foreach (int direction in new[] { -1, 1 })
 				{
@@ -143,6 +158,7 @@ public partial class MixForm
 					{
 						var color = target switch
 						{
+							Target.Event => Color.Gold,
 							Target.Tick => Color.RoyalBlue,
 							Target.Step => Color.ForestGreen,
 							_ => Color.Firebrick
@@ -285,19 +301,23 @@ public partial class MixForm
 		{
 			var e = this.reader.Current;
 			this.tickBox.LongValue = e.Ticks;
-			this.form.ShowTraceTick(e.Ticks, this.history.Truncated);
+			this.pcBox.LongValue = e.PC;
+			int first = TickBoundary(e.Ticks, after: false);
+			int count = TickBoundary(e.Ticks, after: true) - first;
+			string position = count > 1 ? $" ({this.reader.Position - first + 1}/{count})" : "";
+			this.form.ShowTraceTick(e.Ticks, this.history.Truncated, position);
 			RefreshDirections();
 			this.form.modeCycleButton.Text = e.Mode.ToString();
-			string modulePC = e.ModulePC is int pc ? $" · Module PC {pc}" : "";
+			string modulePC = e.ModulePC is int pc ? $"Module PC {pc} · " : "";
 			string state = e.Status is MixLib.Modules.ModuleBase.RunStatus.Running or MixLib.Modules.ModuleBase.RunStatus.Stepping
 				? "" : $" · {e.Status}";
-			string activity = e.Description == e.Status.ToString() ? "" : $" · {e.Description}";
-			this.form.toolStripStatusLabel.Text = $"PC {e.PC}{modulePC}{activity}{state}";
-			this.main.MarkedAddress = e.PC;
+			string activity = e.Description == e.Status.ToString() ? e.Status.ToString() : e.Description + state;
+			this.form.toolStripStatusLabel.Text = modulePC + activity;
+			this.main.UpdateProgramCounter(e.PC, trackChange: false);
 			this.main.Update();
 			if (this.module != null)
 			{
-				this.module.MarkedAddress = e.ModulePC.Value;
+				this.module.UpdateProgramCounter(e.ModulePC.Value, trackChange: false);
 				this.module.Update();
 			}
 			this.registers.Update();

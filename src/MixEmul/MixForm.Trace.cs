@@ -94,8 +94,8 @@ public partial class MixForm
 		ShowTraceTick(history?.LatestTick ?? 0, history?.Truncated == true);
 	}
 
-	private void ShowTraceTick(long tick, bool trimmed)
-		=> this.recording.Text = $"Tick {tick}" + (trimmed ? " • trimmed" : "");
+	private void ShowTraceTick(long tick, bool trimmed, string position = "")
+		=> this.recording.Text = $"Tick {tick}{position}" + (trimmed ? " • trimmed" : "");
 
 	private void InspectTrace()
 	{
@@ -177,6 +177,7 @@ public partial class MixForm
 			}
 			page.Controls.Add(editor);
 			editor.UseTraceView(live);
+			editor.MarkedAddress = memory == this.reader.Main ? this.reader.Current.PC : this.reader.Current.ModulePC.Value;
 			if (this.history.DifferentProgram) editor.ClearBreakpoints();
 			editor.AddressSelected += (_, args) => SelectAddress(args.SelectedAddress);
 			return editor;

@@ -426,6 +426,13 @@ namespace MixGui.Components
 			this.firstAddressTextBox.LongValue = args.FirstVisibleIndex;
 		}
 
+		internal void UpdateProgramCounter(int address, bool trackChange, bool forceVisible = false)
+		{
+			bool follow = forceVisible || IsAddressVisible(MarkedAddress);
+			MarkedAddress = address;
+			if (follow) MakeAddressVisible(address, trackChange);
+		}
+
 		public void MakeAddressVisible(int address, bool trackChange)
 		{
 			if (this.memory == null || address < this.memory.MinWordIndex || address > this.memory.MaxWordIndex)
