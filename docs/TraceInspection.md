@@ -63,7 +63,26 @@ On entry, remember live tab, selections, focus, scroll positions, address histor
 
 Keep Tick and Step pairs, breakpoint navigation and Return to MIX readily accessible. Put searches on the selected item's context menu and less frequent commands in the menu or toolbar overflow. Stop a long search without moving the cursor. For incomplete occurrences, report the retained edge or fault instead of fabricating a completion. After HLT, device-only advances are reachable by Tick and event navigation.
 
-### Two checks on the interaction
+## I/O during the selected tick
+
+Keep the [Devices panel](../src/MixEmul/Components/DevicesControl.cs) in its usual place. A user following a card read should be able to watch the buffer fill one word at a time without opening a device window. Two questions matter here. Which units did something on this tick? Which were still busy when it ended?
+
+- Keep each [indicator](../src/MixEmul/Components/DeviceStatusControl.cs) in its usual position with its unit number, short name and configured idle or busy color. The color describes the recorded status at the cursor. Outline the indicators of all units with activity during the selected tick. A printer that just finished has an outline and the idle color. A busy printer with no new action has the busy color alone.
+- Add a short summary to the group caption, for example “Devices · 16 CRD → 1003 · 18 PRN finished”. Show the memory address on the memory side of the arrow. Use “1003 → 18 PRN” when a printer reads memory. Use plain words for other actions, such as “started input”, “rewound”, “finished” or “failed”. If space runs out, keep the full indicator grid and end the summary with “+2 more”. Count additional actions, including multiple actions by one unit. Never hide a failure in the overflow count.
+- Replace Show Editor with **I/O details**. Expand a read-only list beneath the indicators using the space above Messages. Keep the list open as the user steps, allow vertical resizing and scroll within it when necessary. Show every action in recorded order. Double-clicking an indicator or selecting it with the keyboard focuses the corresponding row. Keep the other units visible. Provide the full description as a tooltip and accessible text, including busy or idle status. Remove the live Reset menu and device editor handlers during inspection.
+
+For example, two devices can use the same tick to transfer different words. The following actions are illustrative.
+
+| Unit | Action this tick | Memory | Progress | Transferred characters |
+|---|---|---:|---|---|
+| 16 CRD | Wrote to memory | 1003 | Word 4 of 16 | HELLO |
+| 18 PRN | Read from memory | 2008 | Word 9 of 24 | WORLD |
+
+Show the five recorded byte values alongside the character interpretation on selection, with a sign only if transferred. Selecting a memory address scrolls the historical Main panel to that word without moving the cursor or the PC. A later CPU write in the same tick can explain a difference between the transferred value and the displayed memory. Distinguish reading the printer buffer from actually printing a line. Enable previous and next I/O action for the selected unit.
+
+Recompute the display on every cursor move, including backwards and after a Step or search. Show only the destination tick, never a sum of the ticks crossed. At an event within a tick show actions through that event and label the overview “So far this tick”. At an initial checkpoint with no preceding activity available show “No tick selected”. At an ordinary tick with no action show “No I/O this tick”. During a module-only advance show “Device clock unchanged” and clear the activity markers. A repeated tick counter value must never bring back an earlier transfer.
+
+## Two checks on the interaction
 
 **An extension.** Place a breakpoint on the FSQRT entry after recording the calculation. Search backwards from the caller's next instruction. The Extensions tab identifies the routine and the main marker stays at the caller. Tick through the routine without advancing the main clock. Step forward to the completed caller or back to the start of the call. Inspecting the recorded return never restores registers on live MIX.
 
@@ -77,7 +96,7 @@ Keep Tick and Step pairs, breakpoint navigation and Return to MIX readily access
 | Registers, indicators and PCs | Display recorded values. Show PC scrolls to the recorded address. Selecting a word cannot redirect the live PC. Display the module PC and main caller separately inside an extension. |
 | Timing and profiling | Show the recorded tick count and recorded counters. Distinguish profiling disabled from a measured zero. Disable counter resets and collection changes. |
 | Symbols | Navigate within the recorded program and selected memory. Disable editing. |
-| Devices | Identify the recorded unit and operation. Never use a present-day file as evidence of its earlier contents. |
+| Devices | Show [activity during the selected tick](#io-during-the-selected-tick) and recorded status. Never use a present-day file as evidence of its earlier contents. |
 | Messages | Show recorded diagnostics through the cursor, with a retained-history indication if applicable. Keep the live log intact. A historical error must never open a live error dialog. |
 | Breakpoints | Retain current debugger settings. Permit deliberate toggles for compatible program addresses, including after execution. They affect future live runs. Recorded breakpoint hits remain historical facts. |
 | File, Actions and Tools | Disable every live mutation path, including keyboard shortcuts, context menus, drag and drop, loader, reset, execution, module reload, preferences affecting execution and live exports. Read-only navigation remains available. |

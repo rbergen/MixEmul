@@ -86,6 +86,14 @@ Record every Tick, including a tick with no visible value change. One outer Tick
 
 Use parent occurrence identifiers for extensions. Distinguish the caller's completion from the internal instruction that branched to EXIT. At an interrupt preserve the pre-handler position even if the same Tick begins executing the handler. For a transfer record the word at the point it crosses the interface, including direction, unit, block offset, original address where present and sign when transferred. Distinguish padding beyond memory from an actual memory read. Text output may omit signs. Do not retain or reconstruct a historical device file. Device progress, transfer data and completion are observations of [MixDevice](../src/MixLib/Device/MixDevice.cs), never a reason to perform additional I/O.
 
+### Supplying the per-tick device overview
+
+Keep an ordered list of I/O actions for each recorded advance, separate from the resulting device status. [Devices.Tick](../src/MixLib/Devices.cs) visits multiple units before the processor runs. A unit can finish a transfer, queue an interrupt and accept a new command in one tick. Comparing busy flags before and after the tick would miss all three actions.
+
+Record accepted IN, OUT and IOC commands, significant phase changes, individual transfers, completion, failure and interrupt requests with a unit identifier and ordinal. Keep the command's origin and operation identifier so a transfer can be associated with the instruction or loader request that started it. Record the block length alongside the offset. Distinguish a failed attempt or busy retry from an accepted command. A countdown alone updates progress without generating a transfer. For a transfer without a valid memory address, describe padding or a skipped destination and omit the address link.
+
+The [historical Devices panel](TraceInspection.md#io-during-the-selected-tick) derives its highlights, summary and details from the same observation list. Preserve this list when making its tick the first retained checkpoint or mark the activity unavailable. Never infer events from a clock value, a final buffer or the state of a live device.
+
 ## Storage, publication and failure
 
 1. At a safe boundary capture the initial display values, including the program context. Give each recording a distinct identity. Never interpret old words using a newly loaded instruction set.
@@ -105,6 +113,7 @@ Start with linear searches inside retained blocks. Add per-block indexes for cha
 | Inspect repeatedly, return, then continue | No execution, register writes, PC redirection, file reads for replay, file publication, interrupt consumption or status acknowledgement during inspection. Continuing gives the same result as an uninterrupted control run. |
 | Reconstruct in both directions and seek from checkpoints | Same displayed values as direct observations at every retained position, including two writers to one address, zero-to-negative-zero, profiling alone and an overwritten MOVE opcode. |
 | Exercise scheduling | Tick, Step, ordinary Run, detached Run, stop immediately after scheduling, halt with pending I/O and close during execution. No duplicated entries, lock inversion or lost final transition. |
+| Inspect I/O in both directions | Concurrent card input and printer output, identical-value writes, CPU overwrite, busy countdown, completion and restart, failed transfer and a module-only advance. Verify order, transferred bytes, status and markers after stepping, seeking and eviction. No live device call is made by the panel. |
 | Exercise transitions | Self-jump, blocked I/O retry, partial MOVE fault, interrupt with a handler breakpoint, Control caller, FSQRT at entry and return, module fault, GO and a displayed clock reset. |
 | Stress storage | Tiny capacity, long loop, outsize transfer, interrupted checkpoint and recording failure. No dangling change chain or misleading history before the oldest readable point. |
 | Measure host cost | Compare uninstrumented, disabled and enabled Release builds on the same register, memory, extension and I/O workloads with profiling both ways. Report throughput, allocated bytes per advance, retained bytes, seek latency and UI stop latency. Avoid per-tick allocations when disabled. |
