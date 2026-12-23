@@ -283,6 +283,9 @@ public sealed class TraceRecorder
 			[.. this.actions], [.. this.messages])
 		{
 			UpdatedDevices = refreshDevices,
+			// Keep the transition even if the preceding entry is later trimmed.
+			PCChanged = this.last != null && this.last.PC != this.machine.ProgramCounter,
+			ModulePCChanged = this.last != null && this.last.ModulePC != this.machine.ExtensionModule?.ProgramCounter,
 			Executing = this.executing,
 			Occurrence = this.occurrence,
 			Caller = this.caller,

@@ -83,6 +83,8 @@ public sealed record TraceEntry(long Sequence, long Advance, long Ticks, int Tim
 	ImmutableArray<DeviceIndicator> Devices, ImmutableArray<DeviceAction> Actions, ImmutableArray<LogLine> Messages)
 {
 	internal bool UpdatedDevices { get; init; }
+	public bool PCChanged { get; init; }
+	public bool ModulePCChanged { get; init; }
 	public TraceAddress? Executing { get; init; }
 	public long? Occurrence { get; init; }
 	public long? Caller { get; init; }

@@ -306,25 +306,15 @@ public partial class MixForm
 			Render();
 		}
 
-		private string DescribePosition(TraceEntry entry)
+		private static string DescribeTransition(TraceEntry entry)
 		{
-			bool inModule = entry.Mode == ModuleBase.RunMode.Module && entry.ModulePC.HasValue;
-			var memory = inModule ? this.reader.Module : this.reader.Main;
-			int pc = inModule ? entry.ModulePC.Value : entry.PC;
-			string location = inModule ? $"Module PC {pc}" : $"PC {pc}";
-			string instruction = pc >= memory.MinWordIndex && pc <= memory.MaxWordIndex
-				? memory.Instructions.Decode(memory[pc])?.ToString() ?? "Invalid instruction"
-				: "Outside memory";
-
-			// A tick's description names the instruction that produced this state, which may have advanced the PC.
-			string detail = entry.Kind switch
-			{
-				TraceEvent.Tick or TraceEvent.ModuleInstruction => null,
-				_ => entry.Description
-			};
+			string change = entry.PCChanged ? "PC changed" :
+				entry.Mode == ModuleBase.RunMode.Module && entry.ModulePCChanged ? "Module PC changed" : null;
 			if (entry.Status is ModuleBase.RunStatus.Halted or ModuleBase.RunStatus.BreakpointReached)
-				detail = entry.Status.ToString();
-			return $"{location} · {instruction}" + (detail == null ? "" : $" · {detail}");
+				return entry.Status == ModuleBase.RunStatus.Halted ? "Halted" : "Breakpoint reached";
+			if (change == null) return entry.Description;
+			return entry.Kind is TraceEvent.Tick or TraceEvent.ModuleInstruction
+				? change : $"{entry.Description} · {change}";
 		}
 
 		private void Render()
@@ -338,7 +328,7 @@ public partial class MixForm
 			this.form.ShowTraceTick(e.Ticks, this.history.Truncated, position);
 			RefreshDirections();
 			this.form.modeCycleButton.Text = e.Mode.ToString();
-			this.form.toolStripStatusLabel.Text = DescribePosition(e);
+			this.form.toolStripStatusLabel.Text = DescribeTransition(e);
 			this.main.UpdateProgramCounter(e.PC, trackChange: false);
 			this.main.Update();
 			if (this.module != null)

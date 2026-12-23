@@ -403,7 +403,7 @@ namespace MixLib
 				return false;
 
 			InterruptHandler.HandleInterrupt(this, interrupt);
-			ActiveTrace?.Event(Tracing.TraceEvent.Interrupt, $"{interrupt.Type} interrupt at {ProgramCounter}");
+			ActiveTrace?.Event(Tracing.TraceEvent.Interrupt, $"{interrupt.Type} interrupt dispatched");
 			return true;
 		}
 

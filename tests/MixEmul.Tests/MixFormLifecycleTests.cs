@@ -94,6 +94,7 @@ public class MixFormLifecycleTests
 			var tick = ((LongValueToolStripTextBox)strip.Items["traceTickHost"]).LongValueTextBox;
 			tick.Text = "0";
 			Assert.Equal("Tick 0", status.Items["traceStatus"].Text);
+			Assert.Equal("Start of recording", status.Items["mToolStripStatusLabel"].Text);
 			Assert.False(strip.Items["TickBack"].Enabled);
 			Assert.False(strip.Items["BreakpointBack"].Enabled);
 			Assert.False(strip.Items["BreakpointNext"].Enabled);
@@ -134,13 +135,13 @@ public class MixFormLifecycleTests
 		var tick = ((LongValueToolStripTextBox)strip.Items["traceTickHost"]).LongValueTextBox;
 		var memory = Find<MemoryEditor>(form, "traceMain");
 		Assert.Equal(200, pc.LongValue);
-		Assert.Equal("PC 200 · NOP 0", status.Items["mToolStripStatusLabel"].Text);
+		Assert.Equal("PC changed", status.Items["mToolStripStatusLabel"].Text);
 		Assert.True(pc.ReadOnly);
 		Assert.Equal(((ToolStripTextBox)strip.Items["mTicksToolStripTextBox"]).TextBox.BackColor, pc.BackColor);
 		Assert.True(memory.IsAddressVisible(200));
 		strip.Items["StateBack"].PerformClick();
 		Assert.Equal(2, pc.LongValue);
-		Assert.Equal("PC 2 · JMP 200 · Return to MIX", status.Items["mToolStripStatusLabel"].Text);
+		Assert.Equal("Return to MIX · PC changed", status.Items["mToolStripStatusLabel"].Text);
 		Assert.True(memory.IsAddressVisible(2));
 		var last = status.Items["traceStatus"].Text;
 		Assert.Equal("Tick 4 (3/3)", last);
@@ -148,9 +149,10 @@ public class MixFormLifecycleTests
 		strip.Items["StateBack"].PerformClick();
 		Assert.Equal(clock, tick.LongValue);
 		Assert.Equal("Tick 4 (2/3)", status.Items["traceStatus"].Text);
-		Assert.StartsWith("Module PC ", status.Items["mToolStripStatusLabel"].Text);
+		Assert.Equal("Module PC changed", status.Items["mToolStripStatusLabel"].Text);
 		strip.Items["StateNext"].PerformClick();
 		Assert.Equal(last, status.Items["traceStatus"].Text);
+		Assert.Equal("Return to MIX · PC changed", status.Items["mToolStripStatusLabel"].Text);
 
 		const int WM_CHAR = 0x102;
 		tick.Focus();
