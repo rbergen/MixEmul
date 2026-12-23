@@ -8,7 +8,7 @@ The shortest way to understand the boundary is to watch `FADD TWO`. The main PC 
 
 ## Try it in MIXAL
 
-Save the following as a separate MIXAL program. Leave the leading whitespace on lines without a label. Choose Open from the File menu to read the file and Load to put it in MIX memory. Use the supplied floating-point program with its default settings.
+Save the following as a separate MIXAL program. Leave the leading whitespace on lines without a label. Choose Open from the File menu to read the file and Load to put it in MIX memory. Use the supplied `extensions.mixal` and the default selection in `instructions.json`.
 
 ~~~text
         ORIG    100
@@ -143,7 +143,7 @@ Use the save area to understand restoration, not as MIXAL working storage. In pa
 | Different calling word on resume | `Mix.Tick` compares the word’s `LongValue` with the saved instruction value. A mismatch cancels the call before executing the replacement with caller registers. |
 | Invalid module instruction or runtime error | Report failure to the main machine, restore the caller and leave the main PC at the failed call. Module memory writes already made are not rolled back. |
 | `ExtensionModule.Reset` versus `ClearProgram` | Reset clears execution state but retains the program and symbols. ClearProgram also clears memory, symbols and cached entry addresses. |
-| `Mix.Reset` versus the GUI Reset command | The machine abandons execution, resets registers, memory, devices, timer and interrupt state and returns to Normal. The GUI additionally reloads the control program, clears and reloads the floating-point program, and refreshes the editors and their breakpoints. |
+| `Mix.Reset` versus the GUI Reset command | The machine abandons execution, resets registers, memory, devices, timer and interrupt state and returns to Normal. The GUI additionally reloads the control program, clears and reloads the extension module and its definitions, and refreshes the editors and their breakpoints. |
 
 ### Where to verify the contract
 

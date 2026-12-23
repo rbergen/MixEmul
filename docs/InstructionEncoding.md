@@ -68,7 +68,7 @@ Standard instructions are always present. All ten predefined extensions have fix
 | `OR` | 5,4 | Select independently by bare mnemonic |
 | `XOR` | 5,5 | Select independently by bare mnemonic |
 
-Reserve both names and pairs. Knuth assigns `XOR` (5,5) in volume 1, §2.5, exercise 28. The choices for `AND` and `OR` follow a historical interpreter convention, documented in the [comparative opcode table](https://esolangs.org/wiki/MIX_%28Knuth%29). They are MixEmul policy, not assignments attributed here to Knuth. None of the three ships in 0.6.0.0. The custom `FSQRT` declaration uses (5,8) only when activated. The [arithmetic](ExtensionContract.md#bitwise-operations-in-plain-mixal) and [NAND](ExtensionContract.md#bitwise-operations-with-nand) implementations use identical main-machine encodings.
+Reserve both names and pairs. Knuth assigns `XOR` (5,5) in volume 1, §2.5, exercise 28. The choices for `AND` and `OR` follow a historical interpreter convention, documented in the [comparative opcode table](https://esolangs.org/wiki/MIX_%28Knuth%29). They are MixEmul policy, not assignments attributed here to Knuth. All three routines ship in `extensions.mixal` as of 0.7.0.0. The default JSON selects none of them. The custom `FSQRT` declaration uses (5,8) only when activated. The [arithmetic](ExtensionContract.md#bitwise-operations-in-plain-mixal) and [NAND](ExtensionContract.md#bitwise-operations-with-nand) implementations use identical main-machine encodings.
 
 ### Omission means absence
 
@@ -144,7 +144,7 @@ Compare each P decision with the field sets above, then count X and U separately
 
 The audit checked every accepted pair against an independent range predicate and grouped the decoder results by their 64-field patterns. It did not execute 4,096 instructions. For example, `IN` can pass unit validation and still fail at runtime because a printer has no input direction.
 
-For regression coverage, see [InstructionSetTests](../tests/MixLib.Tests/InstructionSetTests.cs) and [OperandDiagnosticTests](../tests/MixAssembler.Tests/OperandDiagnosticTests.cs). Repeat the sweep with extensions enabled and disabled. All base words must retain their mnemonic, validation result and formatting. Test all 1,024 subsets of the ten predefined operations, including the eight bitwise subsets for each floating-point selection. Only those ten and explicitly admitted pairs may change. Test invalid indexes separately, including index 7. A bad index never frees an otherwise valid pair. Verify that removing a definition restores its original decoder result.
+For regression coverage, see [InstructionSetTests](../tests/MixLib.Tests/InstructionSetTests.cs) and [OperandDiagnosticTests](../tests/MixAssembler.Tests/OperandDiagnosticTests.cs). Repeat the sweep with extensions enabled and disabled. All base words must retain their mnemonic, validation result and formatting. `EveryPredefinedSubsetSelectsOnlyTheRequestedDefinitions` checks the ten affected pairs for all 1,024 subsets, including the eight bitwise subsets for each floating-point selection. Only those ten and explicitly admitted pairs may change. Test invalid indexes separately, including index 7. A bad index never frees an otherwise valid pair. Verify that removing a definition restores its original decoder result.
 
 ### References
 

@@ -55,6 +55,16 @@ internal sealed class InstructionSettings(string directory)
 		Declarations = image?.Declarations;
 	}
 
+	public void ResetMachine(Mix machine, Action<LogLine> log, bool discover)
+	{
+		machine.Reset();
+		if (machine.ExtensionModule != null && !Reload(machine, log, discover, () => true))
+		{
+			machine.ClearExtensions();
+			RecordModule(null);
+		}
+	}
+
 	public bool Reload(Mix machine, Action<LogLine> log, bool discover, Func<bool> confirmChange)
 	{
 		if (this.startup == null || machine.IsExecuting || machine.Mode == ModuleBase.RunMode.Module)

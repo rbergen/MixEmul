@@ -548,6 +548,37 @@ public class InstructionSettingsTests : IDisposable
 		Assert.Equal("XOR", Assert.Single(this.settings.Discovered).Definition.Mnemonic);
 	}
 
+	[Theory]
+	[InlineData(200)]
+	[InlineData(256)]
+	public void RestoringDefaultAfterUpgradeLoadsTheBundledModule(int words)
+	{
+		var path = this.directory.FullName;
+		File.WriteAllText(Path.Combine(path, "config.json"), $$"""{"FloatingPointMemoryWordCount":{{words}}}""");
+		ModuleSettings.ExtensionProgramFile = Path.Combine(AppContext.BaseDirectory, "extensions.mixal");
+		var previous = MixLib.Device.Settings.DeviceSettings.DefaultDeviceFilesDirectory;
+		try
+		{
+			var configuration = Configuration.Load(path);
+			RuntimeSettings.Initialize(configuration, path);
+			Assert.Equal(words, ModuleSettings.ExtensionMemoryWordCount);
+			using var limited = this.settings.StartMachine(this.log.Add);
+			Assert.Null(limited.ExtensionModule);
+			Assert.NotNull(limited.Memory.Instructions["ADD"]);
+
+			configuration.ExtensionMemoryWordCount = null;
+			configuration.Save(path);
+			RuntimeSettings.Initialize(Configuration.Load(path), path);
+			using var restored = this.settings.StartMachine(this.log.Add);
+			Assert.NotNull(restored.ExtensionModule);
+			Assert.NotNull(restored.Memory.Instructions["FLOT"]);
+		}
+		finally
+		{
+			RuntimeSettings.Initialize(new Configuration(), previous);
+		}
+	}
+
 	[Fact]
 	public void BundledModuleLoadsWithTheShippedSelection()
 	{

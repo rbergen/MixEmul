@@ -217,12 +217,23 @@ public class MixFormLifecycleTests
 		var editor = Find<MemoryEditor>(tabs, "mExtensionMemoryEditor");
 		Assert.NotNull(editor.Symbols["FLOT"]);
 		Assert.Equal(7, editor.Memory[0].LongValue);
+		var main = tabs.TabPages[0].Controls.OfType<MemoryEditor>().Single().Memory;
+		var original = File.ReadAllLines(ModuleSettings.ExtensionProgramFile);
 		File.WriteAllLines(ModuleSettings.ExtensionProgramFile, [" BADOP", " END 0"]);
 		Find<ToolStrip>(form, "mControlToolStrip").Items["mResetToolStripButton"].PerformClick();
 		tabs.SelectedIndex = 1;
 
 		Assert.Equal(0, editor.Memory[0].LongValue);
 		Assert.Null(editor.Symbols?["FLOT"]);
+		Assert.Null(main.Instructions["FLOT"]);
+		Assert.NotNull(main.Instructions["ADD"]);
+		using var dialog = form.CreateInstructionSettingsForm();
+		Assert.Equal("No module loaded", Find<TextBox>(dialog, "modulePath").Text);
 		Assert.Same(editor.Symbols, Find<SymbolListView>(form, "mSymbolListView").Symbols);
+
+		File.WriteAllLines(ModuleSettings.ExtensionProgramFile, original);
+		Find<ToolStrip>(form, "mControlToolStrip").Items["mResetToolStripButton"].PerformClick();
+		Assert.NotNull(main.Instructions["FLOT"]);
+		Assert.NotNull(editor.Symbols["FLOT"]);
 	});
 }

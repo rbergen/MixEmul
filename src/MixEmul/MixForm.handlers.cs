@@ -216,12 +216,7 @@ namespace MixGui
 
 		private void ResetItem_Click(object sender, EventArgs e)
 		{
-			this.mix.Reset();
-			if (this.mix.ExtensionModule is { } module)
-			{
-				module.ClearProgram();
-				this.instructionSettings.Reload(this.mix, this.logListView.AddLogLine, this.configuration.DiscoverInstructionComments, () => true);
-			}
+			this.instructionSettings.ResetMachine(this.mix, this.logListView.AddLogLine, this.configuration.DiscoverInstructionComments);
 
 			RefreshAfterReset();
 			RefreshModuleEditor();

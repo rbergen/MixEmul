@@ -28,7 +28,7 @@ So again, trust me when I say that MixEmul is safe. Or don't trust me, and miss 
 
 ## How does it work?
 
-Start with the [0.7.0.0 user manual](docs/MixEmul%20Documentation%200.7.0.0.pdf). Chapter 3 covers writing and debugging MIXAL source. Chapter 6 shows how to add an instruction. If you are upgrading, read the [release notes](docs/Changes.txt) before replacing any module files.
+Start with the [0.7.0.0 user manual](docs/MixEmul%20Documentation%200.7.0.0.pdf). Chapter 3 covers writing and debugging MIXAL source. Chapter 6 walks you through adding, testing and debugging a `MAX` instruction and explains how to implement bitwise operations with and without `[NAND]`. If you are upgrading, read the [release notes](docs/Changes.txt) before replacing any module files.
 
 Follow a program from MIXAL source to execution in the [architecture guide](docs/Architecture.md). Its [worked examples](docs/Architecture.md#choose-a-walkthrough) cover assembly, instruction timing, interrupts, devices and GUI synchronization. To see MIXAL implement floating-point arithmetic, [step through an addition](docs/FloatingPoint.md).
 

@@ -106,6 +106,7 @@ public class InstructionConfigurationTests
 	[InlineData("""{"instructions":["FIX","FIX"]}""")]
 	[InlineData("""{"instructions":["UNKNOWN"]}""")]
 	[InlineData("""{"instructions":[{"mnemonic":"ADD"}]}""")]
+	[InlineData("""{"instructions":[{"\uD800":1}]}""")]
 	public void RejectsMalformedOrConflictingDocuments(string json)
 		=> Assert.Throws<JsonException>(() => InstructionConfiguration.Parse(json));
 

@@ -213,6 +213,17 @@ namespace MixLib
 			return true;
 		}
 
+		/// <summary>Discard the idle module program and its definitions, allowing a later reload.</summary>
+		public void ClearExtensions()
+		{
+			if (IsExecuting || Mode == RunMode.Module)
+				throw new InvalidOperationException("Cannot clear extensions during execution or a module call.");
+
+			ClearInstructionState();
+			ExtensionModule?.ClearProgram();
+			this.fullMemory.Instructions = InstructionSet.CreateMain([]);
+		}
+
 		public override void Reset()
 		{
 			ExtensionModule?.ClearInstructionState();
