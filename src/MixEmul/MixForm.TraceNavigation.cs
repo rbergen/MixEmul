@@ -116,6 +116,7 @@ public partial class MixForm
 			this.commands.Add(new LongValueToolStripTextBox(this.tickBox) { Name = "traceTickHost" });
 			this.commands.Add(new ToolStripLabel($"/{this.history.LatestTick}"));
 			this.commands.Add(new ToolStripSeparator());
+			this.pcBox.BackColor = this.form.ticksToolStripTextBox.TextBox.BackColor;
 			this.commands.Add(new ToolStripLabel("PC:"));
 			this.commands.Add(new LongValueToolStripTextBox(this.pcBox) { Name = "tracePCHost" });
 			this.addressMenu.Opening += (_, args) =>

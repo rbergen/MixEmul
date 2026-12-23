@@ -135,6 +135,7 @@ public class MixFormLifecycleTests
 		var memory = Find<MemoryEditor>(form, "traceMain");
 		Assert.Equal(200, pc.LongValue);
 		Assert.True(pc.ReadOnly);
+		Assert.Equal(((ToolStripTextBox)strip.Items["mTicksToolStripTextBox"]).TextBox.BackColor, pc.BackColor);
 		Assert.True(memory.IsAddressVisible(200));
 		strip.Items["EventBack"].PerformClick();
 		Assert.Equal(2, pc.LongValue);
