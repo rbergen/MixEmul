@@ -95,7 +95,7 @@ public partial class MixForm
 	}
 
 	private void ShowTraceTick(long tick, bool trimmed, string position = "")
-		=> this.recording.Text = $"Tick {tick}{position}" + (trimmed ? " • trimmed" : "");
+		=> this.recording.Text = $"Tick {tick}{position}" + (trimmed ? " · trimmed" : "");
 
 	private void InspectTrace()
 	{

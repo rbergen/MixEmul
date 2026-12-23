@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using MixGui.Components;
+using MixLib.Modules;
 using MixLib.Tracing;
 
 namespace MixGui;
@@ -305,6 +306,27 @@ public partial class MixForm
 			Render();
 		}
 
+		private string DescribePosition(TraceEntry entry)
+		{
+			bool inModule = entry.Mode == ModuleBase.RunMode.Module && entry.ModulePC.HasValue;
+			var memory = inModule ? this.reader.Module : this.reader.Main;
+			int pc = inModule ? entry.ModulePC.Value : entry.PC;
+			string location = inModule ? $"Module PC {pc}" : $"PC {pc}";
+			string instruction = pc >= memory.MinWordIndex && pc <= memory.MaxWordIndex
+				? memory.Instructions.Decode(memory[pc])?.ToString() ?? "Invalid instruction"
+				: "Outside memory";
+
+			// A tick's description names the instruction that produced this state, which may have advanced the PC.
+			string detail = entry.Kind switch
+			{
+				TraceEvent.Tick or TraceEvent.ModuleInstruction => null,
+				_ => entry.Description
+			};
+			if (entry.Status is ModuleBase.RunStatus.Halted or ModuleBase.RunStatus.BreakpointReached)
+				detail = entry.Status.ToString();
+			return $"{location} · {instruction}" + (detail == null ? "" : $" · {detail}");
+		}
+
 		private void Render()
 		{
 			var e = this.reader.Current;
@@ -316,11 +338,7 @@ public partial class MixForm
 			this.form.ShowTraceTick(e.Ticks, this.history.Truncated, position);
 			RefreshDirections();
 			this.form.modeCycleButton.Text = e.Mode.ToString();
-			string modulePC = e.ModulePC is int pc ? $"Module PC {pc} · " : "";
-			string state = e.Status is MixLib.Modules.ModuleBase.RunStatus.Running or MixLib.Modules.ModuleBase.RunStatus.Stepping
-				? "" : $" · {e.Status}";
-			string activity = e.Description == e.Status.ToString() ? e.Status.ToString() : e.Description + state;
-			this.form.toolStripStatusLabel.Text = modulePC + activity;
+			this.form.toolStripStatusLabel.Text = DescribePosition(e);
 			this.main.UpdateProgramCounter(e.PC, trackChange: false);
 			this.main.Update();
 			if (this.module != null)
