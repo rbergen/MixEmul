@@ -175,6 +175,51 @@ public class MixFormLifecycleTests
 		status.Items["traceMode"].PerformClick();
 	});
 
+	[Fact]
+	public Task EventArrowsVisitEveryStateRegardlessOfMenuFilter() => WithForm(form =>
+	{
+		form.Opacity = 0;
+		form.Show();
+		var strip = Find<ToolStrip>(form, "mControlToolStrip");
+		var status = Find<StatusStrip>(form, "mStatusStrip");
+		var menu = Find<MenuStrip>(form, "mMainMenuStrip");
+		var main = Find<TabControl>(form, "mMemoryTabControl").TabPages[0].Controls.OfType<MemoryEditor>().Single();
+		main.Memory[0].LongValue = (100 << 18) + (18 << 6) + 37; // OUT 100(18)
+		((ToolStripMenuItem)menu.Items["mToolsToolStripMenuItem"]).DropDownItems["enableTrace"].PerformClick();
+		for (int i = 0; i < 3; i++) strip.Items["mTickToolStripButton"].PerformClick();
+		status.Items["traceMode"].PerformClick();
+
+		var trace = ((ToolStripMenuItem)menu.Items["traceNavigation"]).DropDownItems;
+		var filter = (ToolStripComboBox)trace["traceFilter"];
+		string[] states = ["Tick 0", "Tick 1 (1/2)", "Tick 1 (2/2)", "Tick 2", "Tick 3"];
+		foreach (int selection in new[] { 0, 3 }) // All events and I/O only
+		{
+			filter.SelectedIndex = selection;
+			CheckPosition(states.Length - 1);
+			for (int i = states.Length - 2; i >= 0; i--)
+			{
+				strip.Items["EventBack"].PerformClick();
+				CheckPosition(i);
+			}
+			for (int i = 1; i < states.Length; i++)
+			{
+				strip.Items["EventNext"].PerformClick();
+				CheckPosition(i);
+			}
+		}
+
+		trace.Cast<ToolStripItem>().Single(item => item.Text == "Previous Event").PerformClick();
+		CheckPosition(1);
+		status.Items["traceMode"].PerformClick();
+
+		void CheckPosition(int index)
+		{
+			Assert.Equal(states[index], status.Items["traceStatus"].Text);
+			Assert.Equal(index > 0, strip.Items["EventBack"].Enabled);
+			Assert.Equal(index < states.Length - 1, strip.Items["EventNext"].Enabled);
+		}
+	});
+
 	private static void CheckScrolling(ListView list)
 	{
 		for (int i = 0; i < 30; i++) list.Items.Add(i.ToString());

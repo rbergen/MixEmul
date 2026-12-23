@@ -12,7 +12,7 @@ public partial class MixForm
 {
 	private sealed partial class Inspection
 	{
-		private enum Target { Event, Tick, Step, Breakpoint, Change, Execution, InputOutput }
+		private enum Target { State, Event, Tick, Step, Breakpoint, Change, Execution, InputOutput }
 		private static readonly string[] registerNames = ["rA", "rI1", "rI2", "rI3", "rI4", "rI5", "rI6", "rX", "rJ", "CI", "OV"];
 		private readonly ToolStripComboBox field = new() { Name = "traceField", AutoSize = false, Width = 85, DropDownStyle = ComboBoxStyle.DropDownList };
 		private readonly ToolStripComboBox filter = new() { Name = "traceFilter", DropDownStyle = ComboBoxStyle.DropDownList };
@@ -131,7 +131,8 @@ public partial class MixForm
 			};
 			this.navigation.DropDownItems.Add("First", null, (_, _) => Move(0));
 			this.navigation.DropDownItems.Add("Last", null, (_, _) => Move(this.reader.Count - 1));
-			foreach (var target in Enum.GetValues<Target>())
+			Target[] menuTargets = [Target.Event, Target.Tick, Target.Step, Target.Breakpoint, Target.Change, Target.Execution, Target.InputOutput];
+			foreach (var target in menuTargets)
 			{
 				if (target == Target.Event)
 				{
@@ -165,14 +166,16 @@ public partial class MixForm
 							_ => Color.Firebrick
 						};
 						var image = Arrow(direction, color);
-						var button = new ToolStripButton(full, image, Navigate)
+						// Event arrows always visit adjacent recorded states. Only the menu uses the search filter.
+						var buttonTarget = target == Target.Event ? Target.State : target;
+						var button = new ToolStripButton(full, image, (_, _) => Find(buttonTarget, direction))
 						{
 							DisplayStyle = ToolStripItemDisplayStyle.Image,
 							ToolTipText = full, Name = target + (direction < 0 ? "Back" : "Next")
 						};
 						button.Disposed += (_, _) => image.Dispose();
 						this.commands.Add(button);
-						this.directions.Add((button, target, direction));
+						this.directions.Add((button, buttonTarget, direction));
 					}
 				}
 				if (target == Target.Breakpoint)
@@ -216,11 +219,16 @@ public partial class MixForm
 			3 => !entry.Actions.IsEmpty,
 			4 => entry.Kind == TraceEvent.Fault || entry.Actions.Any(a => a.Failed),
 			5 => index > 0 && this.reader[index - 1].Mode != entry.Mode,
-			_ => entry.IsEvent
+			_ => true
 		};
 
 		private async void Find(Target target, int direction)
 		{
+			if (target == Target.State)
+			{
+				Move(this.reader.Position + direction);
+				return;
+			}
 			var token = ++this.search;
 			this.cancel.Available = false;
 			int register = this.field.SelectedIndex - 1;
