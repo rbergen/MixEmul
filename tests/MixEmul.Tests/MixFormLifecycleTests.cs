@@ -50,6 +50,36 @@ public class MixFormLifecycleTests
 	private static extern nint SendMessageW(nint window, int message, int key, nint flags);
 
 	[Fact]
+	public Task TraceCanDisplayDataWordsWithInvalidInstructionIndexes() => WithForm(form =>
+	{
+		form.Opacity = 0;
+		form.Show();
+		var tabs = Find<TabControl>(form, "mMemoryTabControl");
+		var main = tabs.TabPages[0].Controls.OfType<MemoryEditor>().Single();
+		// ALF HELLO. The third byte is 13, which is not an index register.
+		const int hello = (8 << 24) | (5 << 18) | (13 << 12) | (13 << 6) | 16;
+		main.Memory[100].LongValue = hello;
+		var tools = (ToolStripMenuItem)Find<MenuStrip>(form, "mMainMenuStrip").Items["mToolsToolStripMenuItem"];
+		tools.DropDownItems["enableTrace"].PerformClick();
+		Find<ToolStrip>(form, "mControlToolStrip").Items["mTickToolStripButton"].PerformClick();
+		var toggle = Find<StatusStrip>(form, "mStatusStrip").Items["traceMode"];
+		toggle.PerformClick();
+		var recorded = Find<MemoryEditor>(form, "traceMain");
+		recorded.FirstVisibleAddress = 98;
+		Assert.True(recorded.IsAddressVisible(100));
+		Assert.Equal(hello, recorded.Memory[100].LongValue);
+		foreach (var editor in new[] { recorded, Find<MemoryEditor>(form, "traceExtensions") })
+		{
+			var resolve = editor.IndexedAddressCalculatorCallback;
+			Assert.Equal(int.MinValue, resolve(0, 13));
+			Assert.Equal(int.MinValue, resolve(editor.Memory.MaxWordIndex + 1, 0));
+			Assert.Equal(0, resolve(0, 6));
+		}
+		toggle.PerformClick();
+		Assert.Equal(hello, main.Memory[100].LongValue);
+	});
+
+	[Fact]
 	public Task TraceInspectionIsReadOnlyAndReturnsToTheSameLiveMachine() => WithForm(form =>
 	{
 		form.Opacity = 0;

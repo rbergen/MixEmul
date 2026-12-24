@@ -158,6 +158,14 @@ public partial class MixForm
 			this.symbols.AddressSelected += (_, args) => ActiveEditor.MakeAddressVisible(args.SelectedAddress);
 		}
 
+		private int ResolveAddress(MixLib.Memory memory, int address, int index)
+		{
+			// Every word can be displayed as an instruction, including arbitrary data.
+			if (index is < 0 or > (int)MixLib.Registers.Offset.rI6) return int.MinValue;
+			int result = this.reader.Registers.GetIndexedAddress(address, index);
+			return result >= memory.MinWordIndex && result <= memory.MaxWordIndex ? result : int.MinValue;
+		}
+
 		private MemoryEditor AddMemory(string title, MixLib.Memory memory, IReadOnlyDictionary<string, (Word.Signs Sign, long Magnitude)> labels, MemoryEditor live)
 		{
 			var page = new TabPage(title);
@@ -165,7 +173,7 @@ public partial class MixForm
 			var editor = new MemoryEditor
 			{
 				Name = "trace" + title, Dock = DockStyle.Fill, ToolTip = this.traceTips,
-				IndexedAddressCalculatorCallback = (address, index) => this.reader.Registers.GetIndexedAddress(address, index),
+				IndexedAddressCalculatorCallback = (address, index) => ResolveAddress(memory, address, index),
 				RecordedProfiling = this.reader.Current.Profiling, AddressMenu = this.addressMenu, Memory = memory, Symbols = []
 			};
 			foreach (var pair in labels)
