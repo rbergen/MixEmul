@@ -9,7 +9,7 @@ x: Bugfix
 
 =========================================
 
-0.7.0.0 (unreleased)
+0.7.0.0 (2026-12-24)
 ! Extract the complete package into a new folder. Back up any changes to floatingpoint.mixal. The new extensions.mixal replaces it and uses a different calling convention. Port custom routines before using them with this version.
 ! The extension module now defaults to 320 program words. If you reuse your old config.json, MixEmul retains any explicit memory size preference. If you explicitly set 200 or 256 words, restore the default in Preferences and restart.
 ! Reload preserves MIX memory and registers. Changed instruction definitions may invalidate existing instructions or change how a loaded program behaves. Saving instructions.json takes effect on restart. Reset does not apply pending JSON changes.
