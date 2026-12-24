@@ -14,15 +14,16 @@ public partial class MixForm
 	private sealed partial class Inspection
 	{
 		private enum Target { State, Event, Tick, Step, Breakpoint, Change, Execution, InputOutput }
-		private static readonly string[] registerNames = ["rA", "rI1", "rI2", "rI3", "rI4", "rI5", "rI6", "rX", "rJ", "CI", "OV"];
-		private readonly ToolStripComboBox field = new() { Name = "traceField", AutoSize = false, Width = 85, DropDownStyle = ComboBoxStyle.DropDownList };
-		private readonly ToolStripComboBox filter = new() { Name = "traceFilter", DropDownStyle = ComboBoxStyle.DropDownList };
-		private readonly ToolStripTextBox address = new() { Name = "traceAddress", AutoSize = false, Width = 56 };
+		private TraceSearch lastSearch;
+		private int lastDirection = -1;
+		private TraceAddress? selectedAddress;
+		private readonly ToolStripMenuItem previous = new("Find previous") { Name = "tracePrevious", ShortcutKeys = Keys.Control | Keys.Shift | Keys.F3 };
+		private readonly ToolStripMenuItem next = new("Find next") { Name = "traceNext", ShortcutKeys = Keys.Control | Keys.F3 };
 		private readonly List<(ToolStripItem Item, Target Target, int Direction)> directions = [];
 		private readonly ToolStripButton cancel = new("Stop search") { Available = false };
 		private bool closed;
 		private int search;
-		private int? unit;
+		private int? selectedUnit;
 
 		private readonly LongValueTextBox pcBox = new() { Name = "tracePC", Width = 44, ReadOnly = true, ClearZero = false };
 		private readonly LongValueTextBox tickBox = new() { Name = "traceTick", Width = 90, ClearZero = false, ClampOnCommit = true };
@@ -69,6 +70,11 @@ public partial class MixForm
 				item.Enabled = direction < 0 ? this.reader.Position > range.First : this.reader.Position < range.Last;
 			}
 
+			this.navigation.DropDownItems["traceFirst"].Enabled = this.reader.Position > 0;
+			this.navigation.DropDownItems["traceLast"].Enabled = this.reader.Position < this.reader.Count - 1;
+			this.previous.Enabled = this.lastSearch != null && this.reader.Position > 0;
+			this.next.Enabled = this.lastSearch != null && this.reader.Position < this.reader.Count - 1;
+
 			void IncludeBreakpoints(MemoryEditor editor, bool module)
 			{
 				foreach (int address in editor.Breakpoints)
@@ -80,13 +86,41 @@ public partial class MixForm
 			}
 		}
 
-		private void UpdateEventLimits()
+		private void OpenSearch()
 		{
-			int first = 0, last = this.reader.Count - 1;
-			while (first <= last && !EventMatches(this.reader[first], first)) first++;
-			while (last >= first && !EventMatches(this.reader[last], last)) last--;
-			this.limits[Target.Event] = (first, last);
+			StopSearch();
+			var initial = this.lastSearch ?? new TraceSearch(TraceSearchKind.Memory,
+				new(ActiveEditor == this.module, ActiveEditor.SelectedAddress));
+			if (this.selectedAddress is { } location)
+				initial = initial with { Location = location };
+			if (this.selectedUnit.HasValue)
+				initial = initial with { Unit = this.selectedUnit };
+			using var dialog = new TraceSearchDialog(this.reader, initial, this.lastDirection);
+			if (dialog.ShowDialog(this.form) == DialogResult.OK)
+				Search(dialog.Criteria, dialog.Direction);
+		}
+
+		private void StopSearch()
+		{
+			this.search++;
+			this.cancel.Available = false;
+		}
+
+		private void Search(TraceSearch criteria, int direction)
+		{
+			this.lastSearch = criteria;
+			this.lastDirection = direction;
+			this.selectedAddress = null;
+			this.selectedUnit = null;
 			RefreshDirections();
+			var target = criteria.Kind switch
+			{
+				TraceSearchKind.Execution => Target.Execution,
+				TraceSearchKind.Event => Target.Event,
+				TraceSearchKind.InputOutput => Target.InputOutput,
+				_ => Target.Change
+			};
+			Find(target, direction, criteria);
 		}
 
 		private void BuildCommands()
@@ -116,8 +150,8 @@ public partial class MixForm
 					}
 				args.Cancel = true;
 			};
-			this.navigation.DropDownItems.Add("First", null, (_, _) => Move(0));
-			this.navigation.DropDownItems.Add("Last", null, (_, _) => Move(this.reader.Count - 1));
+			this.navigation.DropDownItems.Add("First", null, (_, _) => Move(0)).Name = "traceFirst";
+			this.navigation.DropDownItems.Add("Last", null, (_, _) => Move(this.reader.Count - 1)).Name = "traceLast";
 			foreach (var target in new[] { Target.State, Target.Tick, Target.Step, Target.Breakpoint })
 			{
 				this.commands.Add(new ToolStripSeparator());
@@ -144,50 +178,32 @@ public partial class MixForm
 				}
 			}
 
-			Target[] menuTargets = [Target.Event, Target.Tick, Target.Step, Target.Breakpoint, Target.Change, Target.Execution, Target.InputOutput];
-			foreach (var target in menuTargets)
+			var find = new ToolStripMenuItem("Find...", null, (_, _) => OpenSearch(), Keys.Control | Keys.Shift | Keys.F)
+				{ Name = "traceFind" };
+			this.previous.Click += (_, _) => Search(this.lastSearch, -1);
+			this.next.Click += (_, _) => Search(this.lastSearch, 1);
+			this.navigation.DropDownItems.AddRange(new ToolStripItem[]
 			{
-				if (target == Target.Event)
-				{
-					this.filter.Items.AddRange(["All events", "Interrupts", "Module", "I/O", "Faults", "Mode changes"]);
-					this.filter.SelectedIndexChanged += (_, _) => UpdateEventLimits();
-					this.filter.SelectedIndex = 0;
-					this.navigation.DropDownItems.Add(this.filter);
-				}
-				string label = target == Target.InputOutput ? "I/O action" : target.ToString();
+				new ToolStripSeparator(), find, this.previous, this.next, new ToolStripSeparator(),
+				new ToolStripMenuItem("Emulate", null, (_, _) => this.form.LeaveTrace())
+			});
+			this.cancel.Click += (_, _) => StopSearch();
+			foreach (var target in new[] { Target.Change, Target.Execution })
+			{
 				foreach (int direction in new[] { -1, 1 })
 				{
-					string full = (direction < 0 ? "Previous " : "Next ") + label;
-					void Navigate(object sender, EventArgs args) => Find(target, direction);
-					var menuItem = this.navigation.DropDownItems.Add(full, null, Navigate);
-					this.directions.Add((menuItem, target, direction));
-					if (target is Target.Change or Target.Execution)
-						this.directions.Add((this.addressMenu.Items.Add(full, null, Navigate), target, direction));
-				}
-				if (target == Target.Breakpoint)
-				{
-					this.field.Items.Add("Memory");
-					this.field.Items.AddRange(registerNames);
-					this.field.SelectedIndex = 0;
-					this.field.SelectedIndexChanged += (_, _) => this.address.Enabled = this.field.SelectedIndex == 0;
-					this.address.Text = this.form.ActiveMemoryEditor.SelectedAddress.ToString();
-					this.tabs.SelectedIndexChanged += (_, _) => this.address.Text = ActiveEditor.SelectedAddress.ToString();
-					this.address.ToolTipText = "Address in the selected tab. Double-click an address to select it.";
-					this.navigation.DropDownItems.Add(new ToolStripSeparator());
-					this.navigation.DropDownItems.Add(this.field);
-					this.navigation.DropDownItems.Add(this.address);
+					string label = (direction < 0 ? "Previous " : "Next ") + target;
+					var kind = target == Target.Change ? TraceSearchKind.Memory : TraceSearchKind.Execution;
+					var item = this.addressMenu.Items.Add(label, null, (_, _) =>
+						Search(new TraceSearch(kind, this.selectedAddress.Value), direction));
+					this.directions.Add((item, target, direction));
 				}
 			}
-			this.commands.Add(this.cancel);
-			this.navigation.DropDownItems.Add("Stop search", null, (_, _) => { this.search++; this.cancel.Available = false; });
-			this.cancel.Click += (_, _) => { this.search++; this.cancel.Available = false; };
-			this.navigation.DropDownItems.Add("Return to MIX", null, (_, _) => this.form.LeaveTrace());
 		}
 
 		private void SelectAddress(int value)
 		{
-			this.field.SelectedIndex = 0;
-			this.address.Text = value.ToString();
+			this.selectedAddress = new(ActiveEditor == this.module, value);
 			ActiveEditor.MakeAddressVisible(value);
 		}
 
@@ -205,17 +221,17 @@ public partial class MixForm
 			_ => entry.Registers.Words[index].ToString()
 		};
 
-		private bool EventMatches(TraceEntry entry, int index) => this.filter.SelectedIndex switch
+		private bool EventMatches(TraceEntry entry, int index, TraceEventFilter filter) => filter switch
 		{
-			1 => entry.Kind == TraceEvent.Interrupt,
-			2 => entry.Kind is TraceEvent.ModuleEntry or TraceEvent.ModuleReturn or TraceEvent.ModuleInstruction,
-			3 => !entry.Actions.IsEmpty,
-			4 => entry.Kind == TraceEvent.Fault || entry.Actions.Any(a => a.Failed),
-			5 => index > 0 && this.reader[index - 1].Mode != entry.Mode,
+			TraceEventFilter.Interrupts => entry.Kind == TraceEvent.Interrupt,
+			TraceEventFilter.Module => entry.Kind is TraceEvent.ModuleEntry or TraceEvent.ModuleReturn or TraceEvent.ModuleInstruction,
+			TraceEventFilter.InputOutput => !entry.Actions.IsEmpty,
+			TraceEventFilter.Faults => entry.Kind == TraceEvent.Fault || entry.Actions.Any(a => a.Failed),
+			TraceEventFilter.ModeChanges => index > 0 && this.reader[index - 1].Mode != entry.Mode,
 			_ => entry.IsEvent
 		};
 
-		private async void Find(Target target, int direction)
+		private async void Find(Target target, int direction, TraceSearch criteria = null)
 		{
 			if (target == Target.State)
 			{
@@ -224,14 +240,8 @@ public partial class MixForm
 			}
 			var token = ++this.search;
 			this.cancel.Available = false;
-			int register = this.field.SelectedIndex - 1;
-			if (!int.TryParse(this.address.Text, out int number) &&
-				(target == Target.Execution || target == Target.Change && register < 0))
-			{
-				this.form.toolStripStatusLabel.Text = "Select a memory address.";
-				return;
-			}
-			var location = new TraceAddress(ActiveEditor == this.module, number);
+			int register = criteria?.Kind == TraceSearchKind.Register ? criteria.Register : -1;
+			var location = criteria?.Location ?? default;
 			bool before = target is Target.Breakpoint or Target.Execution;
 			int start = this.reader.Position + direction + (before ? 1 : 0);
 			for (int i = start; i >= 0 && i < this.reader.Count; i += direction)
@@ -253,8 +263,8 @@ public partial class MixForm
 						found = i > 0 && e.Started is { } pc && (pc.Module ? this.module : this.main).IsBreakpointSet(pc.Address);
 						break;
 					case Target.Execution: found = i > 0 && e.Started == location; break;
-					case Target.Event: found = EventMatches(e, i); break;
-					case Target.InputOutput: found = e.Actions.Any(a => this.unit == null || a.Unit == this.unit); break;
+					case Target.Event: found = EventMatches(e, i, criteria.Filter); break;
+					case Target.InputOutput: found = e.Actions.Any(a => criteria.Unit == null || a.Unit == criteria.Unit); break;
 					default:
 						if (register >= 0)
 						{
@@ -262,7 +272,7 @@ public partial class MixForm
 							string old = Register(this.reader[i - 1], register);
 							string value = Register(e, register);
 							found = true;
-							change = $"{registerNames[register]} {old} → {value}";
+							change = $"{TraceSearch.Registers[register]} {old} → {value}";
 						}
 						else
 						{
@@ -286,7 +296,11 @@ public partial class MixForm
 				}
 				if (change != null)
 				{
-					if (register < 0) ActiveEditor.MakeAddressVisible(number);
+					if (register < 0)
+					{
+						this.tabs.SelectedIndex = location.Module ? 1 : 0;
+						ActiveEditor.MakeAddressVisible(location.Address);
+					}
 					string source = !e.Actions.IsEmpty ? $"unit {e.Actions[0].Unit}" : e.Executing?.ToString();
 					this.form.toolStripStatusLabel.Text = source == null ? change : $"{change} · {source} · {e.Description}";
 				}
@@ -298,8 +312,7 @@ public partial class MixForm
 
 		private void Move(int index)
 		{
-			this.search++;
-			this.cancel.Available = false;
+			StopSearch();
 			this.reader.Seek(index);
 			Render();
 		}

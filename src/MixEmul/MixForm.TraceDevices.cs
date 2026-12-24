@@ -18,7 +18,6 @@ public partial class MixForm
 			GridLines = true, FullRowSelect = true, MultiSelect = false, HideSelection = false,
 			HeaderStyle = ColumnHeaderStyle.Nonclickable, ShowItemToolTips = true
 		};
-		private readonly ToolStripComboBox unitFilter = new() { Name = "traceUnit", DropDownStyle = ComboBoxStyle.DropDownList };
 
 		private void SetupDetails()
 		{
@@ -35,25 +34,18 @@ public partial class MixForm
 			this.transfers.ItemActivate += (_, _) =>
 			{
 				if (this.transfers.SelectedItems.Count == 0 || this.transfers.SelectedItems[0].Tag is not DeviceAction action) return;
-				this.unitFilter.SelectedIndex = action.Unit + 1;
+				this.selectedUnit = action.Unit;
 				if (action.Address is int address)
 				{
 					this.tabs.SelectedIndex = 0;
 					SelectAddress(address);
 				}
 			};
-			this.unitFilter.Items.Add("All units");
-			foreach (var status in this.reader.Current.Devices)
-				this.unitFilter.Items.Add($"{this.unitFilter.Items.Count - 1} {status.Name}");
-			this.unitFilter.SelectedIndexChanged += (_, _) =>
-				this.unit = this.unitFilter.SelectedIndex == 0 ? null : this.unitFilter.SelectedIndex - 1;
-			this.unitFilter.SelectedIndex = 0;
-			this.navigation.DropDownItems.Add(this.unitFilter);
 		}
 
 		internal void ShowUnit(int id)
 		{
-			this.unitFilter.SelectedIndex = id + 1;
+			this.selectedUnit = id;
 			foreach (ListViewItem item in this.transfers.Items)
 				if (item.Tag is DeviceAction action && action.Unit == id)
 				{

@@ -6,7 +6,7 @@
 
 Load the [MOVE example](InstructionExecution.md). Select Tools → Enable tracing and press Step twice. At this point rI1 is 102. Was that the destination of the first word?
 
-1. Press Inspect on the status bar. In the Trace menu select Memory, enter 100 and select Previous Change.
+1. Press Inspect on the status bar. Choose Trace → Find. Select Change to a memory word, Main, address 100 and Backwards. Press Find.
 2. The search stops **after** the change. Word 100 contains 42 and rI1 is still 100. The status identifies the change and its source.
 3. Move back one State to see the old word. Move forward twice to see the copy and then the increment of rI1.
 4. Press Emulate. The live PC is still 2 and rI1 is 102. The next Step executes HLT.
@@ -38,7 +38,15 @@ stateDiagram-v2
 
 InspectTrace checks for a history, an idle controller and successful validation. Inspection opens a reader at the last retained state. It hides the live editors and places a second set of controls over them. Memory, registers, symbols, profiling and indexed address calculations use the reader. Keeping the editors separate also preserves live selections and navigation history. The device editor is hidden through its visibility property because its ordinary Hide method can save pending edits.
 
-The title identifies a read-only trace and warns when live MIX has changed or another program has been loaded. The Trace menu replaces Actions. Emulate and Trace → Return to MIX both close inspection. The form restores the live controls, device indicators, messages, status and focus. Breakpoints can carry over to the same program. A history marked DifferentProgram starts with cleared breakpoints and cannot copy them back.
+The title identifies a read-only trace and warns when live MIX has changed or another program has been loaded. The Trace menu replaces Actions. Emulate on the status bar and Trace → Emulate both close inspection. The form restores the live controls, device indicators, messages, status and focus. Breakpoints can carry over to the same program. A history marked DifferentProgram starts with cleared breakpoints and cannot copy them back.
+
+## Finding a state
+
+View → Find searches the contents of memory at the displayed state. Trace → Find opens [Find in trace](../src/MixEmul/Components/TraceSearchDialog.cs) to search the retained history. First and Last move to its endpoints. The four pairs of arrows on the toolbar remain independent of the search.
+
+The dialog offers five searches. Memory changes and instruction executions require a memory and a valid address in that memory. Register changes include the comparison and overflow indicators. Event and I/O searches select a category or a device respectively. The dialog offers Extensions only if the recording contains module memory.
+
+Find previous and Find next reuse the last confirmed criteria, including the address space, for the duration of this inspection. Cancelling leaves those criteria intact. The address context menu starts a change or execution search directly. A search takes a copy of the criteria so that a later selection cannot change a scan already in progress.
 
 ## What does a search select?
 
@@ -65,7 +73,7 @@ Consider OUT 100(18) followed by HLT. When the printer reads word 100 the PC can
 
 [MixDevice](../src/MixLib/Device/MixDevice.cs) records commands, transfers, failures, completion and interrupt requests as they occur. A completion callback can start a new operation on the same unit, so the recorder preserves the completed operation’s identity across the callback.
 
-[RenderDetails](../src/MixEmul/MixForm.TraceDevices.cs) walks back to the first retained entry of the selected advance and accumulates actions up to the cursor. Device indicators and the list replacing Messages therefore agree even halfway through an advance. A module advance with the same tick count does not repeat the preceding transfer. Selecting a unit restricts I/O searches. Activating a transfer with an address selects the corresponding main memory word.
+[RenderDetails](../src/MixEmul/MixForm.TraceDevices.cs) walks back to the first retained entry of the selected advance and accumulates actions up to the cursor. Device indicators and the list replacing Messages therefore agree even halfway through an advance. A module advance with the same tick count does not repeat the preceding transfer. Selecting a device indicator preselects that unit for the next I/O search in the dialog. Activating a transfer with an address selects the corresponding main memory word.
 
 Inspection reads the captured bytes and text. It never consults a device file to infer earlier contents. Returning to emulation leaves the output on disk untouched.
 

@@ -212,8 +212,86 @@ public class MixFormLifecycleTests
 		status.Items["traceMode"].PerformClick();
 	});
 
+	private static void SearchTrace(MixForm form, Action<TraceSearchDialog> configure, bool cancel = false)
+	{
+		var menu = Find<MenuStrip>(form, "mMainMenuStrip");
+		var trace = ((ToolStripMenuItem)menu.Items["traceNavigation"]).DropDownItems;
+		Exception error = null;
+		form.BeginInvoke(() =>
+		{
+			var dialog = Application.OpenForms.OfType<TraceSearchDialog>().Single();
+			try
+			{
+				configure(dialog);
+				if (!cancel) Assert.True(((Button)dialog.AcceptButton).Enabled);
+			}
+			catch (Exception exception) { error = exception; }
+			(cancel || error != null ? dialog.CancelButton : dialog.AcceptButton).PerformClick();
+		});
+		trace["traceFind"].PerformClick();
+		Assert.Null(error);
+	}
+
 	[Fact]
-	public Task StateArrowsVisitEveryStateRegardlessOfMenuFilter() => WithForm(form =>
+	public Task TraceFindKeepsTheLastConfirmedSearchSeparateFromNavigation() => WithForm(form =>
+	{
+		form.Opacity = 0;
+		form.Show();
+		var menu = Find<MenuStrip>(form, "mMainMenuStrip");
+		var strip = Find<ToolStrip>(form, "mControlToolStrip");
+		var status = Find<StatusStrip>(form, "mStatusStrip");
+		var main = Find<TabControl>(form, "mMemoryTabControl").TabPages[0].Controls.OfType<MemoryEditor>().Single();
+		main.Memory[0].LongValue = (42 << 18) + (2 << 6) + 48; // ENTA 42
+		main.Memory[1].LongValue = (100 << 18) + (5 << 6) + 24; // STA 100
+		((ToolStripMenuItem)menu.Items["mToolsToolStripMenuItem"]).DropDownItems["enableTrace"].PerformClick();
+		for (int i = 0; i < 4; i++) strip.Items["mTickToolStripButton"].PerformClick();
+		status.Items["traceMode"].PerformClick();
+		var trace = ((ToolStripMenuItem)menu.Items["traceNavigation"]).DropDownItems;
+		Assert.False(trace["tracePrevious"].Enabled);
+		Assert.Empty(trace.OfType<ToolStripControlHost>());
+		SearchTrace(form, dialog =>
+		{
+			var address = Find<TextBox>(dialog, "traceAddress");
+			address.Text = "-1";
+			Assert.True(((Button)dialog.AcceptButton).Enabled);
+			var memory = Find<ComboBox>(dialog, "traceMemory");
+			memory.SelectedIndex = 1;
+			Assert.False(((Button)dialog.AcceptButton).Enabled);
+			memory.SelectedIndex = 0;
+			address.Text = "4000";
+			Assert.False(((Button)dialog.AcceptButton).Enabled);
+			address.Text = "100";
+		});
+		Assert.Equal("Tick 3", status.Items["traceStatus"].Text);
+		SearchTrace(form, dialog =>
+		{
+			Find<RadioButton>(dialog, "findRegister").Checked = true;
+			Assert.False(Find<TextBox>(dialog, "traceAddress").Visible);
+			Assert.True(Find<ComboBox>(dialog, "traceRegister").Visible);
+		}, cancel: true);
+		trace["traceFirst"].PerformClick();
+		trace["traceNext"].PerformClick();
+		Assert.Equal("Tick 3", status.Items["traceStatus"].Text);
+		SearchTrace(form, dialog =>
+		{
+			Find<RadioButton>(dialog, "findRegister").Checked = true;
+			Find<RadioButton>(dialog, "findExecution").Checked = true;
+			Find<TextBox>(dialog, "traceAddress").Text = "1";
+			Find<RadioButton>(dialog, "traceBackwards").Checked = true;
+		});
+		Assert.Equal("Tick 1", status.Items["traceStatus"].Text);
+		trace["traceFirst"].PerformClick();
+		SearchTrace(form, dialog =>
+		{
+			Find<RadioButton>(dialog, "findRegister").Checked = true;
+			Find<RadioButton>(dialog, "traceForwards").Checked = true;
+		});
+		Assert.Equal("Tick 1", status.Items["traceStatus"].Text);
+		status.Items["traceMode"].PerformClick();
+	});
+
+	[Fact]
+	public Task StateArrowsVisitEveryStateRegardlessOfTraceSearch() => WithForm(form =>
 	{
 		form.Opacity = 0;
 		form.Show();
@@ -227,13 +305,18 @@ public class MixFormLifecycleTests
 		status.Items["traceMode"].PerformClick();
 
 		var trace = ((ToolStripMenuItem)menu.Items["traceNavigation"]).DropDownItems;
-		var filter = (ToolStripComboBox)trace["traceFilter"];
 		Assert.Contains(strip.Items.OfType<ToolStripLabel>(), label => label.Text == "State:");
 		Assert.Equal("Previous State", strip.Items["StateBack"].ToolTipText);
 		string[] states = ["Tick 0", "Tick 1 (1/2)", "Tick 1 (2/2)", "Tick 2", "Tick 3"];
 		foreach (int selection in new[] { 0, 3 }) // All events and I/O only
 		{
-			filter.SelectedIndex = selection;
+			SearchTrace(form, dialog =>
+			{
+				Find<RadioButton>(dialog, "findEvent").Checked = true;
+				Find<ComboBox>(dialog, "traceFilter").SelectedIndex = selection;
+			});
+			CheckPosition(1);
+			trace["traceLast"].PerformClick();
 			CheckPosition(states.Length - 1);
 			for (int i = states.Length - 2; i >= 0; i--)
 			{
@@ -247,14 +330,15 @@ public class MixFormLifecycleTests
 			}
 		}
 
-		filter.SelectedIndex = 0;
-		trace.Cast<ToolStripItem>().Single(item => item.Text == "Previous Event").PerformClick();
+		trace["tracePrevious"].PerformClick();
 		CheckPosition(1);
-		Assert.False(trace.Cast<ToolStripItem>().Single(item => item.Text == "Next Event").Enabled);
 		strip.Items["StateNext"].PerformClick();
 		CheckPosition(2);
-		filter.SelectedIndex = 3;
-		trace.Cast<ToolStripItem>().Single(item => item.Text == "Previous Event").PerformClick();
+		SearchTrace(form, dialog =>
+		{
+			Find<RadioButton>(dialog, "findInputOutput").Checked = true;
+			Find<ComboBox>(dialog, "traceUnit").SelectedIndex = 19;
+		});
 		CheckPosition(1);
 		status.Items["traceMode"].PerformClick();
 
