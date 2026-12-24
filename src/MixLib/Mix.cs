@@ -15,8 +15,8 @@ namespace MixLib
 	public class Mix : ModuleBase, IDisposable
 	{
 		private const string MyModuleName = "Mix";
-		private const int MemoryMinIndex = -3999;
-		private const int MemoryMaxIndex = 3999;
+		internal const int MemoryMinIndex = -3999;
+		internal const int MemoryMaxIndex = 3999;
 		private const int TimerMemoryAddress = -10;
 		private const int TimerIntervalTicks = 1000;
 
@@ -144,10 +144,12 @@ namespace MixLib
 
 		public void SetExtensionModuleEnabled(bool enabled)
 		{
-			if (enabled && ExtensionModule == null)
-				ExtensionModule = new ExtensionModule(this);
+			if (enabled == (ExtensionModule != null)) return;
 
-			else if (!enabled && ExtensionModule != null)
+			Trace.Seal(programChanged: true);
+			if (enabled)
+				ExtensionModule = new ExtensionModule(this);
+			else
 			{
 				ExtensionModule.CancelCall();
 				ExtensionModule = null;

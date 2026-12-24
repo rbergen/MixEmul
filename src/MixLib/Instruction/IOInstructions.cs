@@ -59,7 +59,7 @@ public static class IOInstructions
 
 		if (device.TransferBlocked)
 		{
-			device.Observe("Transfer waiting");
+			device.ObserveWait("Transfer waiting");
 			return false;
 		}
 
@@ -80,7 +80,7 @@ public static class IOInstructions
 		var device = GetDevice(module, instance);
 		if (device == null || device.TransferBlocked)
 		{
-			device?.Observe("IOC waiting");
+			device?.ObserveWait("IOC waiting");
 			return false;
 		}
 

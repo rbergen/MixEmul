@@ -183,6 +183,8 @@ namespace MixGui
 				if (dialog.ShowDialog(this) != DialogResult.OK)
 					return;
 
+				if (this.mix.Trace.History != null && RuntimeSettings.ChangesDeviceExecution(pending, this.mix.Devices))
+					this.mix.Trace.Seal();
 				this.configuration = pending;
 				this.mix.Trace.LimitMiB = pending.TraceLimit;
 				RuntimeSettings.UpdatePreferences(pending, this.mix.Devices);

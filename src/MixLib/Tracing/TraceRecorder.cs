@@ -34,7 +34,9 @@ public sealed class TraceRecorder
 	private TraceEntry last;
 	private bool enabled;
 	private Memory module;
+	public const int MinimumLimitMiB = 4;
 	public const int DefaultLimitMiB = 64;
+	public const int MaximumLimitMiB = 1024;
 	private int limit = DefaultLimitMiB;
 	private long operation;
 
@@ -47,7 +49,7 @@ public sealed class TraceRecorder
 		get => this.limit;
 		set
 		{
-			if (value is < 4 or > 1024) throw new ArgumentOutOfRangeException(nameof(value));
+			if (value is < MinimumLimitMiB or > MaximumLimitMiB) throw new ArgumentOutOfRangeException(nameof(value));
 			if (value == this.limit) return;
 			this.limit = value;
 			Seal();
@@ -253,8 +255,9 @@ public sealed class TraceRecorder
 		Error = "Trace stopped. " + error.Message;
 	}
 
-	private void Capture(TraceEvent kind, string description, bool end)
+	private ImmutableArray<TraceChange> CaptureChanges()
 	{
+		if (this.dirty.Count == 0) return [];
 		var changes = ImmutableArray.CreateBuilder<TraceChange>(this.dirty.Count);
 		foreach (var location in this.dirty)
 		{
@@ -267,6 +270,12 @@ public sealed class TraceRecorder
 			if (next.HasValue) History.Current[location] = next.Value;
 			else History.Current.Remove(location);
 		}
+		return changes.DrainToImmutable();
+	}
+
+	private void Capture(TraceEvent kind, string description, bool end)
+	{
+		var changes = CaptureChanges();
 		bool refreshDevices = this.indicators.IsDefault || this.actions.Count != 0 || this.deviceAdvanced;
 		if (refreshDevices)
 			this.indicators = this.machine.Devices.Cast<MixDevice>()
@@ -279,7 +288,7 @@ public sealed class TraceRecorder
 			end && (kind is TraceEvent.Initial or TraceEvent.Fault ||
 				this.complete && this.machine.Status != ModuleBase.RunStatus.Halted ||
 				this.last?.Status == ModuleBase.RunStatus.Halted && this.machine.Status == ModuleBase.RunStatus.Idle),
-			this.started, this.instruction, this.operand, changes.ToImmutable(), this.indicators,
+			this.started, this.instruction, this.operand, changes, this.indicators,
 			[.. this.actions], [.. this.messages])
 		{
 			UpdatedDevices = refreshDevices,

@@ -17,11 +17,17 @@ public class ExtensionExecutionTests
 		machine.Mode = mode;
 		machine.Memory[address].LongValue = machine.Memory[0].LongValue;
 		machine.ProgramCounter = address;
+		machine.Trace.Enabled = true;
 
 		machine.StepInstruction().Should().Be(ModuleBase.RunStatus.Stepping);
 
 		machine.Mode.Should().Be(mode);
 		machine.ProgramCounter.Should().Be(address + 1);
+		var history = machine.Trace.History.OpenReader();
+		history.Current.Mode.Should().Be(mode);
+		history.Current.PC.Should().Be(address + 1);
+		history.Seek(0);
+		history.Current.PC.Should().Be(address);
 		machine.Registers.RA.LongValue.Should().Be(42);
 		machine.Registers.RX.LongValue.Should().Be(-17);
 	}
@@ -31,9 +37,13 @@ public class ExtensionExecutionTests
 	{
 		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
 		LoadCall(machine, " LDA 3999,1");
+		machine.Trace.Enabled = true;
 		machine.Registers.RI1.LongValue = 1;
 
 		machine.StepInstruction().Should().Be(ModuleBase.RunStatus.RuntimeError);
+		var view = machine.Trace.History.OpenReader();
+		view.Current.Kind.Should().Be(MixLib.Tracing.TraceEvent.Fault);
+		view.Registers.RX.LongValue.Should().Be(-17);
 
 		machine.ProgramCounter.Should().Be(0);
 		machine.Mode.Should().Be(ModuleBase.RunMode.Normal);

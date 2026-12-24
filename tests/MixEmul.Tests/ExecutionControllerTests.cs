@@ -56,6 +56,31 @@ public class ExecutionControllerTests
 		Assert.Equal(ModuleBase.RunStatus.Idle, machine.Status);
 	}
 
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task ImmediateStopAndResumePreserveRecordedBoundaries(bool detached)
+	{
+		using var pending = new SemaphoreSlim(0);
+		using var machine = new Mix { RunDetached = detached };
+		machine.Memory[0].LongValue = 39; // JMP 0
+		machine.Trace.Enabled = true;
+		var controller = new ExecutionController(machine);
+		machine.StepPerformed += (_, _) => pending.Release();
+		for (int i = 0; i < 20; i++)
+		{
+			controller.Run();
+			controller.Stop();
+			Assert.True(await pending.WaitAsync(TimeSpan.FromSeconds(5)));
+			controller.StepPerformed(() => { });
+			Assert.False(controller.Busy);
+			if (machine.Trace.History is { } history)
+				Assert.Equal(machine.TickCounter, history.Last);
+		}
+		controller.Tick();
+		Assert.Equal(machine.TickCounter, machine.Trace.History.Last);
+	}
+
 	[Fact]
 	public async Task StopKeepsControlsLockedUntilPendingRefreshAndAllowsRestart()
 	{

@@ -33,6 +33,11 @@ internal static class RuntimeSettings
 		GuiSettings.ShowSourceInline = configuration.ShowSourceInline;
 	}
 
+	internal static bool ChangesDeviceExecution(Configuration pending, Devices devices)
+		=> DeviceSettings.KnownTickCountNames.Any(name =>
+			pending.TickCounts.GetValueOrDefault(name, DeviceSettings.GetDefaultTickCount(name)) != DeviceSettings.GetTickCount(name))
+			|| devices.OfType<FileBasedDevice>().Any(device => DevicePathChanged(pending, device));
+
 	public static void UpdatePreferences(Configuration configuration, Devices devices)
 	{
 		configuration.Normalize();

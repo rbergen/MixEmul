@@ -8,6 +8,8 @@ namespace MixLib.Tracing;
 
 public sealed class TraceHistory
 {
+	internal const int BlockLength = 2048;
+
 	internal sealed record Block(long First, Dictionary<TraceAddress, TraceCell> Baseline)
 	{
 		internal readonly List<TraceEntry> Entries = [];
@@ -33,8 +35,8 @@ public sealed class TraceHistory
 	public bool Truncated => this.trimmed;
 	public bool Sealed { get; internal set; }
 	public bool DifferentProgram { get; internal set; }
-	public ImmutableDictionary<string, long> MainSymbols { get; }
-	public ImmutableDictionary<string, long> ModuleSymbols { get; }
+	public ImmutableDictionary<string, (Word.Signs Sign, long Magnitude)> MainSymbols { get; }
+	public ImmutableDictionary<string, (Word.Signs Sign, long Magnitude)> ModuleSymbols { get; }
 
 	internal TraceHistory(Mix mix, int limit, SymbolCollection symbols)
 	{
@@ -56,8 +58,8 @@ public sealed class TraceHistory
 				Current.Add(new(module, word.Index), TraceCell.Read(word));
 		}
 
-		static ImmutableDictionary<string, long> Symbols(SymbolCollection source) =>
-			(source ?? []).Where(s => s is IValueSymbol).ToImmutableDictionary(s => s.Name, s => ((IValueSymbol)s).Value);
+		static ImmutableDictionary<string, (Word.Signs Sign, long Magnitude)> Symbols(SymbolCollection source) =>
+			(source ?? []).Where(s => s is IValueSymbol).ToImmutableDictionary(s => s.Name, s => (s.GetSign(0), s.GetMagnitude(0)));
 	}
 
 	internal void Append(TraceEntry entry)
@@ -66,7 +68,7 @@ public sealed class TraceHistory
 		long growth = 256L * Math.Max(0, Current.Count - this.peakCells);
 		long bytes = entry.Cost;
 		long available = this.budget - this.workingBytes - growth;
-		if (this.tail == null || this.tail.Entries.Count >= 2048 ||
+		if (this.tail == null || this.tail.Entries.Count >= BlockLength ||
 			this.tail.EntryBytes + bytes > this.budget / 3 || this.tail.Bytes + bytes > available)
 		{
 			var next = new Block(entry.Sequence, new(Current));
@@ -112,7 +114,7 @@ public sealed class TraceReader
 		this.blocks = blocks;
 		this.offsets = blocks.Select(b => checked((int)(b.First - history.First))).ToArray();
 		Count = checked((int)(history.Last - history.First + 1));
-		Main = new Memory(-3999, 3999) { Instructions = history.Instructions };
+		Main = new Memory(Mix.MemoryMinIndex, Mix.MemoryMaxIndex) { Instructions = history.Instructions };
 		if (history.ModuleMax >= 0)
 			Module = new Memory(0, history.ModuleMax) { Instructions = InstructionSet.ExtensionModule };
 		Seek(Count - 1);
@@ -135,10 +137,32 @@ public sealed class TraceReader
 		}
 	}
 
+	/// <summary>Inclusive positions for one clock reading, including module and device observations.</summary>
+	public (int First, int Last) TickRange(long tick)
+	{
+		int first = Boundary(false);
+		if (first == Count || this[first].Ticks != tick)
+			throw new ArgumentOutOfRangeException(nameof(tick));
+		return (first, Boundary(true) - 1);
+
+		int Boundary(bool after)
+		{
+			int low = 0, high = Count;
+			while (low < high)
+			{
+				int mid = low + (high - low) / 2;
+				long value = this[mid].Ticks;
+				if (value < tick || after && value == tick) low = mid + 1;
+				else high = mid;
+			}
+			return low;
+		}
+	}
+
 	public void Seek(int target)
 	{
 		int block = BlockIndex(target);
-		if (this.position < 0 || Math.Abs(target - this.position) > 2048)
+		if (this.position < 0 || Math.Abs(target - this.position) > TraceHistory.BlockLength)
 		{
 			Main.Reset();
 			Module?.Reset();

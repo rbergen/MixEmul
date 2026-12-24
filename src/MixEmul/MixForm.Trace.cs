@@ -35,6 +35,7 @@ public partial class MixForm
 	private void InitializeTrace()
 	{
 		this.mix.Trace.LimitMiB = this.configuration.TraceLimit;
+		this.symbolListView.SymbolsEdited += (_, _) => this.mix.Trace.Seal();
 		this.traceTimer = new Timer(this.components) { Interval = 125 };
 		this.traceTimer.Tick += (_, _) => ShowLatestTick();
 		var tools = (ToolStripMenuItem)this.mainMenuStrip.Items["mToolsToolStripMenuItem"];
@@ -113,7 +114,7 @@ public partial class MixForm
 		UpdateTraceCommands();
 	}
 
-	private sealed partial class Inspection
+	private sealed partial class Inspection : IDisposable
 	{
 		private readonly MixForm form;
 		private readonly TraceHistory history;
@@ -133,7 +134,6 @@ public partial class MixForm
 		private readonly string liveMode;
 		private readonly Control focus;
 		private readonly string liveTitle;
-		private readonly int splitPosition;
 		private readonly ToolTip traceTips = new();
 		private readonly ContextMenuStrip addressMenu = new();
 		internal MemoryEditor ActiveEditor => this.tabs.SelectedIndex == 1 ? this.module : this.main;
@@ -149,7 +149,6 @@ public partial class MixForm
 			this.liveMode = form.modeCycleButton.Text;
 			this.focus = form.ActiveControl;
 			this.liveTitle = form.Text;
-			this.splitPosition = form.splitContainer.SplitterDistance;
 			this.registers = new RegistersEditor(this.reader.Registers) { ReadOnly = true, Name = "traceRegisters" };
 			this.main = AddMemory("Main", this.reader.Main, history.MainSymbols, form.mainMemoryEditor);
 			if (this.reader.Module != null)
@@ -159,7 +158,7 @@ public partial class MixForm
 			this.symbols.AddressSelected += (_, args) => ActiveEditor.MakeAddressVisible(args.SelectedAddress);
 		}
 
-		private MemoryEditor AddMemory(string title, MixLib.Memory memory, IReadOnlyDictionary<string, long> labels, MemoryEditor live)
+		private MemoryEditor AddMemory(string title, MixLib.Memory memory, IReadOnlyDictionary<string, (Word.Signs Sign, long Magnitude)> labels, MemoryEditor live)
 		{
 			var page = new TabPage(title);
 			this.tabs.TabPages.Add(page);
@@ -172,7 +171,7 @@ public partial class MixForm
 			foreach (var pair in labels)
 			{
 				var symbol = new ValueSymbol(pair.Key);
-				symbol.SetValue(pair.Value);
+				symbol.SetValue(pair.Value.Sign, pair.Value.Magnitude);
 				editor.Symbols.Add(symbol);
 			}
 			page.Controls.Add(editor);
@@ -246,7 +245,6 @@ public partial class MixForm
 
 		internal void Close()
 		{
-			this.closed = true;
 			var f = this.form;
 			if (!this.history.DifferentProgram)
 			{
@@ -261,14 +259,9 @@ public partial class MixForm
 					f.extensionMemoryEditor.CopyBreakpoints(this.module);
 				}
 			}
-			this.tabs.Dispose();
-			this.registers.Dispose();
-			this.symbols.Dispose();
-			this.transfers.Dispose();
+			Dispose();
 			f.logListView.Visible = true;
 			f.logListGroup.Text = "Messages";
-			this.traceTips.Dispose();
-			this.addressMenu.Dispose();
 			f.memoryTabControl.Visible = f.registersEditor.Visible = f.symbolListView.Visible = f.logListGroup.Visible = true;
 			f.devicesControl.RestoreLive();
 			f.devicesGroup.Text = "Devices";
@@ -276,9 +269,6 @@ public partial class MixForm
 			f.modeCycleButton.Text = this.liveMode;
 			f.toolStripStatusLabel.Text = this.liveStatus;
 			f.Text = this.liveTitle;
-			f.splitContainer.SplitterDistance = this.splitPosition;
-			foreach (var item in this.commands) item.Dispose();
-			this.navigation.Dispose();
 			f.actionsToolStripMenuItem.Available = true;
 			foreach (var item in this.hidden) item.Available = true;
 			foreach (var pair in this.disabled) pair.Key.Enabled = pair.Value;
@@ -286,6 +276,19 @@ public partial class MixForm
 			if (this.devicesVisible) f.deviceEditor.Show();
 			if (this.teletypeVisible) f.teletype.Show();
 			this.focus?.Focus();
+		}
+
+		public void Dispose()
+		{
+			this.closed = true;
+			this.tabs.Dispose();
+			this.registers.Dispose();
+			this.symbols.Dispose();
+			this.transfers.Dispose();
+			this.traceTips.Dispose();
+			this.addressMenu.Dispose();
+			foreach (var item in this.commands) item.Dispose();
+			this.navigation.Dispose();
 		}
 	}
 }

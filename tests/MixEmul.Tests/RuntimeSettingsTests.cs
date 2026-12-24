@@ -48,6 +48,21 @@ public class RuntimeSettingsTests : IDisposable
 	}
 
 	[Fact]
+	public void TraceContinuityDependsOnDeviceTimingAndPathsButNotAppearance()
+	{
+		var config = new Configuration();
+		RuntimeSettings.Initialize(config, defaultDirectory);
+		using var machine = Mix.CreateSynchronous();
+		config.Colors[GuiSettings.ErrorText] = Color.Blue;
+		Assert.False(RuntimeSettings.ChangesDeviceExecution(config, machine.Devices));
+		config.TickCounts[DeviceSettings.PrinterInitialization] = 123;
+		Assert.True(RuntimeSettings.ChangesDeviceExecution(config, machine.Devices));
+		config.TickCounts.Clear();
+		config.DeviceFilesDirectory = Path.Combine(defaultDirectory, "other");
+		Assert.True(RuntimeSettings.ChangesDeviceExecution(config, machine.Devices));
+	}
+
+	[Fact]
 	public void RemovingDeviceOverridesRestoresDefaults()
 	{
 		var config = new Configuration { DeviceReloadInterval = 750 };

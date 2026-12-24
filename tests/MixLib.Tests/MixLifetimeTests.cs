@@ -48,11 +48,14 @@ public class MixLifetimeTests
 		worker.IsAlive.Should().BeFalse();
 	}
 
-	[Fact]
-	public async Task DisposeStopsAProgramThatJumpsToItself()
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task DisposeStopsAProgramThatJumpsToItself(bool tracing)
 	{
 		var observer = new ExecutionObserver();
 		using var machine = new Mix { BreakpointManager = observer, RunDetached = true };
+		machine.Trace.Enabled = tracing;
 		machine.Memory[0][MixInstruction.OpcodeByte] = 39; // JMP 0
 		machine.StartRun();
 		var worker = await observer.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));

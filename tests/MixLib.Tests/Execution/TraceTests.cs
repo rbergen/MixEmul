@@ -10,6 +10,25 @@ namespace MixLib.Tests.Execution;
 public class TraceTests
 {
 	[Fact]
+	public void ReplacingTheModuleAtTheSamePcStartsANewTraceOnTheNextTick()
+	{
+		using var machine = Mix.CreateSynchronous();
+		machine.SetExtensionModuleEnabled(true);
+		machine.LoadInstruction("JMP 0");
+		machine.Trace.Enabled = true;
+		machine.Tick();
+		var previous = machine.Trace.History;
+		machine.SetExtensionModuleEnabled(true);
+		machine.Trace.Changed.Should().BeFalse();
+		machine.SetExtensionModuleEnabled(false);
+		machine.SetExtensionModuleEnabled(true);
+		machine.Trace.History.Should().BeSameAs(previous);
+		previous.DifferentProgram.Should().BeTrue();
+		machine.Tick();
+		machine.Trace.History.Should().NotBeSameAs(previous);
+	}
+
+	[Fact]
 	public async Task DetachedRunPublishesTheFinalHalt()
 	{
 		using var machine = new Mix { RunDetached = true };
@@ -133,6 +152,32 @@ public class TraceTests
 			machine.Memory[100].LongValue.Should().Be(0);
 		}
 		finally { System.IO.File.Delete(path); }
+	}
+
+	[Fact]
+	public void UnrecordedTransferNeverInheritsAnEarlierOutputAddress()
+	{
+		using var machine = Mix.CreateSynchronous();
+		machine.LoadInstruction("OUT 100(19)");
+		machine.Memory[1].LongValue = (200 << 18) + (19 << 6) + 37;
+		machine.Trace.Enabled = true;
+		machine.Tick();
+		machine.Tick();
+		var first = machine.Trace.History.OpenReader();
+		var wait = Enumerable.Range(0, first.Count).SelectMany(i => first[i].Actions)
+			.Single(a => a.Description == "Transfer waiting");
+		Assert.Equal(1, wait.Origin);
+		Assert.Equal(0, wait.Operation);
+
+		machine.Trace.Enabled = false;
+		machine.Devices[19].Reset();
+		machine.StepInstruction();
+		machine.Trace.Enabled = true;
+		for (int i = 0; machine.Devices[19].Busy && i < 500; i++) machine.Tick();
+		var view = machine.Trace.History.OpenReader();
+		var transfer = Enumerable.Range(0, view.Count).SelectMany(i => view[i].Actions).Single(a => a.Address == 200);
+		Assert.Null(transfer.Origin);
+		Assert.Equal(0, transfer.Operation);
 	}
 
 	[Fact]
@@ -269,6 +314,8 @@ public class TraceTests
 		var reader = history.OpenReader();
 		reader.Seek(0);
 		reader.Current.Ticks.Should().Be(history.First);
+		Assert.Equal((0, 0), reader.TickRange(history.First));
+		Assert.Throws<System.ArgumentOutOfRangeException>(() => reader.TickRange(history.First - 1));
 		reader.Seek(reader.Count - 1);
 		reader.Current.Ticks.Should().Be(16000);
 		reader.Current.StepBoundary.Should().BeTrue();
@@ -291,6 +338,7 @@ public class TraceTests
 		view.Registers.RA.LongValue.Should().Be(42);
 		var entry = Enumerable.Range(0, view.Count).Single(i => view[i].Kind == TraceEvent.ModuleEntry);
 		view[entry].Ticks.Should().Be(view.Current.Ticks);
+		Assert.Equal((entry, view.Count - 1), view.TickRange(view.Current.Ticks));
 		view.Current.Caller.Should().Be(view[entry].Occurrence);
 		view.Current.CallingInstruction.Should().Be(view[entry].Instruction);
 		view.Seek(entry);

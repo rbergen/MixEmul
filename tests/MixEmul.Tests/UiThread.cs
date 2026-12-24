@@ -16,7 +16,7 @@ internal static class UiThread
 			throw new TimeoutException("Timed out waiting for the dialog to update.");
 	}
 
-	internal static Task Run(Action test)
+	internal static Task Run(Action test, int timeoutSeconds = 10)
 	{
 		var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var thread = new Thread(() =>
@@ -33,6 +33,6 @@ internal static class UiThread
 		}) { IsBackground = true };
 		thread.SetApartmentState(ApartmentState.STA);
 		thread.Start();
-		return completion.Task.WaitAsync(TimeSpan.FromSeconds(10));
+		return completion.Task.WaitAsync(TimeSpan.FromSeconds(timeoutSeconds));
 	}
 }

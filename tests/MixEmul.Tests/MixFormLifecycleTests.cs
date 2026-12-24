@@ -17,6 +17,8 @@ namespace MixEmul.Tests;
 [Collection("Runtime settings")]
 public class MixFormLifecycleTests
 {
+	// This includes creating, scaling and disposing multiple complete sets of editors.
+	// Individual asynchronous UI operations still use the shorter UiThread.WaitFor deadline.
 	private static Task WithForm(Action<MixForm> check, string instructions = null) => UiThread.Run(() =>
 	{
 		string original = DeviceSettings.DefaultDeviceFilesDirectory;
@@ -39,7 +41,7 @@ public class MixFormLifecycleTests
 			RuntimeSettings.Initialize(new Configuration(), original);
 			directory.Delete(true);
 		}
-	});
+	}, timeoutSeconds: 30);
 
 	private static T Find<T>(Control parent, string name) where T : Control
 		=> Assert.IsAssignableFrom<T>(Assert.Single(parent.Controls.Find(name, true)));
@@ -232,6 +234,50 @@ public class MixFormLifecycleTests
 			Assert.Equal(index > 0, strip.Items["StateBack"].Enabled);
 			Assert.Equal(index < states.Length - 1, strip.Items["StateNext"].Enabled);
 		}
+	});
+
+	[Theory]
+	[InlineData(1f)]
+	[InlineData(1.5f)]
+	public Task InspectKeepsHistoricalSymbolsAndSurvivesResize(float scale) => WithForm(form =>
+	{
+		form.Opacity = 0;
+		form.Show();
+		if (scale != 1) form.Scale(new System.Drawing.SizeF(scale, scale));
+		var menu = Find<MenuStrip>(form, "mMainMenuStrip");
+		var strip = Find<ToolStrip>(form, "mControlToolStrip");
+		var toggle = Find<StatusStrip>(form, "mStatusStrip").Items["traceMode"];
+		var symbols = Find<SymbolListView>(form, "mSymbolListView");
+		var zero = new MixAssembler.Symbol.ValueSymbol("ZERO");
+		zero.SetValue(MixLib.Type.Word.Signs.Negative, 0);
+		symbols.AddSymbol(zero);
+		((ToolStripMenuItem)menu.Items["mToolsToolStripMenuItem"]).DropDownItems["enableTrace"].PerformClick();
+		strip.Items["mTickToolStripButton"].PerformClick();
+		symbols.AddSymbol(new MixAssembler.Symbol.ValueSymbol("LATER"));
+
+		toggle.PerformClick();
+		form.Size = form.MinimumSize;
+		Application.DoEvents();
+		Assert.True(toggle.Visible);
+		var old = Find<SymbolListView>(form, "traceSymbols");
+		Assert.Equal(MixLib.Type.Word.Signs.Negative, old.Symbols["ZERO"].GetSign(0));
+		Assert.Null(old.Symbols["LATER"]);
+		Assert.False(menu.Items.Find("mOpenProgramToolStripMenuItem", true).Single().Enabled);
+		var historical = Find<MemoryEditor>(form, "traceMain");
+		form.Width += 160;
+		form.Height += 100;
+		Application.DoEvents();
+		Assert.True(historical.Width > 0);
+		Assert.True(Find<ListView>(form, "traceTransfers").Visible);
+		toggle.PerformClick();
+		Assert.True(historical.IsDisposed);
+		Assert.True(old.IsDisposed);
+		Assert.True(symbols.Visible);
+
+		strip.Items["mTickToolStripButton"].PerformClick();
+		toggle.PerformClick();
+		Assert.NotNull(Find<SymbolListView>(form, "traceSymbols").Symbols["LATER"]);
+		toggle.PerformClick();
 	});
 
 	private static void CheckScrolling(ListView list)

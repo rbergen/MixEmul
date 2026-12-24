@@ -33,7 +33,8 @@ namespace MixGui.Components
 		private readonly Button resetTrace = new() { Name = "traceMemoryDefault", Text = "Default", Anchor = AnchorStyles.Top | AnchorStyles.Right, FlatStyle = FlatStyle.Flat };
 		private readonly NumericUpDown traceMemory = new()
 		{
-			Name = "traceMemoryMiB", Minimum = 4, Maximum = 1024, Location = new(156, 43), Width = 80
+			Name = "traceMemoryMiB", Location = new(156, 43), Width = 80,
+			Minimum = MixLib.Tracing.TraceRecorder.MinimumLimitMiB, Maximum = MixLib.Tracing.TraceRecorder.MaximumLimitMiB
 		};
 
 		public PreferencesForm(Configuration configuration, Devices devices, string defaultDirectory)

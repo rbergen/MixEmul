@@ -45,7 +45,7 @@ namespace MixGui.Settings
 
 		internal void Normalize()
 		{
-			if (TraceMemoryMiB is < 4 or > 1024) TraceMemoryMiB = null;
+			if (TraceMemoryMiB is < MixLib.Tracing.TraceRecorder.MinimumLimitMiB or > MixLib.Tracing.TraceRecorder.MaximumLimitMiB) TraceMemoryMiB = null;
 			Colors ??= [];
 			TickCounts ??= [];
 			DeviceFilePaths ??= [];

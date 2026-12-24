@@ -16,7 +16,10 @@ namespace MixLib.Device
 		private long operation;
 		private int? origin;
 
-		internal void Observe(string action, bool failed = false)
+		internal void ObserveWait(string action)
+			=> Recorder?.Device(new(Id, action, Origin: Recorder.Origin));
+
+		private void Observe(string action, bool failed = false)
 			=> Recorder?.Device(new(Id, action, Failed: failed, Operation: this.operation, Origin: this.origin));
 
 		private void Transfer(bool input, int address, int offset, bool signed, MixByte[] bytes, int start)
@@ -120,11 +123,14 @@ namespace MixLib.Device
 			this.currentOperands = operands;
 			this.currentStep = firstStep;
 			operands.Unit = this;
-			if (Recorder != null)
+			// A transfer can start before recording, or while a previous recording is sealed.
+			this.operation = 0;
+			this.origin = null;
+			Recorder?.Edited();
+			if (Recorder is { Writing: true } recorder)
 			{
-				Recorder.Edited();
-				this.operation = Recorder.NextOperation();
-				this.origin = Recorder.Origin;
+				this.operation = recorder.NextOperation();
+				this.origin = recorder.Origin;
 				Observe(firstStep == FirstInputDeviceStep ? "Started input" :
 					firstStep == FirstOutputDeviceStep ? "Started output" : $"Started IOC {operands.MValue}");
 			}
@@ -163,8 +169,11 @@ namespace MixLib.Device
 				Observe(this.stepFailed ? "Failed" : "Finished", this.stepFailed);
 				if (callback != null)
 				{
+					// The callback can immediately start a new operation on this device.
+					var completedOperation = this.operation;
+					var completedOrigin = this.origin;
 					callback(new Interrupt(Id));
-					Observe("Requested interrupt");
+					Recorder?.Device(new(Id, "Requested interrupt", Operation: completedOperation, Origin: completedOrigin));
 				}
 				return;
 			}

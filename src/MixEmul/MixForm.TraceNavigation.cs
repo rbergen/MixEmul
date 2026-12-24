@@ -89,20 +89,6 @@ public partial class MixForm
 			RefreshDirections();
 		}
 
-		// Lower and upper bounds in the retained recording, including module advances at a shared tick.
-		private int TickBoundary(long tick, bool after)
-		{
-			int low = 0, high = this.reader.Count;
-			while (low < high)
-			{
-				int mid = low + (high - low) / 2;
-				long value = this.reader[mid].Ticks;
-				if (value < tick || after && value == tick) low = mid + 1;
-				else high = mid;
-			}
-			return low;
-		}
-
 		private void BuildCommands()
 		{
 			IndexTargets();
@@ -112,7 +98,7 @@ public partial class MixForm
 			this.tickBox.MaxValue = this.history.LatestTick;
 			this.tickBox.MaxLength = 19;
 			this.tickBox.LongValue = this.reader.Current.Ticks;
-			this.tickBox.ValueChanged += (_, args) => Move(TickBoundary(args.NewValue, after: true) - 1);
+			this.tickBox.ValueChanged += (_, args) => Move(this.reader.TickRange(args.NewValue).Last);
 			this.commands.Add(new ToolStripLabel("Ticks:"));
 			this.commands.Add(new LongValueToolStripTextBox(this.tickBox) { Name = "traceTickHost" });
 			this.commands.Add(new ToolStripLabel($"/{this.history.LatestTick}"));
@@ -205,7 +191,14 @@ public partial class MixForm
 			ActiveEditor.MakeAddressVisible(value);
 		}
 
-		private string Register(TraceEntry entry, int index) => index switch
+		private static bool RegisterChanged(TraceRegisters previous, TraceRegisters current, int index) => index switch
+		{
+			9 => previous.Comparison != current.Comparison,
+			10 => previous.Overflow != current.Overflow,
+			_ => previous.Words[index] != current.Words[index]
+		};
+
+		private static string Register(TraceEntry entry, int index) => index switch
 		{
 			9 => entry.Registers.Comparison.ToString(),
 			10 => entry.Registers.Overflow ? "On" : "Off",
@@ -265,17 +258,22 @@ public partial class MixForm
 					default:
 						if (register >= 0)
 						{
-							if (i == 0) continue;
+							if (i == 0 || !RegisterChanged(this.reader[i - 1].Registers, e.Registers, register)) continue;
 							string old = Register(this.reader[i - 1], register);
 							string value = Register(e, register);
-							found = old != value;
+							found = true;
 							change = $"{registerNames[register]} {old} → {value}";
 						}
 						else
 						{
-							var delta = e.Changes.FirstOrDefault(c => c.Location == location && c.ValueChanged);
-							found = delta.ValueChanged;
-							change = $"{location} {delta.Before.GetValueOrDefault().Value} → {delta.After.GetValueOrDefault().Value}";
+							found = false;
+							foreach (var delta in e.Changes)
+							{
+								if (delta.Location != location || !delta.ValueChanged) continue;
+								change = $"{location} {delta.Before.GetValueOrDefault().Value} → {delta.After.GetValueOrDefault().Value}";
+								found = true;
+								break;
+							}
 						}
 						break;
 				}
@@ -322,8 +320,8 @@ public partial class MixForm
 			var e = this.reader.Current;
 			this.tickBox.LongValue = e.Ticks;
 			this.pcBox.LongValue = e.PC;
-			int first = TickBoundary(e.Ticks, after: false);
-			int count = TickBoundary(e.Ticks, after: true) - first;
+			var (first, last) = this.reader.TickRange(e.Ticks);
+			int count = last - first + 1;
 			string position = count > 1 ? $" ({this.reader.Position - first + 1}/{count})" : "";
 			this.form.ShowTraceTick(e.Ticks, this.history.Truncated, position);
 			RefreshDirections();

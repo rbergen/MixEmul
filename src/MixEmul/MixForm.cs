@@ -219,6 +219,8 @@ namespace MixGui
 		{
 			if (disposing)
 			{
+				this.inspection?.Dispose();
+				this.inspection = null;
 				this.components?.Dispose();
 				this.mix?.Dispose();
 				this.teletype?.Dispose();
