@@ -3,6 +3,8 @@ namespace MixLib.Type
 {
 	public interface IMemory
 	{
+		InstructionSet Instructions => InstructionSet.Instance;
+
 		void ClearSourceLines();
 
 		void Reset();

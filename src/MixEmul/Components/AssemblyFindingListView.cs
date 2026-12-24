@@ -15,6 +15,7 @@ namespace MixGui.Components
 		private readonly ColumnHeader mSeverityColumn = new();
 
 		public event SelectionChangedHandler SelectionChanged;
+		internal event Action<AssemblyFinding> FindingClicked;
 
 		public AssemblyFindingListView()
 		{
@@ -33,6 +34,7 @@ namespace MixGui.Components
 			mFindingsListView.Columns.AddRange([mSeverityColumn, mLineNumberColumn, mMessageColumn]);
 			mFindingsListView.FullRowSelect = true;
 			mFindingsListView.GridLines = true;
+			mFindingsListView.ShowItemToolTips = true;
 			mFindingsListView.Location = new Point(0, 0);
 			mFindingsListView.MultiSelect = false;
 			mFindingsListView.Name = "mFindingsListView";
@@ -40,6 +42,12 @@ namespace MixGui.Components
 			mFindingsListView.TabIndex = 0;
 			mFindingsListView.View = View.Details;
 			mFindingsListView.SelectedIndexChanged += SelectedIndexChanged;
+			// Clicking the current row again should return the caret to the same diagnostic.
+			mFindingsListView.MouseClick += (_, args) =>
+			{
+				if (args.Button == MouseButtons.Left && mFindingsListView.GetItemAt(args.X, args.Y)?.Tag is AssemblyFinding finding)
+					FindingClicked?.Invoke(finding);
+			};
 
 			Controls.Add(mFindingsListView);
 			Name = "AssemblyFindingListView";
@@ -56,7 +64,8 @@ namespace MixGui.Components
 		{
 			var item = new ListViewItem([finding.Severity.ToString(), (finding.LineNumber == int.MinValue) ? string.Empty : (finding.LineNumber + 1).ToString(), finding.Message], (int)finding.Severity)
 			{
-				Tag = finding
+				Tag = finding,
+				ToolTipText = finding.Message
 			};
 
 			mFindingsListView.Items.Add(item);
@@ -65,22 +74,28 @@ namespace MixGui.Components
 		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
 		public AssemblyFindingCollection Findings
 		{
-			set
+			set => ShowFindings(value, selectFirst: true);
+		}
+
+		internal void ShowFindings(AssemblyFindingCollection findings, bool selectFirst)
+		{
+			mFindingsListView.BeginUpdate();
+			try
 			{
 				mFindingsListView.Items.Clear();
-
-				if (value == null)
+				if (findings == null)
 					return;
-
-				var list = new List<AssemblyFinding>(value);
+				var list = new List<AssemblyFinding>(findings);
 				list.Sort(new FindingComparer());
-
 				foreach (AssemblyFinding finding in list)
 					AddFinding(finding);
-
-				if (mFindingsListView.Items.Count > 0)
-					mFindingsListView.Items[0].Selected = true;
 			}
+			finally
+			{
+				mFindingsListView.EndUpdate();
+			}
+			if (selectFirst && mFindingsListView.Items.Count > 0)
+				mFindingsListView.Items[0].Selected = true;
 		}
 
 		public AssemblyFinding SelectedFinding

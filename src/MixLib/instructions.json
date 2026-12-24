@@ -1,0 +1,11 @@
+{
+  "instructions": [
+    "FADD",
+    "FSUB",
+    "FMUL",
+    "FDIV",
+    "FLOT",
+    "FIX",
+    "FCMP"
+  ]
+}

@@ -18,6 +18,10 @@ namespace MixGui.Components
 	public class MemoryEditor : UserControl, IBreakpointManager
 	{
 		private readonly SortedList breakpoints;
+		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+		internal bool? RecordedProfiling { get; init; }
+		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+		internal ContextMenuStrip AddressMenu { get; init; }
 		private Label firstAddressLabel;
 		private Panel firstAddressPanel;
 		private LongValueTextBox firstAddressTextBox;
@@ -118,6 +122,8 @@ namespace MixGui.Components
 			var editor = new MemoryWordEditor(address >= this.memory.MinWordIndex ? this.memory[address] : new MemoryFullWord(address))
 			{
 				Address = address,
+				RecordedProfiling = RecordedProfiling,
+				AddressMenu = AddressMenu,
 				GetMaxProfilingCount = GetMaxProfilingCount,
 				MemoryMinIndex = this.memory.MinWordIndex,
 				MemoryMaxIndex = this.memory.MaxWordIndex,
@@ -165,6 +171,31 @@ namespace MixGui.Components
 
 			else
 				this.breakpoints.Remove(memoryAddress);
+
+			BreakpointsChanged?.Invoke(this, EventArgs.Empty);
+		}
+
+		internal event EventHandler BreakpointsChanged;
+
+		internal void UseTraceView(MemoryEditor live)
+		{
+			ReadOnly = true;
+			this.exportButton.Enabled = false;
+			if (live == null) return;
+			FirstVisibleAddress = live.FirstVisibleAddress;
+			CopyBreakpoints(live);
+		}
+
+		internal int SelectedAddress => this.wordEditorList.ActiveEditorIndex is int index && index >= 0
+			? FirstVisibleAddress + index : FirstVisibleAddress;
+
+		internal void CopyBreakpoints(MemoryEditor source)
+		{
+			ClearBreakpoints();
+			foreach (int address in source.Breakpoints)
+				this.breakpoints[address] = address;
+			foreach (MemoryWordEditor editor in this.wordEditorList.Cast<MemoryWordEditor>())
+				editor.BreakPointChecked = IsBreakpointSet(editor.Address);
 		}
 
 		public void ClearBreakpoints()
@@ -395,6 +426,13 @@ namespace MixGui.Components
 			this.firstAddressTextBox.LongValue = args.FirstVisibleIndex;
 		}
 
+		internal void UpdateProgramCounter(int address, bool trackChange, bool forceVisible = false)
+		{
+			bool follow = forceVisible || IsAddressVisible(MarkedAddress);
+			MarkedAddress = address;
+			if (follow) MakeAddressVisible(address, trackChange);
+		}
+
 		public void MakeAddressVisible(int address, bool trackChange)
 		{
 			if (this.memory == null || address < this.memory.MinWordIndex || address > this.memory.MaxWordIndex)
@@ -458,7 +496,7 @@ namespace MixGui.Components
 
 		private void RefreshProfilingMaximum()
 		{
-			if (!ExecutionSettings.ProfilingEnabled || !GuiSettings.ColorProfilingCounts)
+			if (!(RecordedProfiling ?? ExecutionSettings.ProfilingEnabled) || !GuiSettings.ColorProfilingCounts)
 				return;
 
 			var type = GuiSettings.ShowProfilingInfo;

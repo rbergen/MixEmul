@@ -15,7 +15,7 @@ namespace MixGui.Components
 		private readonly ColumnHeader titleColumn = new();
 		private readonly ColumnHeader messageColumn = new();
 		private readonly Button clearButton = new();
-		private readonly ListView listView = new();
+		private readonly ReportListView listView = new();
 
 		public event AddressSelectedHandler AddressSelected;
 
@@ -36,8 +36,7 @@ namespace MixGui.Components
 			this.titleColumn.Width = 100;
 
 			this.messageColumn.Text = "Message";
-			this.messageColumn.Width = 400;
-
+			this.messageColumn.Width = 350;
 			this.listView.Anchor = AnchorStyles.Right | AnchorStyles.Left | AnchorStyles.Bottom | AnchorStyles.Top;
 			this.listView.Columns.AddRange([this.severityColumn, this.moduleColumn, this.addressColumn, this.titleColumn, this.messageColumn]);
 			this.listView.HeaderStyle = ColumnHeaderStyle.Nonclickable;
@@ -60,7 +59,8 @@ namespace MixGui.Components
 			this.clearButton.FlatStyle = FlatStyle.Flat;
 			this.clearButton.Click += ClearButton_Click;
 
-			this.listView.Size = new Size(this.clearButton.Width - 8, Size.Height);
+			this.listView.Size = new Size(this.clearButton.Left - 8, Size.Height);
+			this.listView.StretchColumn(4);
 
 			Controls.Add(this.listView);
 			Controls.Add(this.clearButton);

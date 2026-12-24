@@ -13,6 +13,7 @@ namespace MixGui
 		private ImageList severityImageList;
 		private MenuStrip mainMenuStrip;
 		private ToolStripMenuItem fileToolStripMenuItem;
+		private ToolStripMenuItem newProgramToolStripMenuItem;
 		private ToolStripMenuItem openProgramToolStripMenuItem;
 		private ToolStripMenuItem exitToolStripMenuItem;
 		private ToolStripMenuItem toolsToolStripMenuItem;
@@ -44,7 +45,7 @@ namespace MixGui
 		private ToolStripButton detachToolStripButton;
 		private ToolStripButton resetToolStripButton;
 		private ToolStripButton teletypeToolStripButton;
-		private SplitContainer splitContainer;
+		private HorizontalSplitContainer splitContainer;
 		private GroupBox memoryGroup;
 		private MemoryEditor mainMemoryEditor;
 		private GroupBox registersGroup;
@@ -62,7 +63,7 @@ namespace MixGui
 		private ToolStripCycleButton modeCycleButton;
 		private TabControl memoryTabControl;
 		private TabPage mainMemoryTab;
-		private TabPage floatingPointMemoryTab;
+		private TabPage extensionMemoryTab;
 		private ToolStripStatusLabel modeToolStripStatusLabel;
 		private ToolStripStatusLabel statusToolStripStatusLabel;
 		private ToolTip toolTip;
@@ -92,6 +93,10 @@ namespace MixGui
 			this.severityImageList = new ImageList(this.components);
 			this.mainMenuStrip = new MenuStrip();
 			this.fileToolStripMenuItem = new ToolStripMenuItem();
+			this.newProgramToolStripMenuItem = new ToolStripMenuItem("&New...", null, NewProgramMenuItem_Click, Keys.Control | Keys.N)
+			{
+				Name = "mNewProgramToolStripMenuItem"
+			};
 			this.openProgramToolStripMenuItem = new ToolStripMenuItem();
 			this.exitToolStripMenuItem = new ToolStripMenuItem();
 			this.viewToolStripMenuItem = new ToolStripMenuItem();
@@ -120,12 +125,12 @@ namespace MixGui
 			this.modeCycleButton = new ToolStripCycleButton(this.components);
 			this.statusToolStripStatusLabel = new ToolStripStatusLabel();
 			this.toolStripStatusLabel = new ToolStripStatusLabel();
-			this.splitContainer = new SplitContainer();
+			this.splitContainer = new HorizontalSplitContainer();
 			this.memoryGroup = new GroupBox();
 			this.memoryTabControl = new TabControl();
 			this.mainMemoryTab = new TabPage();
 			this.mainMemoryEditor = new MemoryEditor();
-			this.floatingPointMemoryTab = new TabPage();
+			this.extensionMemoryTab = new TabPage();
 			this.registersGroup = new GroupBox();
 			this.registersEditor = new RegistersEditor();
 			this.devicesGroup = new GroupBox();
@@ -263,6 +268,7 @@ namespace MixGui
 			// mFileToolStripMenuItem
 			//
 			this.fileToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] {
+						this.newProgramToolStripMenuItem,
 						this.openProgramToolStripMenuItem,
 						fileMenuToolStripSeparator,
 						this.exitToolStripMenuItem});
@@ -276,7 +282,7 @@ namespace MixGui
 			this.openProgramToolStripMenuItem.Name = "mOpenProgramToolStripMenuItem";
 			this.openProgramToolStripMenuItem.ShortcutKeys = (Keys.Control | Keys.O);
 			this.openProgramToolStripMenuItem.Size = new Size(204, 22);
-			this.openProgramToolStripMenuItem.Text = "&Open program...";
+			this.openProgramToolStripMenuItem.Text = "&Open...";
 			this.openProgramToolStripMenuItem.Click += OpenProgramMenuItem_Click;
 			//
 			// mExitToolStripMenuItem
@@ -426,6 +432,7 @@ namespace MixGui
 			//
 			toolsToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] {
 						this.preferencesToolStripMenuItem,
+						new ToolStripMenuItem("&Instruction extensions...", null, InstructionSettings_Click),
 						toolStripSeparator9,
 						this.profilingEnabledMenuItem,
 						this.profilingShowTickCountsMenuItem,
@@ -545,7 +552,6 @@ namespace MixGui
 			this.splitContainer.FixedPanel = FixedPanel.Panel2;
 			this.splitContainer.Location = new Point(0, 0);
 			this.splitContainer.Name = "mSplitContainer";
-			this.splitContainer.Orientation = Orientation.Horizontal;
 			//
 			// mSplitContainer.Panel1
 			//
@@ -582,7 +588,7 @@ namespace MixGui
 									| AnchorStyles.Left)
 									| AnchorStyles.Right);
 			this.memoryTabControl.Controls.Add(this.mainMemoryTab);
-			this.memoryTabControl.Controls.Add(this.floatingPointMemoryTab);
+			this.memoryTabControl.Controls.Add(this.extensionMemoryTab);
 			this.memoryTabControl.Location = new Point(4, 16);
 			this.memoryTabControl.Name = "mMemoryTabControl";
 			this.memoryTabControl.SelectedIndex = 0;
@@ -621,15 +627,15 @@ namespace MixGui
 			this.mainMemoryEditor.ToolTip = null;
 			this.mainMemoryEditor.AddressSelected += MemoryEditor_addressSelected;
 			//
-			// mFloatingPointMemoryTab
+			// mExtensionMemoryTab
 			//
-			this.floatingPointMemoryTab.Location = new Point(4, 22);
-			this.floatingPointMemoryTab.Name = "mFloatingPointMemoryTab";
-			this.floatingPointMemoryTab.Padding = new Padding(3);
-			this.floatingPointMemoryTab.Size = new Size(552, 283);
-			this.floatingPointMemoryTab.TabIndex = 1;
-			this.floatingPointMemoryTab.Text = "Floating Point";
-			this.floatingPointMemoryTab.UseVisualStyleBackColor = true;
+			this.extensionMemoryTab.Location = new Point(4, 22);
+			this.extensionMemoryTab.Name = "mExtensionMemoryTab";
+			this.extensionMemoryTab.Padding = new Padding(3);
+			this.extensionMemoryTab.Size = new Size(552, 283);
+			this.extensionMemoryTab.TabIndex = 1;
+			this.extensionMemoryTab.Text = "Extensions";
+			this.extensionMemoryTab.UseVisualStyleBackColor = true;
 			//
 			// mRegistersGroup
 			//

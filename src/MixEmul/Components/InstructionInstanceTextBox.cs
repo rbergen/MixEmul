@@ -31,6 +31,8 @@ namespace MixGui.Components
 
 		private bool editMode;
 		private IFullWord instructionWord;
+		private InstructionSet lastRenderedInstructions;
+		private InstructionSet Instructions => (this.instructionWord as IMemoryFullWord)?.Instructions ?? InstructionSet.Instance;
 		private long lastRenderedMagnitude;
 		private Word.Signs lastRenderedSign;
 		private ToolTip toolTip;
@@ -210,7 +212,7 @@ namespace MixGui.Components
 		{
 			this.editMode = false;
 
-			var (instance, line, findings) = Assembler.AssembleInstruction(Text, MemoryAddress, Symbols);
+			var (instance, line, findings) = Assembler.AssembleInstruction(Text, MemoryAddress, Symbols, Instructions);
 
 			if (instance != null && instance is not MixInstruction.Instance)
 			{
@@ -427,7 +429,7 @@ namespace MixGui.Components
 			var memoryFullWord = this.instructionWord as IMemoryFullWord;
 			string sourceLine = memoryFullWord?.SourceLine;
 
-			if (this.editMode || (this.lastRenderedMagnitude == this.instructionWord.MagnitudeLongValue
+			if (this.editMode || (this.lastRenderedInstructions == Instructions && this.lastRenderedMagnitude == this.instructionWord.MagnitudeLongValue
 												&& this.lastRenderedSign == this.instructionWord.Sign
 												&& this.lastRenderedSourceLine == sourceLine
 												&& this.lastRenderedShowSourceLineToolTip == this.showShourceLineToolTip))
@@ -449,7 +451,8 @@ namespace MixGui.Components
 
 			this.lastRenderedMagnitude = this.instructionWord.MagnitudeLongValue;
 			this.lastRenderedSign = this.instructionWord.Sign;
-			var instance = InstructionSet.Instance.Decode(this.instructionWord);
+			this.lastRenderedInstructions = Instructions;
+			var instance = this.lastRenderedInstructions.Decode(this.instructionWord);
 
 			if (instance == null)
 			{

@@ -29,7 +29,13 @@ namespace MixGui.Components
 		private MixByteCollectionCharTextBox[] loaderCardTextBoxes;
 		private string[] loaderCards;
 		private int deviceReloadInterval;
-		private int? floatingPointMemoryWordCount;
+		private int? extensionMemoryWordCount;
+		private readonly Button resetTrace = new() { Name = "traceMemoryDefault", Text = "Default", Anchor = AnchorStyles.Top | AnchorStyles.Right, FlatStyle = FlatStyle.Flat };
+		private readonly NumericUpDown traceMemory = new()
+		{
+			Name = "traceMemoryMiB", Location = new(156, 43), Width = 80,
+			Minimum = MixLib.Tracing.TraceRecorder.MinimumLimitMiB, Maximum = MixLib.Tracing.TraceRecorder.MaximumLimitMiB
+		};
 
 		public PreferencesForm(Configuration configuration, Devices devices, string defaultDirectory)
 		{
@@ -40,6 +46,14 @@ namespace MixGui.Components
 
 			configuration.Normalize();
 			this.configuration = configuration;
+			this.traceMemory.Value = configuration.TraceLimit;
+			this.resetTrace.Location = new(this.deviceReloadIntervalDefaultButton.Left, 42);
+			this.resetTrace.Size = this.deviceReloadIntervalDefaultButton.Size;
+			this.resetTrace.Enabled = configuration.TraceMemoryMiB.HasValue;
+			this.traceMemory.ValueChanged += (_, _) => this.resetTrace.Enabled = true;
+			this.traceMemory.TextChanged += (_, _) => this.resetTrace.Enabled = true;
+			this.resetTrace.Click += (_, _) => ResetTraceMemory();
+			this.miscGroupBox.Controls.AddRange([new Label { Text = "Trace memory (MiB):", AutoSize = true, Location = new(6, 46) }, this.traceMemory, this.resetTrace]);
 			this.devices = devices;
 			this.defaultDirectory = defaultDirectory;
 			this.deviceReloadInterval = DeviceSettings.UnsetDeviceReloadInterval;
@@ -307,11 +321,18 @@ namespace MixGui.Components
 			}
 		}
 
+		private void ResetTraceMemory()
+		{
+			this.traceMemory.Value = MixLib.Tracing.TraceRecorder.DefaultLimitMiB;
+			this.resetTrace.Enabled = false;
+		}
+
 		private void DefaultsButton_Click(object sender, EventArgs e)
 		{
 			foreach (ColorComboBoxItem colorItem in this.colorSelectionBox.Items)
 				colorItem.ResetDefault();
 
+			ResetTraceMemory();
 			this.colorProfilingCountsCheckBox.Checked = true;
 
 			foreach (DeviceFileComboBoxItem deviceFileItem in this.deviceFileSelectionBox.Items)
@@ -328,16 +349,16 @@ namespace MixGui.Components
 			UpdateDeviceFileControls((DeviceFileComboBoxItem)this.deviceFileSelectionBox.SelectedItem);
 			UpdateTickCountControls((TickCountComboBoxItem)this.tickCountSelectionBox.SelectedItem);
 			UpdateDeviceReloadIntervalControls();
-			this.floatingPointMemoryWordCount = null;
-			UpdateFloatingPointControls();
+			this.extensionMemoryWordCount = null;
+			UpdateExtensionControls();
 
 			LoadLoaderCards(null);
 		}
 
-		private void UpdateFloatingPointControls()
+		private void UpdateExtensionControls()
 		{
-			this.floatingPointMemoryWordCountBox.LongValue = this.floatingPointMemoryWordCount ?? ModuleSettings.FloatingPointMemoryWordCountDefault;
-			this.floatingPointMemoryWordCountDefaultButton.Enabled = this.floatingPointMemoryWordCount != null;
+			this.extensionMemoryWordCountBox.LongValue = this.extensionMemoryWordCount ?? ModuleSettings.ExtensionMemoryWordCountDefault;
+			this.extensionMemoryWordCountDefaultButton.Enabled = this.extensionMemoryWordCount != null;
 		}
 
 		private void DeviceDirectoryDefaultButton_Click(object sender, EventArgs e)
@@ -415,7 +436,7 @@ namespace MixGui.Components
 		internal bool SavePreferences()
 		{
 			CommitInput(this.tickCountBox);
-			CommitInput(this.floatingPointMemoryWordCountBox);
+			CommitInput(this.extensionMemoryWordCountBox);
 			foreach (var card in this.loaderCardTextBoxes)
 				CommitInput(card);
 
@@ -434,7 +455,8 @@ namespace MixGui.Components
 			this.configuration.ColorProfilingCounts = this.colorProfilingCountsCheckBox.Checked;
 			this.configuration.DeviceFilesDirectory = this.deviceFilesDirectory;
 			this.configuration.DeviceReloadInterval = this.deviceReloadInterval;
-			this.configuration.FloatingPointMemoryWordCount = this.floatingPointMemoryWordCount;
+			this.configuration.TraceMemoryMiB = this.resetTrace.Enabled ? (int)this.traceMemory.Value : null;
+			this.configuration.ExtensionMemoryWordCount = this.extensionMemoryWordCount;
 			this.configuration.LoaderCards = this.loaderCards;
 
 			if (BeforeSave?.Invoke(this.configuration) == false)
@@ -487,8 +509,8 @@ namespace MixGui.Components
 			FillTickCountSelectionBox();
 			this.deviceReloadInterval = this.configuration.DeviceReloadInterval;
 			UpdateDeviceReloadIntervalControls();
-			this.floatingPointMemoryWordCount = this.configuration.FloatingPointMemoryWordCount;
-			UpdateFloatingPointControls();
+			this.extensionMemoryWordCount = this.configuration.ExtensionMemoryWordCount;
+			UpdateExtensionControls();
 			LoadLoaderCards(this.configuration.LoaderCards);
 		}
 
@@ -624,16 +646,16 @@ namespace MixGui.Components
 			this.deviceReloadIntervalDefaultButton.Enabled = true;
 		}
 
-		private void FloatingPointMemoryWordCountDefaultButton_Click(object sender, EventArgs e)
+		private void ExtensionMemoryWordCountDefaultButton_Click(object sender, EventArgs e)
 		{
-			this.floatingPointMemoryWordCount = null;
-			UpdateFloatingPointControls();
+			this.extensionMemoryWordCount = null;
+			UpdateExtensionControls();
 		}
 
-		private void FloatingPointMemoryWordCountBox_ValueChanged(LongValueTextBox source, LongValueTextBox.ValueChangedEventArgs args)
+		private void ExtensionMemoryWordCountBox_ValueChanged(LongValueTextBox source, LongValueTextBox.ValueChangedEventArgs args)
 		{
-			this.floatingPointMemoryWordCount = (int)this.floatingPointMemoryWordCountBox.LongValue;
-			UpdateFloatingPointControls();
+			this.extensionMemoryWordCount = (int)this.extensionMemoryWordCountBox.LongValue;
+			UpdateExtensionControls();
 		}
 
 		/// <summary>

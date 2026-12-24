@@ -22,6 +22,9 @@ internal sealed class DeviceFileMonitor : Component
 	[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
 	internal Action<LogLine> Log { get; set; }
 
+	internal event Action ContentsChanged;
+	internal void NotifyChange() => ContentsChanged?.Invoke();
+
 	public DeviceFileMonitor(Control owner, Func<bool> reload, Func<bool> changesPending = null)
 	{
 		this.owner = owner;
@@ -128,6 +131,7 @@ internal sealed class DeviceFileMonitor : Component
 		if (sender != watcher)
 			return;
 
+		NotifyChange();
 		RequestRefresh();
 	}
 

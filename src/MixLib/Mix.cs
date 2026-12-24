@@ -15,13 +15,13 @@ namespace MixLib
 	public class Mix : ModuleBase, IDisposable
 	{
 		private const string MyModuleName = "Mix";
-		private const int MemoryMinIndex = -3999;
-		private const int MemoryMaxIndex = 3999;
+		internal const int MemoryMinIndex = -3999;
+		internal const int MemoryMaxIndex = 3999;
 		private const int TimerMemoryAddress = -10;
 		private const int TimerIntervalTicks = 1000;
 
 		private readonly Devices devices = new();
-		private readonly Memory fullMemory = new(MemoryMinIndex, MemoryMaxIndex);
+		private readonly Memory fullMemory;
 		private readonly Registers registers = new();
 		private readonly MemoryView memory;
 		private readonly ConcurrentQueue<Interrupt> interruptQueue = new();
@@ -43,20 +43,34 @@ namespace MixLib
 		private bool steppingSynchronously;
 		private readonly Lock syncLock = new();
 
-		public FloatingPointModule FloatingPointModule { get; private set; }
+		public ExtensionModule ExtensionModule { get; private set; }
 		public long TickCounter { get; private set; }
+		public Tracing.TraceRecorder Trace { get; }
+		internal Tracing.TraceRecorder ActiveTrace { get; set; }
+		internal bool InstructionInProgress => PendingMove != null || Mode == RunMode.Module || this.currentInstructionTicksLeft > 0;
+		internal int TimerPhase => this.ticksUntilTimerUpdate;
 
 		public event EventHandler LogLineAdded;
 		public event EventHandler StepPerformed;
 
-		public Mix() : this(true) { }
+		public Mix() : this(InstructionSet.Instance) { }
+
+		public Mix(InstructionSet instructions) : this(instructions, useWorker: true) { }
 
 		/// <summary>Creates a machine for caller-driven execution without a background thread.</summary>
-		public static Mix CreateSynchronous() => new(false);
+		public static Mix CreateSynchronous() => CreateSynchronous(InstructionSet.Instance);
 
-		private Mix(bool useWorker)
+		public static Mix CreateSynchronous(InstructionSet instructions) => new(instructions, useWorker: false);
+
+		private Mix(InstructionSet instructions, bool useWorker)
 		{
-			SetFloatingPointModuleEnabled(ModuleSettings.FloatingPointEnabled);
+			ArgumentNullException.ThrowIfNull(instructions);
+			if (instructions == InstructionSet.ExtensionModule)
+				throw new ArgumentException("Module instructions cannot be installed on the main machine.", nameof(instructions));
+
+			Trace = new(this);
+			this.fullMemory = new Memory(MemoryMinIndex, MemoryMaxIndex) { Instructions = instructions };
+			SetExtensionModuleEnabled(ModuleSettings.ExtensionModuleEnabled);
 
 			this.memory = new MemoryView(this.fullMemory);
 
@@ -120,7 +134,7 @@ namespace MixLib
 		{
 			this.memory.IndexOffset = 0;
 			// Module ticks still fetch the calling instruction from the main machine.
-			var callerMode = Mode == RunMode.Module ? FloatingPointModule?.PendingCall?.Mode : Mode;
+			var callerMode = Mode == RunMode.Module ? ExtensionModule?.PendingCall?.Mode : Mode;
 			this.memory.MinWordIndex = callerMode == RunMode.Control ? this.fullMemory.MinWordIndex : 0;
 			this.memory.MaxWordIndex = this.fullMemory.MaxWordIndex;
 
@@ -128,20 +142,23 @@ namespace MixLib
 				ProgramCounter = this.memory.MinWordIndex;
 		}
 
-		public void SetFloatingPointModuleEnabled(bool enabled)
+		public void SetExtensionModuleEnabled(bool enabled)
 		{
-			if (enabled && FloatingPointModule == null)
-				FloatingPointModule = new FloatingPointModule(this);
+			if (enabled == (ExtensionModule != null)) return;
 
-			else if (!enabled && FloatingPointModule != null)
+			Trace.Seal(programChanged: true);
+			if (enabled)
+				ExtensionModule = new ExtensionModule(this);
+			else
 			{
-				FloatingPointModule.CancelCall();
-				FloatingPointModule = null;
+				ExtensionModule.CancelCall();
+				ExtensionModule = null;
 			}
 		}
 
 		public override void AddLogLine(LogLine line)
 		{
+			ActiveTrace?.Message(line);
 			this.log.Enqueue(line);
 
 			LogLineAdded?.Invoke(this, new EventArgs());
@@ -166,23 +183,62 @@ namespace MixLib
 
 		internal override void OnProgramCounterChanged()
 		{
+			ActiveTrace?.Edited();
 			base.OnProgramCounterChanged();
-			FloatingPointModule?.CancelCall();
+			ExtensionModule?.CancelCall();
 			this.currentInstructionTicksLeft = 0;
 		}
 
 		internal override void ClearInstructionState()
 		{
 			base.ClearInstructionState();
-			FloatingPointModule?.CancelCall();
+			ExtensionModule?.CancelCall();
 			this.currentInstructionAddress = int.MinValue;
 			this.currentInstructionMnemonic = null;
 			this.currentInstructionTicksLeft = 0;
 		}
 
+		/// <summary>Replace the idle module and reinterpret existing words under the new definitions.</summary>
+		public bool ReloadExtensions(InstructionSet instructions, InstructionInstanceBase[] instances, SymbolCollection symbols)
+		{
+			ArgumentNullException.ThrowIfNull(instructions);
+			if (instructions == InstructionSet.ExtensionModule || IsExecuting || Mode == RunMode.Module || ExtensionModule == null)
+				return false;
+
+			if (!ExtensionModule.LoadInstructionInstances(instances, symbols, instructions))
+				return false;
+
+			Trace.Seal(programChanged: true);
+			if (!this.fullMemory.Instructions.HasSameExtensions(instructions))
+			{
+				// A paused instruction can keep its remaining ticks only if its cost still applies.
+				if (this.currentInstructionTicksLeft > 0 && this.currentInstructionAddress == ProgramCounter && PendingMove == null)
+				{
+					var word = Memory[ProgramCounter];
+					if (Memory.Instructions.GetInstruction(word)?.TickCount != instructions.GetInstruction(word)?.TickCount)
+						ClearInstructionState();
+				}
+				this.fullMemory.Instructions = instructions;
+			}
+			return true;
+		}
+
+		/// <summary>Discard the idle module program and its definitions, allowing a later reload.</summary>
+		public void ClearExtensions()
+		{
+			if (IsExecuting || Mode == RunMode.Module)
+				throw new InvalidOperationException("Cannot clear extensions during execution or a module call.");
+
+			ClearInstructionState();
+			ExtensionModule?.ClearProgram();
+			this.fullMemory.Instructions = InstructionSet.CreateMain([]);
+			Trace.Seal(programChanged: true);
+		}
+
 		public override void Reset()
 		{
-			FloatingPointModule?.ClearInstructionState();
+			Trace.Seal(programChanged: true);
+			ExtensionModule?.ClearInstructionState();
 			ClearInstructionState();
 			this.fullMemory.Reset();
 			this.registers.Reset();
@@ -203,7 +259,10 @@ namespace MixLib
 
 		/// <summary>Reset the displayed elapsed ticks without changing the interrupt timer.</summary>
 		public void ResetTickCounter()
-			=> TickCounter = 0L;
+		{
+			Trace.Seal();
+			TickCounter = 0L;
+		}
 
 		public void StartRun()
 			=> ScheduleExecution(RunStatus.Running, TimeSpan.Zero);
@@ -273,36 +332,50 @@ namespace MixLib
 				long nextValue = timer.LongValue - 1;
 				timer.LongValue = nextValue;
 				if (nextValue == 0)
+				{
 					QueueInterrupt(new Interrupt(Interrupt.Types.Timer));
+					ActiveTrace?.Event(Tracing.TraceEvent.Interrupt, "Timer interrupt requested");
+				}
 			}
 
 			this.devices.Tick();
 		}
 
+		private void LoaderTick()
+		{
+			ActiveTrace?.Begin(loader: true);
+			try { IncreaseTickCounter(); }
+			finally { ActiveTrace?.End(); }
+		}
+
 		public void PrepareLoader()
 		{
+			Trace.Seal(programChanged: true);
 			var instructionWord = new FullWord
 			{
 				[MixInstruction.OpcodeByte] = IOInstructions.INOpCode,
 				[MixInstruction.FieldSpecByte] = Devices.CardReaderUnitCode
 			};
-			var instance = InstructionSet.Instance.Decode(instructionWord);
+			var instance = Memory.Instructions.Decode(instructionWord);
 			int ticksLeft = instance.MixInstruction.TickCount;
 			while (ticksLeft-- > 0)
-				IncreaseTickCounter();
+				LoaderTick();
 
-			instance.Execute(this);
+			ActiveTrace?.Begin(loader: true);
+			try { instance.Execute(this); }
+			finally { ActiveTrace?.End(); }
 
 			while (this.devices[Devices.CardReaderUnitCode].Busy)
-				IncreaseTickCounter();
+				LoaderTick();
 
+			ActiveTrace?.Begin(loader: true);
 			ProgramCounter = 0;
-
 			IncreaseTickCounter();
-
+			ActiveTrace?.End();
+			ActiveTrace?.Begin(loader: true);
 			this.registers.RJ.LongValue = 0;
-
 			IncreaseTickCounter();
+			ActiveTrace?.End();
 		}
 
 		public void SignalInterruptExecuted()
@@ -310,8 +383,9 @@ namespace MixLib
 
 		public override void ResetProfilingCounts()
 		{
+			Trace.Seal();
 			this.fullMemory.ResetProfilingCounts();
-			FloatingPointModule?.ResetProfilingCounts();
+			ExtensionModule?.ResetProfilingCounts();
 		}
 
 		private bool DispatchPendingInterrupt()
@@ -331,16 +405,30 @@ namespace MixLib
 				return false;
 
 			InterruptHandler.HandleInterrupt(this, interrupt);
+			ActiveTrace?.Event(Tracing.TraceEvent.Interrupt, $"{interrupt.Type} interrupt dispatched");
 			return true;
 		}
 
 		public void Tick()
 		{
+			if (ActiveTrace == null)
+			{
+				TickCore();
+				return;
+			}
+
+			ActiveTrace.Begin();
+			try { TickCore(); }
+			finally { ActiveTrace?.End(); }
+		}
+
+		private void TickCore()
+		{
 			CompletedWithoutAdvance = false;
 			// A paused call can be replaced in the memory editor before execution resumes.
-			if (Mode == RunMode.Module && FloatingPointModule?.PendingCall is { } call &&
+			if (Mode == RunMode.Module && ExtensionModule?.PendingCall is { } call &&
 				call.InstructionValue != Memory[ProgramCounter].LongValue)
-				FloatingPointModule.CancelCall();
+				ExtensionModule.CancelCall();
 
 			if (Mode != RunMode.Module)
 			{
@@ -371,6 +459,8 @@ namespace MixLib
 			var instruction = instance.MixInstruction;
 			if (this.currentInstructionAddress != ProgramCounter || this.currentInstructionMnemonic != instruction.Mnemonic || (this.currentInstructionTicksLeft <= 0 && Mode != RunMode.Module))
 			{
+				if (PendingMove == null && Mode != RunMode.Module)
+					ActiveTrace?.Start(false, ProgramCounter, instance.InstructionWord, instruction.Mnemonic);
 				this.currentInstructionAddress = ProgramCounter;
 				this.currentInstructionTicksLeft = instruction.TickCount;
 				this.currentInstructionMnemonic = instruction.Mnemonic;
@@ -407,8 +497,9 @@ namespace MixLib
 			{
 				if (this.mode != value)
 				{
+					ActiveTrace?.Edited();
 					if (this.mode == RunMode.Module)
-						FloatingPointModule?.CancelCall();
+						ExtensionModule?.CancelCall();
 					this.mode = value;
 
 					SetMemoryBounds();
@@ -463,6 +554,8 @@ namespace MixLib
 				lock (this.synchronousStepLock) { }
 			}
 
+			Trace.Enabled = false;
+			Trace.Clear();
 			this.devices.CloseStreams();
 		}
 

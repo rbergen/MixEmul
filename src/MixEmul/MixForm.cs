@@ -17,21 +17,21 @@ namespace MixGui
 	public partial class MixForm : Form
 	{
 		private const int MainMemoryEditorIndex = 0;
-		private const int FloatingPointMemoryEditorIndex = 1;
+		private const int ExtensionMemoryEditorIndex = 1;
 
 		private AboutForm aboutForm;
 		private Configuration configuration;
 		private readonly string defaultDirectory;
 		private readonly Mix mix;
-		private readonly ProgramLoader programLoader;
-		private OpenFileDialog openProgramFileDialog;
+		private readonly InstructionSettings instructionSettings;
+		private ProgramLoader programLoader;
 		private bool readOnly;
 		private readonly ExecutionController execution;
 		private readonly ProgramCounterView programCounterView;
 		private SourceAndFindingsForm sourceAndFindingsForm;
 		private readonly TeletypeForm teletype;
 		private readonly LongValueTextBox pcBox;
-		private MemoryEditor floatingPointMemoryEditor;
+		private MemoryEditor extensionMemoryEditor;
 		private readonly DeviceEditorForm deviceEditor;
 		private SearchDialog searchDialog;
 		private SearchParameters searchOptions;
@@ -50,8 +50,9 @@ namespace MixGui
 				this.logListView.AddLogLine(new LogLine("Configuration", Severity.Warning, "Using default settings",
 					$"Could not read config.json. Automatic saving is disabled until Preferences are saved. {error}"));
 
-			this.programLoader = new ProgramLoader(this.logListView.AddLogLine);
-			this.mix = new Mix();
+			this.instructionSettings = new InstructionSettings(this.defaultDirectory);
+			this.mix = this.instructionSettings.StartMachine(this.logListView.AddLogLine, this.configuration.DiscoverInstructionComments);
+			this.programLoader = new ProgramLoader(this.logListView.AddLogLine, this.mix.Memory.Instructions);
 			RuntimeSettings.ApplyDevicePaths(this.configuration, this.mix.Devices);
 			this.execution = new ExecutionController(this.mix, () => this.deviceEditor.SavePendingChanges());
 			this.mix.StepPerformed += Mix_StepPerformed;
@@ -117,6 +118,12 @@ namespace MixGui
 
 			this.deviceEditor = new DeviceEditorForm(this.mix.Devices, this.logListView.AddLogLine);
 			this.deviceEditor.VisibleChanged += DeviceEditor_VisibleChanged;
+			this.deviceEditor.ObserveChanges(() =>
+			{
+				if (this.execution.Busy) return;
+				this.mix.Trace.Seal();
+				if (this.inspection != null) this.toolStripStatusLabel.Text = "Live device file changed";
+			});
 
 			if (this.configuration.DeviceEditorWindowLocation != Point.Empty)
 			{
@@ -134,13 +141,17 @@ namespace MixGui
 			this.mix.BreakpointManager = this.mainMemoryEditor;
 
 			LoadControlProgram();
-			ApplyFloatingPointSettings();
+			if (this.mix.ExtensionModule == null)
+			{
+				this.memoryTabControl.TabPages.Remove(this.extensionMemoryTab);
+				this.extensionMemoryTab.Dispose();
+			}
 
-			this.openProgramFileDialog = null;
 			this.sourceAndFindingsForm = null;
 			this.readOnly = false;
 
 			SetMainSymbols([]);
+			InitializeTrace();
 
 			this.programCounterView = new ProgramCounterView(this.mix, this.mainMemoryEditor, this.pcBox, this.modeCycleButton);
 			this.programCounterView.CallerRestored += RefreshMachineView;
@@ -163,40 +174,32 @@ namespace MixGui
 			LocationChanged += This_LocationChanged;
 		}
 
+		protected override void OnShown(EventArgs e)
+		{
+			// Explorer can keep a generic taskbar icon after a slow startup. Reassigning
+			// the same icon alone is a no-op, so restore it after the window is visible.
+			var applicationIcon = Icon;
+			Icon = null;
+			Icon = applicationIcon;
+			base.OnShown(e);
+		}
+
 		private MemoryEditor ActiveMemoryEditor
-			=> this.memoryTabControl.SelectedTab == this.floatingPointMemoryTab ? this.floatingPointMemoryEditor : this.mainMemoryEditor;
+			=> this.memoryTabControl.SelectedTab == this.extensionMemoryTab ? this.extensionMemoryEditor : this.mainMemoryEditor;
 
 		private IEnumerable<MemoryEditor> MemoryEditors
 		{
 			get
 			{
 				yield return this.mainMemoryEditor;
-				if (this.floatingPointMemoryEditor != null)
-					yield return this.floatingPointMemoryEditor;
+				if (this.extensionMemoryEditor != null)
+					yield return this.extensionMemoryEditor;
 			}
 		}
 
-		private void FindNext() => ActiveMemoryEditor.FindMatch(this.searchOptions);
+		private void FindNext() => (this.inspection?.ActiveEditor ?? ActiveMemoryEditor).FindMatch(this.searchOptions);
 
 		private int CalculateIndexedAddress(int address, int index) => InstructionHelpers.GetValidIndexedAddress(this.mix, address, index, false);
-
-		private void ApplyFloatingPointSettings()
-		{
-			this.mix.SetFloatingPointModuleEnabled(ModuleSettings.FloatingPointEnabled);
-
-			if (this.mix.FloatingPointModule == null)
-			{
-				this.floatingPointMemoryEditor?.Dispose();
-				this.floatingPointMemoryEditor = null;
-				this.memoryTabControl.TabPages.Remove(this.floatingPointMemoryTab);
-				return;
-			}
-
-			if (!this.memoryTabControl.TabPages.Contains(this.floatingPointMemoryTab))
-				this.memoryTabControl.TabPages.Add(this.floatingPointMemoryTab);
-
-			this.programLoader.LoadFloatingPoint(this.mix.FloatingPointModule, ModuleSettings.FloatingPointProgramFile);
-		}
 
 		private void LoadControlProgram()
 			=> this.programLoader.LoadControl(this.mix, ModuleSettings.ControlProgramFile);
@@ -216,34 +219,37 @@ namespace MixGui
 		{
 			if (disposing)
 			{
+				this.inspection?.Dispose();
+				this.inspection = null;
 				this.components?.Dispose();
 				this.mix?.Dispose();
 				this.teletype?.Dispose();
 				this.deviceEditor?.Dispose();
+				this.sourceAndFindingsForm?.Dispose();
 			}
 
 			base.Dispose(disposing);
 		}
 
-		private void LoadProgram(string filePath)
+		private void EnterProgram(bool open)
 		{
-			if (filePath == null)
-				return;
-
-			var result = this.programLoader.AssembleFile(filePath);
-			if (result == null)
-				return;
-
 			this.sourceAndFindingsForm ??= new SourceAndFindingsForm
 			{
 				SeverityImageList = this.severityImageList
 			};
 
-			this.sourceAndFindingsForm.SetInstructionsAndFindings(result.PreInstructions, result.Instances, result.Findings);
-			if (this.sourceAndFindingsForm.ShowDialog(this) != DialogResult.OK || result.Instances == null)
+			if (open)
+			{
+				if (!this.sourceAndFindingsForm.OpenSource(this, this.programLoader))
+					return;
+			}
+			else
+				this.sourceAndFindingsForm.StartProgram(this.programLoader);
+
+			if (this.sourceAndFindingsForm.ShowDialog(this) != DialogResult.OK || this.sourceAndFindingsForm.Result is not { Instances: not null } result)
 				return;
 
-			if (this.programLoader.Load(this.mix, result, filePath))
+			if (this.programLoader.Load(this.mix, result, this.sourceAndFindingsForm.SourcePath ?? "entered program"))
 				SetMainSymbols(result.Symbols);
 
 			RefreshMachineView();
@@ -251,6 +257,7 @@ namespace MixGui
 
 		private void SetMainSymbols(SymbolCollection symbols)
 		{
+			this.mix.Trace.Symbols = symbols;
 			this.mainMemoryEditor.Symbols = symbols;
 			this.memoryTabControl.SelectedIndex = MainMemoryEditorIndex;
 			RefreshSymbols();
@@ -274,6 +281,7 @@ namespace MixGui
 		private void UpdateExecutionControls()
 		{
 			ReadOnly = this.execution.Busy;
+			UpdateTraceCommands();
 			this.deviceEditor.Enabled = !this.execution.Busy;
 			string caption = this.execution.Busy ? "St&op" : "R&un";
 			this.runToolStripButton.Text = caption;
@@ -303,17 +311,21 @@ namespace MixGui
 
 		private void RefreshMachineView()
 		{
+			if (this.inspection != null) return;
+			UpdateTraceCommands();
 			this.programCounterView.RefreshMain();
-			if (this.floatingPointMemoryEditor != null)
-				this.programCounterView.UpdateMarker(this.floatingPointMemoryEditor, this.mix.FloatingPointModule.ProgramCounter);
+			if (this.extensionMemoryEditor != null)
+				this.programCounterView.UpdateMarker(this.extensionMemoryEditor, this.mix.ExtensionModule.ProgramCounter);
 
 			this.ticksToolStripTextBox.Text = this.mix.TickCounter.ToString();
 			UpdateStatusIndicator();
+			if (this.mix.Trace.Error is string error)
+				this.toolStripStatusLabel.Text += " · " + error;
 			this.mix.NeutralizeStatus();
 
 			this.registersEditor.Update();
 			this.mainMemoryEditor.Update();
-			this.floatingPointMemoryEditor?.Update();
+			this.extensionMemoryEditor?.Update();
 			this.devicesControl.Update();
 			base.Update();
 		}
@@ -360,6 +372,7 @@ namespace MixGui
 				foreach (MemoryEditor editor in MemoryEditors)
 					editor.ReadOnly = this.readOnly;
 
+				this.newProgramToolStripMenuItem.Enabled = !this.readOnly;
 				this.openProgramToolStripMenuItem.Enabled = !this.readOnly;
 				this.preferencesToolStripMenuItem.Enabled = !this.readOnly;
 			}

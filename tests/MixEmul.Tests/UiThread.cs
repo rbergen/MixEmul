@@ -6,7 +6,17 @@ namespace MixEmul.Tests;
 
 internal static class UiThread
 {
-	internal static Task Run(Action test)
+	internal static void WaitFor(Func<bool> condition)
+	{
+		if (!SpinWait.SpinUntil(() =>
+		{
+			System.Windows.Forms.Application.DoEvents();
+			return condition();
+		}, TimeSpan.FromSeconds(3)))
+			throw new TimeoutException("Timed out waiting for the dialog to update.");
+	}
+
+	internal static Task Run(Action test, int timeoutSeconds = 10)
 	{
 		var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var thread = new Thread(() =>
@@ -23,6 +33,6 @@ internal static class UiThread
 		}) { IsBackground = true };
 		thread.SetApartmentState(ApartmentState.STA);
 		thread.Start();
-		return completion.Task.WaitAsync(TimeSpan.FromSeconds(10));
+		return completion.Task.WaitAsync(TimeSpan.FromSeconds(timeoutSeconds));
 	}
 }

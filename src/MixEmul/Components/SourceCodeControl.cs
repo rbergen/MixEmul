@@ -13,7 +13,6 @@ namespace MixGui.Components
 {
 	public class SourceCodeControl : UserControl
 	{
-		private const string LineNumberSeparator = " │ ";
 		private static Color FindingColor(Severity severity) => GuiSettings.GetColor(severity switch
 		{
 			Severity.Debug => GuiSettings.DebugText,
@@ -26,21 +25,17 @@ namespace MixGui.Components
 		private Color commentColor;
 		private bool findingsColored;
 		private readonly List<ProcessedSourceLine> instructions;
-		private Color lineNumberColor;
-		private int lineNumberLength;
-		private Color lineNumberSeparatorColor;
+		private readonly NumberedSource listing;
 		private Color locColor;
 		private AssemblyFinding markedFinding;
 		private Color opColor;
-		private readonly RichTextBox sourceBox = new();
+		private readonly SourcePreview sourceBox = new();
+		internal SourcePreview Preview => this.sourceBox;
 
 		public SourceCodeControl()
 		{
 			SuspendLayout();
 
-			this.sourceBox.Anchor = AnchorStyles.Right | AnchorStyles.Left | AnchorStyles.Bottom | AnchorStyles.Top;
-			this.sourceBox.BorderStyle = BorderStyle.FixedSingle;
-			this.sourceBox.Location = new Point(0, 0);
 			this.sourceBox.Name = "mSourceBox";
 			this.sourceBox.ReadOnly = true;
 			this.sourceBox.Size = Size;
@@ -48,25 +43,50 @@ namespace MixGui.Components
 			this.sourceBox.Text = string.Empty;
 			this.sourceBox.DetectUrls = false;
 
-			Controls.Add(this.sourceBox);
+			this.listing = new NumberedSource(this.sourceBox);
+			Controls.Add(this.listing);
 			Name = "SourceCodeControl";
 			ResumeLayout(false);
 
 			UpdateLayout();
 
 			this.instructions = [];
-			this.lineNumberLength = 0;
 			this.findingsColored = false;
+		}
+
+		internal int OriginalColumn(int row, int column) => TranslateColumn(row, column, toSource: true);
+		internal int ListingColumn(int row, int column) => TranslateColumn(row, column, toSource: false);
+
+		private int TranslateColumn(int row, int column, bool toSource)
+		{
+			if (row >= this.instructions.Count)
+				return 0;
+			var line = this.instructions[row].SourceLine;
+			if (line.IsCommentLine)
+				return column;
+
+			// A gap in the listing can be wider than the original whitespace.
+			// Keep field boundaries exact and clamp padding to the next source field.
+			int next = int.MaxValue;
+			foreach (var section in new[] { LineSection.CommentField, LineSection.AddressField, LineSection.OpField, LineSection.LocationField })
+			{
+				var (start, length) = line.GetSectionSpan(section);
+				int original = line.GetSourceStart(section);
+				if (length == 0 && (!toSource || original == 0))
+					continue;
+				var (from, to) = toSource ? (start, original) : (original, start);
+				if (column >= from)
+					return Math.Min(next, to + column - from);
+				next = to;
+			}
+			return Math.Min(column, next);
 		}
 
 		private void AddLine(ParsedSourceLine sourceLine)
 		{
 			int count = this.instructions.Count;
-			if (this.sourceBox.TextLength != 0)
+			if (count != 0)
 				this.sourceBox.AppendText(Environment.NewLine);
-
-			var lineNumberText = (count + 1).ToString();
-			this.sourceBox.AppendText(lineNumberText.PadLeft(this.lineNumberLength) + LineNumberSeparator);
 
 			var processedLine = new ProcessedSourceLine(sourceLine, this.sourceBox.TextLength);
 			this.instructions.Add(processedLine);
@@ -121,13 +141,6 @@ namespace MixGui.Components
 
 		private void ApplySyntaxColoring(ProcessedSourceLine processedLine)
 		{
-			this.sourceBox.SelectionStart = (processedLine.LineTextIndex - LineNumberSeparator.Length) - this.lineNumberLength;
-			this.sourceBox.SelectionLength = this.lineNumberLength;
-			this.sourceBox.SelectionColor = this.lineNumberColor;
-			this.sourceBox.SelectionStart += this.lineNumberLength;
-			this.sourceBox.SelectionLength = LineNumberSeparator.Length;
-			this.sourceBox.SelectionColor = this.lineNumberSeparatorColor;
-
 			ColorSection(LineSection.LocationField, this.locColor);
 			ColorSection(LineSection.OpField, this.opColor);
 			ColorSection(LineSection.AddressField, this.addressColor);
@@ -146,10 +159,7 @@ namespace MixGui.Components
 
 		public void UpdateLayout()
 		{
-			this.sourceBox.Font = GuiSettings.GetFont(GuiSettings.FixedWidth);
-			this.sourceBox.BackColor = GuiSettings.GetColor(GuiSettings.EditorBackground);
-			this.lineNumberColor = GuiSettings.GetColor(GuiSettings.LineNumberText);
-			this.lineNumberSeparatorColor = GuiSettings.GetColor(GuiSettings.LineNumberSeparator);
+			this.listing.ApplySettings();
 			this.locColor = GuiSettings.GetColor(GuiSettings.LocationFieldText);
 			this.opColor = GuiSettings.GetColor(GuiSettings.OpFieldText);
 			this.addressColor = GuiSettings.GetColor(GuiSettings.AddressFieldText);
@@ -197,10 +207,7 @@ namespace MixGui.Components
 				this.findingsColored = false;
 
 				if (value == null)
-				{
-					this.lineNumberLength = 0;
 					return;
-				}
 
 				var parsedLines = new SortedList<int, ParsedSourceLine>();
 
@@ -212,8 +219,6 @@ namespace MixGui.Components
 					}
 				}
 
-				int lastLine = parsedLines.Count == 0 ? 0 : parsedLines.Keys[^1] + 1;
-				this.lineNumberLength = lastLine.ToString().Length;
 				foreach (ParsedSourceLine parsedLine in parsedLines.Values)
 				{
 					while (parsedLine.LineNumber > this.instructions.Count)

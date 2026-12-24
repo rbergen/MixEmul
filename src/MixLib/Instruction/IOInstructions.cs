@@ -58,7 +58,10 @@ public static class IOInstructions
 		}
 
 		if (device.TransferBlocked)
+		{
+			device.ObserveWait("Transfer waiting");
 			return false;
+		}
 
 		int sector = GetSector(module.Registers.RX);
 		var callback = GetInterruptCallback(module);
@@ -76,7 +79,10 @@ public static class IOInstructions
 	{
 		var device = GetDevice(module, instance);
 		if (device == null || device.TransferBlocked)
+		{
+			device?.ObserveWait("IOC waiting");
 			return false;
+		}
 
 		// IOC uses the indexed value as a device command, which can be negative.
 		int command = module.Registers.GetIndexedAddress(instance.AddressValue, instance.Index);

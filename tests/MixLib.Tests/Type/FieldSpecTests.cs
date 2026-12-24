@@ -10,7 +10,7 @@ public class FieldSpecTests
 	[InlineData(0, 0, true)]
 	[InlineData(3, 5, true)]
 	[InlineData(1, 1, true)]
-	[InlineData(0, 6, true)] // Special case for floating point
+	[InlineData(0, 6, true)] // Field 6 also spans the entire word
 	public void Constructor_WithValidBounds_ShouldCreateFieldSpec(int lowBound, int highBound, bool shouldBeValid)
 	{
 		var fieldSpec = new FieldSpec(lowBound, highBound);
@@ -24,7 +24,7 @@ public class FieldSpecTests
 	[Theory]
 	[InlineData(6, 5)] // Low > high
 	[InlineData(-1, 5)] // Low < 0
-	[InlineData(0, 7)] // High > 6 (not floating point)
+	[InlineData(0, 7)] // High > 6
 	[InlineData(1, 6)] // High = 6 but low != 0
 	public void Constructor_WithInvalidBounds_ShouldThrowArgumentException(int lowBound, int highBound)
 	{
@@ -89,23 +89,16 @@ public class FieldSpecTests
 		fieldSpec.ByteCount.Should().Be(expectedCount);
 	}
 
-	[Fact]
-	public void FloatingPoint_WithBounds0And6_ShouldBeTrue()
-	{
-		var fieldSpec = new FieldSpec(0, 6);
-
-		fieldSpec.FloatingPoint.Should().BeTrue();
-	}
-
 	[Theory]
-	[InlineData(0, 5)]
-	[InlineData(1, 5)]
-	[InlineData(1, 1)]
-	public void FloatingPoint_WithOtherBounds_ShouldBeFalse(int lowBound, int highBound)
+	[InlineData(0, 6, true)]
+	[InlineData(0, 5, true)]
+	[InlineData(1, 5, false)]
+	[InlineData(1, 1, false)]
+	public void EntireWordRequiresTheSignAndAllBytes(int lowBound, int highBound, bool entireWord)
 	{
-		var fieldSpec = new FieldSpec(lowBound, highBound);
+		var field = new FieldSpec(lowBound, highBound);
 
-		fieldSpec.FloatingPoint.Should().BeFalse();
+		(field.IncludesSign && field.ByteCount == FullWord.ByteCount).Should().Be(entireWord);
 	}
 
 	[Theory]

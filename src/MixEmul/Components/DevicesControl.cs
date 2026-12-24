@@ -156,6 +156,15 @@ namespace MixGui.Components
 		private int GetVerticalSpacing()
 			=> this.structure == null ? 0 : this.structure.VerticalSpacing;
 
+		internal void ShowActivity(int id, MixLib.Tracing.DeviceIndicator status, string activity)
+			=> this.deviceControls[id].ShowActivity(status, activity);
+
+		internal void RestoreLive()
+		{
+			foreach (var control in this.deviceControls)
+				control.RestoreLive();
+		}
+
 		public new void Update()
 		{
 			foreach (DeviceStatusControl control in this.deviceControls)

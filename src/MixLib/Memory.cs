@@ -9,6 +9,21 @@ namespace MixLib
 {
 	public class Memory(int minIndex, int maxIndex) : IMemory, IEnumerable
 	{
+		public InstructionSet Instructions
+		{
+			get;
+			internal set
+			{
+				lock (this.syncLock)
+				{
+					field = value;
+					// Instruction searches decode the stored words directly.
+					foreach (var word in this.words.Values)
+						word.Instructions = value;
+				}
+			}
+		} = InstructionSet.Instance;
+
 		public static readonly FieldSpec DefaultFieldSpec = new(0, 5);
 
 		private readonly SortedDictionary<int, MemoryFullWord> words = [];
@@ -23,6 +38,20 @@ namespace MixLib
 		}
 
 		private readonly Lock syncLock = new();
+
+		internal Action<int> TraceChange
+		{
+			get;
+			set
+			{
+				lock (this.syncLock)
+				{
+					field = value;
+					foreach (var word in this.words.Values)
+						word.TraceChange = value;
+				}
+			}
+		}
 
 		public int MinWordIndex { get; set; } = minIndex;
 		public int MaxWordIndex { get; set; } = maxIndex;
@@ -123,6 +152,12 @@ namespace MixLib
 		{
 			lock (syncLock)
 			{
+				if (TraceChange != null)
+					foreach (var word in this.words.Values)
+					{
+						word.TraceChange = null;
+						TraceChange(word.Index);
+					}
 				this.words.Clear();
 				foreach (var reference in this.references.Values)
 					reference.Word = null;
@@ -179,7 +214,8 @@ namespace MixLib
 			{
 				if (!this.words.TryGetValue(index, out word))
 				{
-					word = new MemoryFullWord(index, 0);
+					word = new MemoryFullWord(index, 0) { Instructions = Instructions, TraceChange = TraceChange };
+					TraceChange?.Invoke(index);
 					this.words[index] = word;
 					if (this.references.TryGetValue(index, out var reference))
 						reference.Word = word;
@@ -228,7 +264,11 @@ namespace MixLib
 			ValidateIndex(index);
 			lock (syncLock)
 			{
-				this.words.Remove(index);
+				if (this.words.Remove(index, out var removed))
+				{
+					removed.TraceChange = null;
+					TraceChange?.Invoke(index);
+				}
 				if (this.references.TryGetValue(index, out var reference))
 					reference.Word = null;
 			}

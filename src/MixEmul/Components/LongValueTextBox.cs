@@ -29,6 +29,10 @@ namespace MixGui.Components
 		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
 		public bool ClearZero { get; set; }
 
+		// A trace can start well above zero. Prefixes of a valid tick can be below the retained range.
+		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+		internal bool ClampOnCommit { get; init; }
+
 		public event ValueChangedEventHandler ValueChanged;
 		public event KeyEventHandler NavigationKeyDown;
 
@@ -151,6 +155,12 @@ namespace MixGui.Components
 				return;
 			}
 
+			if (ClampOnCommit)
+			{
+				long value = Math.Clamp(sign.ApplyTo(magnitude), MinValue, MaxValue);
+				CheckAndUpdateValue(value.GetSign(), value.GetMagnitude());
+				return;
+			}
 			CheckAndUpdateValue(sign, magnitude);
 		}
 
@@ -276,7 +286,7 @@ namespace MixGui.Components
 			int selectionStart = SelectionStart;
 			int selectionLength = SelectionLength;
 
-			if (!SupportSign)
+			if (!SupportSign && !ClampOnCommit)
 				return;
 
 			if (TextLength == 0)
@@ -325,9 +335,9 @@ namespace MixGui.Components
 				return;
 
 			string text = Text;
-			bool textIsValid = text.Length == 0 || (SupportSign && text == "-") ||
+			bool textIsValid = text.Length == 0 || ((SupportSign || ClampOnCommit) && text == "-") ||
 				(TryParseSignedMagnitude(text, out var sign, out var magnitude) &&
-				(SupportSign || sign.IsPositive()) && sign.ApplyTo(magnitude) >= MinValue && sign.ApplyTo(magnitude) <= MaxValue);
+				(ClampOnCommit || (SupportSign || sign.IsPositive()) && sign.ApplyTo(magnitude) >= MinValue && sign.ApplyTo(magnitude) <= MaxValue));
 
 			if (!textIsValid)
 			{

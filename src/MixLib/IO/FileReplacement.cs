@@ -10,6 +10,30 @@ public static class FileReplacement
 	public static void Write(string path, Action<Stream> write)
 		=> Stage(path, write, null, null, createOnly: false);
 
+	/// <summary>Save an editor snapshot. A null original requires a new destination.</summary>
+	public static void WriteIfUnchanged(string path, byte[] original, byte[] updated)
+	{
+		using var file = original == null ? null : File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+		if (file != null)
+		{
+			if (file.Length != original.Length)
+				throw Changed();
+			Span<byte> buffer = stackalloc byte[4096];
+			for (int offset = 0; offset < original.Length;)
+			{
+				int count = Math.Min(buffer.Length, original.Length - offset);
+				file.ReadExactly(buffer[..count]);
+				if (!buffer[..count].SequenceEqual(original.AsSpan(offset, count)))
+					throw Changed();
+				offset += count;
+			}
+		}
+
+		Stage(path, stream => stream.Write(updated), null, file, createOnly: file == null);
+
+		static IOException Changed() => new("The file changed outside MixEmul. Your edits are still in the dialog.");
+	}
+
 	/// <summary>
 	/// Publishes a device edit. Pass the original read handle held since validation, or null
 	/// to require a new file. Publication closes the original before the final rename.
@@ -33,7 +57,7 @@ public static class FileReplacement
 				write(stream);
 
 			if (original != null)
-				PublishDeviceFile(temporary, destination, original, ref published);
+				PublishVerifiedFile(temporary, destination, original, ref published);
 			else if (!createOnly && File.Exists(destination))
 				File.Replace(temporary, destination, null);
 			else
@@ -54,16 +78,16 @@ public static class FileReplacement
 		}
 	}
 
-	private static void PublishDeviceFile(string temporary, string destination, FileStream original, ref bool published)
+	private static void PublishVerifiedFile(string temporary, string destination, FileStream original, ref bool published)
 	{
 		var expected = DeviceFileIdentity.Read(original.SafeFileHandle, out uint links);
 		if (links > 1 || new FileInfo(destination).LinkTarget != null)
-			throw new IOException("Replacing this linked device file would break the link. Use an independent file.");
+			throw new IOException("Replacing this linked file would break the link. Use an independent file.");
 
 		// Keep writes excluded and the original ID live while allowing the final rename.
 		using var guard = File.Open(destination, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
 		if (DeviceFileIdentity.Read(guard.SafeFileHandle, out _) != expected)
-			throw new IOException("Device data has changed. Reload the device before saving.");
+			throw new IOException("The file changed during saving. Reload it before trying again.");
 
 		string backup = temporary + ".bak";
 		original.Dispose();

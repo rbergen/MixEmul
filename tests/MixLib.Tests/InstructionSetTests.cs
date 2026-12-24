@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using MixLib.Instruction;
@@ -7,6 +8,39 @@ namespace MixLib.Tests;
 
 public class InstructionSetTests
 {
+	[Fact]
+	public void EveryPredefinedSubsetSelectsOnlyTheRequestedDefinitions()
+	{
+		(string Name, byte Opcode, int Field, string Fallback)[] choices =
+		[
+			("FADD", 1, 6, "ADD"), ("FSUB", 2, 6, "SUB"), ("FMUL", 3, 6, "MUL"),
+			("FDIV", 4, 6, "DIV"), ("FCMP", 56, 6, "CMPA"), ("FLOT", 5, 6, null), ("FIX", 5, 7, null),
+			("AND", 5, 3, null), ("OR", 5, 4, null), ("XOR", 5, 5, null)
+		];
+
+		for (int mask = 0; mask < 1 << choices.Length; mask++)
+		{
+			var selected = choices.Where((_, i) => (mask & 1 << i) != 0).Select(c => c.Name).ToHashSet();
+			var set = InstructionSet.CreateMain(selected);
+			foreach (var (name, opcode, field, fallback) in choices)
+			{
+				var expected = selected.Contains(name) ? name : fallback;
+				Assert.Equal(expected, set.GetInstruction(opcode, new FieldSpec(field))?.Mnemonic);
+				(set[name] != null).Should().Be(selected.Contains(name));
+			}
+		}
+	}
+
+	[Fact]
+	public void InvalidSelectionsCannotModifyDefaultInstructions()
+	{
+		Assert.Throws<ArgumentException>(() => InstructionSet.CreateMain(["FLOT", "FLOT"]));
+		Assert.Throws<ArgumentException>(() => InstructionSet.CreateMain(["FIX", "ADD"]));
+		Assert.Throws<ArgumentException>(() => InstructionSet.CreateMain(["UNKNOWN"]));
+		Assert.Throws<ArgumentException>(() => Mix.CreateSynchronous(InstructionSet.ExtensionModule));
+		InstructionSet.Instance["FLOT"].Should().NotBeNull();
+	}
+
 	[Theory]
 	[InlineData(1, "ADD", "FADD")]
 	[InlineData(2, "FSUB", "SUB")]

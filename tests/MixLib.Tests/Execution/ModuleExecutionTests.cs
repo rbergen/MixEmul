@@ -12,10 +12,10 @@ public class ModuleExecutionTests
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
-	public void UnknownEncodingLeavesProgramCounterAtFault(bool floatingPoint)
+	public void UnknownEncodingLeavesProgramCounterAtFault(bool useExtensionModule)
 	{
-		using var machine = Mix.CreateSynchronous();
-		ModuleBase module = floatingPoint ? LoadModule(machine) : machine;
+		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
+		ModuleBase module = useExtensionModule ? LoadModule(machine) : machine;
 		module.Memory[0][MixInstruction.OpcodeByte] = 6;
 		module.Memory[0][MixInstruction.FieldSpecByte] = 8;
 
@@ -28,10 +28,10 @@ public class ModuleExecutionTests
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
-	public void AdvancingPastLastWordReportsOverflow(bool floatingPoint)
+	public void AdvancingPastLastWordReportsOverflow(bool useExtensionModule)
 	{
-		using var machine = Mix.CreateSynchronous();
-		ModuleBase module = floatingPoint ? LoadModule(machine) : machine;
+		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
+		ModuleBase module = useExtensionModule ? LoadModule(machine) : machine;
 		module.ProgramCounter = module.Memory.MaxWordIndex;
 		module.Memory[module.ProgramCounter].LongValue = 0;
 
@@ -42,52 +42,30 @@ public class ModuleExecutionTests
 	}
 
 	[Theory]
-	[InlineData(Word.Signs.Positive, Word.Signs.Negative)]
-	[InlineData(Word.Signs.Negative, Word.Signs.Positive)]
-	public void FloatingPointEntryPreservesEachZeroSign(Word.Signs initial, Word.Signs incoming)
+	[InlineData(Word.Signs.Positive)]
+	[InlineData(Word.Signs.Negative)]
+	public void EntryBreakpointSeesSignedAccumulator(Word.Signs sign)
 	{
-		using var machine = Mix.CreateSynchronous();
-		var module = LoadModule(machine);
-		var operand = new FullWord(incoming, 0);
-		var accumulator = new FullWord(initial, 0);
-		machine.Registers.RA.Sign = initial;
-
-		module.PreparePrenorm(operand);
-		machine.Registers.RA.Sign.Should().Be(incoming);
-
-		module.PrepareCall("PRENORM", accumulator);
-		machine.Registers.RA.Sign.Should().Be(initial);
-
-		module.Memory[1].Sign = incoming;
-		module.PrepareCall("PRENORM", accumulator, operand);
-		module.Memory[1].Sign.Should().Be(initial);
-		machine.Registers.RA.Sign.Should().Be(incoming);
-	}
-
-	[Theory]
-	[InlineData(true)]
-	[InlineData(false)]
-	public void EntryBreakpointSeesThePreparedAccumulator(bool prenorm)
-	{
-		using var machine = Mix.CreateSynchronous();
-		var module = LoadModule(machine);
+		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
+		var module = machine.ExtensionModule;
+		LoadProgram(module, " NOP");
 		module.BreakpointManager = new BreakpointAtTwo();
-		var operand = new FullWord(-42);
+		machine.LoadInstruction("FLOT");
+		machine.Registers.RA.Sign = sign;
 
-		bool stopped = prenorm ? module.PreparePrenorm(operand) : module.PrepareCall("PRENORM", operand);
-
-		stopped.Should().BeTrue();
-		module.Status.Should().Be(ModuleBase.RunStatus.BreakpointReached);
+		machine.StepInstruction().Should().Be(ModuleBase.RunStatus.BreakpointReached);
 		module.ProgramCounter.Should().Be(2);
-		machine.Registers.RA.LongValue.Should().Be(-42);
+		machine.Registers.RA.Sign.Should().Be(sign);
+		machine.StepInstruction().Should().Be(ModuleBase.RunStatus.Stepping);
+		machine.Registers.RA.Sign.Should().Be(sign);
 	}
 
 	[Fact]
 	public void ModuleResumesFromJumpBreakpointThroughEntireMove()
 	{
-		using var machine = Mix.CreateSynchronous();
-		var module = new FloatingPointModule(machine);
-		LoadProgram(module, " JMP 2", "PRENORM MOVE 10(1)");
+		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
+		var module = new ExtensionModule(machine);
+		LoadProgram(module, " JMP 2", "FLOT MOVE 10(1)");
 		module.Registers.RI1.LongValue = 11;
 		module.BreakpointManager = new BreakpointAtTwo();
 		module.Tick();
@@ -105,7 +83,7 @@ public class ModuleExecutionTests
 	[Fact]
 	public void ModuleStopsAtBreakpointAfterJump()
 	{
-		using var machine = Mix.CreateSynchronous();
+		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
 		var module = LoadModule(machine);
 		module.BreakpointManager = new BreakpointAtTwo();
 		module.Tick();
@@ -116,37 +94,32 @@ public class ModuleExecutionTests
 	[Fact]
 	public void MissingExitReportsRuntimeError()
 	{
-		using var machine = Mix.CreateSynchronous();
-		var module = new FloatingPointModule(machine);
-		module.Tick().Should().BeFalse();
+		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
+		var module = new ExtensionModule(machine);
+		module.Tick();
 		module.Status.Should().Be(ModuleBase.RunStatus.RuntimeError);
 	}
 
 	[Fact]
-	public void ReloadWithoutSymbolsDiscardsPreviousAddresses()
+	public void ReloadWithoutSymbolsPreservesEntriesUntilCleared()
 	{
-		using var machine = Mix.CreateSynchronous();
+		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
 		var module = LoadModule(machine);
-		module.ValidateCall("PRENORM").Should().BeTrue();
-
-		module.LoadInstructionInstances([], null).Should().BeTrue();
-		module.Symbols.Should().BeNull();
-		module.ValidateCall("PRENORM").Should().BeFalse();
-		module.Tick().Should().BeFalse();
+		module.LoadInstructionInstances([], null).Should().BeFalse();
+		module.Symbols["FLOT"].Should().NotBeNull();
+		module.ClearProgram();
+		module.Symbols["FLOT"].Should().BeNull();
+		module.Tick();
 		module.Status.Should().Be(ModuleBase.RunStatus.RuntimeError);
 	}
 
 	[Fact]
-	public void ReloadDropsOptionalOverflowHandlers()
+	public void ModuleTreatsFormerExceptionLabelsAsOrdinaryCode()
 	{
-		using var machine = Mix.CreateSynchronous();
+		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
 		var module = LoadModule(machine);
 		LoadProgram(module, "OFLO NOP");
-		module.Tick().Should().BeTrue();
-		module.Status.Should().Be(ModuleBase.RunStatus.RuntimeError);
-
-		LoadProgram(module, " NOP");
-		module.Tick().Should().BeFalse();
+		module.Tick();
 		module.Status.Should().Be(ModuleBase.RunStatus.Running);
 		module.ProgramCounter.Should().Be(1);
 	}
@@ -154,7 +127,7 @@ public class ModuleExecutionTests
 	[Fact]
 	public void ModuleResetPreservesLoadedSymbolsAndMachineRegisters()
 	{
-		using var machine = Mix.CreateSynchronous();
+		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain(["FLOT"]));
 		var module = LoadModule(machine);
 		machine.Registers.RA.LongValue = -42;
 		module.ProgramCounter = 2;
@@ -162,20 +135,20 @@ public class ModuleExecutionTests
 		module.Reset();
 
 		module.ProgramCounter.Should().Be(0);
-		module.ValidateCall("PRENORM").Should().BeTrue();
+		module.Symbols["FLOT"].Should().NotBeNull();
 		machine.Registers.RA.LongValue.Should().Be(-42);
 	}
 
-	private static FloatingPointModule LoadModule(Mix machine)
+	private static ExtensionModule LoadModule(Mix machine)
 	{
-		var module = new FloatingPointModule(machine);
+		var module = new ExtensionModule(machine);
 		LoadProgram(module, " JMP 2");
 		return module;
 	}
 
-	private static void LoadProgram(FloatingPointModule module, string firstLine, string prenorm = "PRENORM NOP")
+	private static void LoadProgram(ExtensionModule module, string firstLine, string entry = "FLOT NOP")
 	{
-		var result = Assembler.Assemble([firstLine, "ACC CON 0", prenorm, "EXIT NOP", " END 0"]);
+		var result = Assembler.Assemble([firstLine, "ACC CON 0", entry, "EXIT NOP", " END 0"]);
 		result.Findings.ContainsErrors.Should().BeFalse();
 		module.LoadInstructionInstances(result.Instances, result.Symbols).Should().BeTrue();
 	}
@@ -185,7 +158,7 @@ public class ModuleExecutionTests
 		if (module is Mix machine)
 			machine.Tick();
 		else
-			((FloatingPointModule)module).Tick();
+			((ExtensionModule)module).Tick();
 	}
 
 	private sealed class BreakpointAtTwo : IBreakpointManager

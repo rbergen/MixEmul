@@ -15,8 +15,9 @@ namespace MixLib
 		private readonly Register[] registers = new Register[RegisterCount - 1];
 		private readonly Register rJ;
 
-		public CompValues CompareIndicator { get; set; }
-		public bool OverflowIndicator { get; set; }
+		internal Action Edited { get; set; }
+		public CompValues CompareIndicator { get; set { if (field != value) Edited?.Invoke(); field = value; } }
+		public bool OverflowIndicator { get; set { if (field != value) Edited?.Invoke(); field = value; } }
 
 		public Registers()
 		{
@@ -128,6 +129,20 @@ namespace MixLib
 				_ when (flags & FlagValues.Less) != 0 => CompValues.Less,
 				_ => CompValues.Equal
 			};
+		}
+
+		internal void CopySelectedFrom(Registers source, ExtensionResource selected)
+		{
+			for (int i = 0; i < this.registers.Length; i++)
+				if ((selected & (ExtensionResource)(1 << i)) != 0)
+					this[i].CopyValueFrom(source[i]);
+
+			if (selected.HasFlag(ExtensionResource.J))
+				RJ.CopyValueFrom(source.RJ);
+			if (selected.HasFlag(ExtensionResource.CI))
+				CompareIndicator = source.CompareIndicator;
+			if (selected.HasFlag(ExtensionResource.OV))
+				OverflowIndicator = source.OverflowIndicator;
 		}
 
 		public void Reset()

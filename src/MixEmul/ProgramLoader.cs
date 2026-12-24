@@ -2,27 +2,70 @@ using System;
 using System.IO;
 using MixAssembler;
 using MixAssembler.Finding;
+using MixLib;
 using MixLib.Misc;
 using MixLib.Modules;
 
 namespace MixGui;
 
-internal sealed class ProgramLoader(Action<LogLine> log)
+internal sealed class ProgramLoader(Action<LogLine> log, InstructionSet instructions = null)
 {
-	public AssemblyResult AssembleFile(string path)
+	public AssemblyResult AssembleSource(string[] lines) => Assembler.Assemble(lines, instructions ?? InstructionSet.Instance);
+
+	private AssemblyResult AssembleFile(string path, InstructionSet instructions)
+		=> ReadSource(path) is { } lines ? Assembler.Assemble(lines, instructions) : null;
+
+	public SourceDocument ReadProgram(string path)
 	{
-		string[] lines;
+		log(new LogLine("Assembler", Severity.Info, "Parsing source", "File: " + path));
+		return Read(path, file => new SourceDocument(file));
+	}
+
+	public string[] ReadSource(string path) => Read(path, File.ReadAllLines);
+
+	private T Read<T>(string path, Func<string, T> read) where T : class
+	{
 		try
 		{
-			lines = File.ReadAllLines(path);
+			return read(path);
 		}
 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
 		{
 			log(new LogLine("Assembler", Severity.Error, "Read failed", $"Failed to read {path}: {ex.Message}"));
 			return null;
 		}
+	}
 
-		return Assembler.Assemble(lines);
+	public sealed record ModuleImage(string SourcePath, InstructionSet Instructions, ModuleDeclarations Declarations, AssemblyResult Program);
+
+	public ModuleImage PrepareModule(string path, InstructionSet startup, bool discover)
+	{
+		path = ResolveModulePath(path);
+		var lines = ReadSource(path);
+		if (lines == null)
+			return null;
+
+		ModuleDeclarations declarations = null;
+		if (discover)
+		{
+			try
+			{
+				declarations = new ModuleDeclarations(startup, lines,
+					message => log(new LogLine("Extensions", Severity.Warning, "Declaration ignored", message)));
+			}
+			catch (FormatException error)
+			{
+				log(new LogLine("Extensions", Severity.Error, "Invalid declaration", error.Message));
+				return null;
+			}
+		}
+
+		var program = Assembler.Assemble(lines, InstructionSet.ExtensionModule);
+		if (program.Instances != null)
+			return new ModuleImage(Path.GetFullPath(path), declarations?.Instructions ?? startup, declarations, program);
+
+		ReportFailure(program, "extension module");
+		return null;
 	}
 
 	public bool Load(ModuleBase module, AssemblyResult result, string name)
@@ -37,27 +80,25 @@ internal sealed class ProgramLoader(Action<LogLine> log)
 	public void LoadControl(ModuleBase module, string path)
 	{
 		path = ResolveModulePath(path);
-		if (File.Exists(path) && LoadModule(module, path, "control program"))
+		if (!File.Exists(path))
+			return;
+
+		var result = AssembleFile(path, module.Memory.Instructions);
+		if (result == null)
+			return;
+		if (result.Instances == null)
+			ReportFailure(result, "control program");
+		else if (Load(module, result, "control program"))
 			module.FullMemory.ClearSourceLines();
 	}
-
-	public void LoadFloatingPoint(ModuleBase module, string path)
-		=> LoadModule(module, ResolveModulePath(path), "floating point program");
 
 	private static string ResolveModulePath(string path)
 		=> string.IsNullOrEmpty(path) || Path.IsPathRooted(path) || File.Exists(path)
 			? path
 			: Path.Combine(AppContext.BaseDirectory, path);
 
-	private bool LoadModule(ModuleBase module, string path, string name)
+	private void ReportFailure(AssemblyResult result, string name)
 	{
-		var result = AssembleFile(path);
-		if (result == null)
-			return false;
-
-		if (result.Instances != null)
-			return Load(module, result, name);
-
 		log(new LogLine("Assembler", Severity.Error, "Parse failed", $"Failed to assemble {name}"));
 		foreach (var finding in result.Findings)
 		{
@@ -66,7 +107,5 @@ internal sealed class ProgramLoader(Action<LogLine> log)
 				: $"Line {finding.LineNumber + 1}: {finding.Message}";
 			log(new LogLine("Assembler", finding.Severity, "Parse error", message));
 		}
-
-		return false;
 	}
 }

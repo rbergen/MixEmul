@@ -24,7 +24,7 @@ namespace MixLib.Modules
 		protected bool IsBreakpointSet(int address)
 			=> BreakpointManager != null && BreakpointManager.IsBreakpointSet(address);
 
-		private bool RejectLoad(int location, string message)
+		protected bool RejectLoad(int location, string message)
 		{
 			AddLogLine(new LogLine(ModuleName, Severity.Error, location, "Loader error", message));
 			return false;
@@ -119,6 +119,7 @@ namespace MixLib.Modules
 			}
 
 			ClearInstructionState();
+			if (this is Mix loaded) loaded.Trace.Seal(programChanged: true);
 			PrepareProgramMemory();
 			ResetProfilingCounts();
 
@@ -152,7 +153,7 @@ namespace MixLib.Modules
 			if (PendingMove != null)
 				return PendingMove.Instruction;
 
-			var instance = InstructionSet.Instance.Decode(word);
+			var instance = Memory.Instructions.Decode(word);
 			if (instance == null)
 			{
 				ReportInvalidInstruction("Opcode (and field) do not encode an instruction");
@@ -175,6 +176,9 @@ namespace MixLib.Modules
 
 			if (ExecutionSettings.ProfilingEnabled)
 				instructionWord.IncreaseProfilingExecutionCount();
+
+			if (this is Mix machine)
+				machine.ActiveTrace?.Complete(instance.MixInstruction.Mnemonic);
 
 			if (advance)
 			{

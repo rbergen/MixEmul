@@ -17,10 +17,10 @@ internal static class RuntimeSettings
 	{
 		configuration.Normalize();
 		DeviceSettings.DefaultDeviceFilesDirectory = defaultDirectory;
-		if (configuration.FloatingPointMemoryWordCount is int count)
-			ModuleSettings.FloatingPointMemoryWordCount = count;
+		if (configuration.ExtensionMemoryWordCount is int count)
+			ModuleSettings.ExtensionMemoryWordCount = count;
 		else
-			ModuleSettings.FloatingPointMemoryWordCountDefined = false;
+			ModuleSettings.ExtensionMemoryWordCountDefined = false;
 
 		ApplyDisplayOptions(configuration);
 		ApplyPreferences(configuration);
@@ -32,6 +32,11 @@ internal static class RuntimeSettings
 		GuiSettings.ShowProfilingInfo = configuration.ShowProfilingInfo;
 		GuiSettings.ShowSourceInline = configuration.ShowSourceInline;
 	}
+
+	internal static bool ChangesDeviceExecution(Configuration pending, Devices devices)
+		=> DeviceSettings.KnownTickCountNames.Any(name =>
+			pending.TickCounts.GetValueOrDefault(name, DeviceSettings.GetDefaultTickCount(name)) != DeviceSettings.GetTickCount(name))
+			|| devices.OfType<FileBasedDevice>().Any(device => DevicePathChanged(pending, device));
 
 	public static void UpdatePreferences(Configuration configuration, Devices devices)
 	{

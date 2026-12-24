@@ -250,7 +250,7 @@ namespace MixGui.Components
 		{
 
 			int sourceWidth = Width - (this.addressPanel.Width + this.colonLabel.Width + this.fullWordEditor.Width + this.equalsLabel.Width + 2);
-			if (ExecutionSettings.ProfilingEnabled)
+			if (RecordedProfiling ?? ExecutionSettings.ProfilingEnabled)
 				sourceWidth -= this.colonLabel2.Width + this.profileLabel.Width;
 
 			if (!GuiSettings.ShowSourceInline)
@@ -305,9 +305,26 @@ namespace MixGui.Components
 			this.instructionTextBox.ShowSourceLineToolTip = !inline;
 		}
 
+		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+		internal ContextMenuStrip AddressMenu
+		{
+			init => this.addressLabel.ContextMenuStrip = value;
+		}
+
+		[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+		internal bool? RecordedProfiling
+		{
+			get;
+			init
+			{
+				field = value;
+				if (value.HasValue) UpdateProfilingLayout();
+			}
+		}
+
 		private void UpdateProfilingLayout()
 		{
-			bool enabled = ExecutionSettings.ProfilingEnabled;
+			bool enabled = RecordedProfiling ?? ExecutionSettings.ProfilingEnabled;
 			this.colonLabel2.Visible = enabled;
 			this.profileLabel.Visible = enabled;
 			this.profileLabel.Enabled = enabled;

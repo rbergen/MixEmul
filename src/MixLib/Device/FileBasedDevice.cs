@@ -142,7 +142,11 @@ namespace MixLib.Device
 				string str = this.filePath ?? DefaultFileName;
 				return Path.Combine(DeviceSettings.DeviceFilesDirectory, str);
 			}
-			set => this.filePath = value;
+			set
+			{
+				if (this.filePath != value) Recorder?.Edited();
+				this.filePath = value;
+			}
 		}
 	}
 }

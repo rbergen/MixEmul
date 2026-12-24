@@ -1,0 +1,46 @@
+* Alternative tail for extensions.mixal. Replace everything from
+* the BITWISE ROUTINES marker through END with this block.
+* Each doubling exposes one bit in OV. The sum of both bits indexes
+* the selected truth table. Only the magnitude of RESULT is replaced.
+AND	ENT1	0
+	JMP	START
+OR	ENT1	3
+	JMP	START
+XOR	ENT1	1
+START	STA	RESULT
+	LDA	RESULT(1:5)
+	STA	LEFT
+	STZ	RESULT(1:5)
+	LDA	[V](1:5)
+	STA	RIGHT
+	ENT3	30
+	JOV	LOOP
+LOOP	ENT2	0,1
+	LDA	LEFT
+	ADD	LEFT
+	STA	LEFT
+	JNOV	SECOND
+	INC2	1
+SECOND	LDA	RIGHT
+	ADD	RIGHT
+	STA	RIGHT
+	JNOV	APPEND
+	INC2	1
+APPEND	LDA	RESULT(1:5)
+	ADD	RESULT(1:5)
+	ADD	TABLE,2
+	STA	RESULT(1:5)
+	DEC3	1
+	J3P	LOOP
+	LDA	RESULT
+	JMP	EXIT
+TABLE	CON	0
+	CON	0
+	CON	1
+	CON	0
+	CON	1
+	CON	1
+LEFT	CON	0
+RIGHT	CON	0
+RESULT	CON	0
+	END	EXIT

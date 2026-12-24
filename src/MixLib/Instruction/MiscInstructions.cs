@@ -72,7 +72,10 @@ namespace MixLib.Instruction
 				return false;
 			}
 
-			InterruptHandler.HandleInterrupt((Mix)module, new Interrupt(Interrupt.Types.Forced));
+			var machine = (Mix)module;
+			InterruptHandler.HandleInterrupt(machine, new Interrupt(Interrupt.Types.Forced));
+			machine.ActiveTrace?.Event(Tracing.TraceEvent.Interrupt,
+				machine.Mode == ModuleBase.RunMode.Normal ? "Return from interrupt" : "Forced interrupt");
 			module.CompletedWithoutAdvance = true;
 
 			return false;
@@ -89,9 +92,24 @@ namespace MixLib.Instruction
 			return false;
 		}
 
-		/// <summary>
-		/// Method for performing the MOVE instruction
-		/// </summary>
+		// Complement the 30 magnitude bits only. The sign (including negative zero) bypasses the gates.
+		internal static bool Nand(ModuleBase module, MixInstruction.Instance instance)
+		{
+			if (module is not ExtensionModule)
+			{
+				module.ReportRuntimeError("[NAND] requires the extension module");
+				return false;
+			}
+
+			var operand = InstructionHelpers.GetMemoryOperand(module, instance);
+			if (operand == null)
+				return false;
+
+			var a = module.Registers.RA;
+			a.MagnitudeLongValue = a.MaxMagnitude ^ (a.MagnitudeLongValue & operand.MagnitudeLongValue);
+			return true;
+		}
+
 		public static bool Move(ModuleBase module, MixInstruction.Instance instance)
 		{
 			var move = module.PendingMove;
@@ -101,7 +119,7 @@ namespace MixLib.Instruction
 				if (count == 0)
 					return true;
 
-				int source = InstructionHelpers.GetValidIndexedAddress(module, instance.AddressValue, instance.Index);
+				int source = InstructionHelpers.GetReadAddress(module, instance);
 				if (source == InstructionHelpers.InvalidAddress)
 					return false;
 
@@ -126,7 +144,8 @@ namespace MixLib.Instruction
 			}
 
 			var memory = module.Memory;
-			if (move.Source < memory.MinWordIndex || move.Source > memory.MaxWordIndex ||
+			bool input = module is ExtensionModule && move.Source < 0;
+			if ((!input && move.Source < memory.MinWordIndex) || move.Source > memory.MaxWordIndex ||
 				move.Destination < memory.MinWordIndex || move.Destination > memory.MaxWordIndex)
 			{
 				module.PendingMove = null;
@@ -134,7 +153,13 @@ namespace MixLib.Instruction
 				return false;
 			}
 
-			memory[move.Destination] = memory[move.Source];
+			var word = InstructionHelpers.ReadWord(module, move.Source);
+			if (word == null)
+			{
+				module.PendingMove = null;
+				return false;
+			}
+			memory[move.Destination] = word;
 			move.Source++;
 			move.Destination++;
 			move.WordCopied = true;

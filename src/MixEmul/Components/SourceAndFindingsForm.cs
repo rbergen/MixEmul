@@ -1,181 +1,312 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.ComponentModel;
-using System.Windows.Forms;
-using MixAssembler.Finding;
+using System.Drawing;
+using System.IO;
+using System.Linq;
 using MixAssembler.Instruction;
+using System.Windows.Forms;
+using MixAssembler;
+using MixAssembler.Finding;
 using MixGui.Utils;
-using MixLib.Instruction;
 using MixLib.Misc;
+using static MixGui.Components.SourceDialogLayout;
 
 namespace MixGui.Components
 {
 	public class SourceAndFindingsForm : Form
 	{
-		private Button closeButton;
-		private AssemblyFindingListView findingListView;
-		private Panel listPanel;
-		private Button loadButton;
-		private SourceCodeControl sourceControl;
-		private Splitter splitter;
-		private StatusStrip statusStrip;
-		private Button exportButton;
-		private SaveFileDialog saveExportFileDialog;
-		private ToolStripStatusLabel toolStripStatusLabel;
-		private InstructionInstanceBase[] instances;
-
-		public SourceAndFindingsForm()
+		private readonly AssemblyFindingListView findingListView = new() { Name = "_findingListView" };
+		private readonly SourceCodeControl sourceControl = new() { Name = "_sourceControl", Dock = DockStyle.Fill };
+		private readonly ToolStripStatusLabel toolStripStatusLabel = new();
+		private readonly NumberedSource draft = NumberedSource.CreateDraft("assemblyDraft", SourceLanguage.Mixal);
+		private readonly Button editButton = ActionButton("_editButton", "&Edit");
+		private readonly Button loadButton = ActionButton("_loadButton", "&Load");
+		private readonly Button exportButton = ActionButton("_exportButton", "&Export...");
+		private readonly SaveFileDialog saveExportFileDialog = new()
 		{
-			InitializeComponent();
+			DefaultExt = "mixdeck",
+			Filter = "MixEmul card deck files|*.mixdeck|All files|*.*",
+			Title = "Specify export file name"
+		};
+		private const string SourceFilter = "MIXAL program (*.mixal)|*.mixal|All files (*.*)|*.*";
+		private readonly TextBox pathBox = FileBox("sourcePath");
+		private readonly Button saveButton = ActionButton("saveSource", "&Save...");
+		private readonly Func<string, string> chooseSavePath;
+		private readonly Func<string> chooseOpenPath;
+		private Dictionary<int, ParsedSourceLine> parsedLines = [];
+		private string declinedText;
+		private ProgramLoader loader;
+		private SourceDocument source;
+		private readonly Func<string, bool> confirmSave;
+		internal string SourcePath => this.source?.Path;
+		private string DraftText => this.draft.Input.Text;
+		internal AssemblyResult Result { get; private set; }
+
+		public SourceAndFindingsForm() : this(null) { }
+
+		internal SourceAndFindingsForm(Func<string, bool> confirmSave, Func<string, string> chooseSavePath = null, Func<string> chooseOpenPath = null)
+		{
+			this.chooseSavePath = chooseSavePath ?? ChooseSavePath;
+			this.chooseOpenPath = chooseOpenPath;
+			this.confirmSave = confirmSave ?? (_ => MessageBox.Show(this, "Assembly succeeded. Save the changed program?",
+				"Save MIXAL source", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes);
+			SuspendLayout();
+			var resources = new ComponentResourceManager(typeof(SourceAndFindingsForm));
+			Icon = (Icon)resources.GetObject("$this.Icon");
+			Name = "SourceAndFindingsForm";
+			Text = "Enter program";
+			MinimizeBox = false;
+			ShowInTaskbar = false;
+			ClientSize = new Size(568, 441);
+			MinimumSize = new Size(400, 316);
+			var strip = new StatusStrip();
+			strip.Items.Add(this.toolStripStatusLabel);
+			var close = ActionButton("_closeButton", "&Close");
+			close.DialogResult = DialogResult.Cancel;
+			CancelButton = close;
+			this.loadButton.DialogResult = DialogResult.OK;
+			var split = CreateSplit(this.sourceControl, this.draft, this.findingListView,
+				this.pathBox, this.saveButton, close, this.editButton, this.loadButton, this.exportButton);
+			Controls.AddRange([split, strip]);
+			this.saveButton.Enabled = false;
+			this.saveButton.Click += (_, _) => SaveSource();
+			this.draft.Input.TextChanged += (_, _) => UpdateSaveButton();
+			ResumeLayout(true);
+			this.editButton.Click += (_, _) => ToggleEdit();
+			this.exportButton.Click += ExportButton_Click;
+			this.sourceControl.Preview.BindEditor(this.draft.Input,
+				() => BeginEditing(selectFinding: false), this.sourceControl.OriginalColumn);
+			this.draft.BindFindings(this.findingListView, CheckDraft, SourceColumn);
 			this.findingListView.SelectionChanged += FindingListView_SelectionChanged;
 		}
 
-		public void UpdateLayout()
-			=> this.sourceControl.UpdateLayout();
+		private void UpdateSaveButton()
+			=> this.saveButton.Enabled = this.source != null && DraftText != this.source.Text;
 
-		private void InitializeComponent()
+		protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
 		{
-			System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(SourceAndFindingsForm));
-			this.statusStrip = new System.Windows.Forms.StatusStrip();
-			this.toolStripStatusLabel = new System.Windows.Forms.ToolStripStatusLabel();
-			this.listPanel = new System.Windows.Forms.Panel();
-			this.closeButton = new System.Windows.Forms.Button();
-			this.exportButton = new System.Windows.Forms.Button();
-			this.loadButton = new System.Windows.Forms.Button();
-			this.findingListView = new MixGui.Components.AssemblyFindingListView();
-			this.splitter = new System.Windows.Forms.Splitter();
-			this.saveExportFileDialog = new System.Windows.Forms.SaveFileDialog();
-			this.sourceControl = new MixGui.Components.SourceCodeControl();
-			this.statusStrip.SuspendLayout();
-			this.listPanel.SuspendLayout();
-			this.SuspendLayout();
-			// 
-			// this.statusStrip
-			// 
-			this.statusStrip.Items.AddRange([this.toolStripStatusLabel]);
-			this.statusStrip.Location = new System.Drawing.Point(0, 383);
-			this.statusStrip.Name = "_statusStrip";
-			this.statusStrip.Size = new System.Drawing.Size(568, 22);
-			this.statusStrip.TabIndex = 3;
-			// 
-			// this.toolStripStatusLabel
-			// 
-			this.toolStripStatusLabel.Name = "_toolStripStatusLabel";
-			this.toolStripStatusLabel.Size = new System.Drawing.Size(0, 17);
-			// 
-			// this.listPanel
-			// 
-			this.listPanel.Controls.Add(this.closeButton);
-			this.listPanel.Controls.Add(this.exportButton);
-			this.listPanel.Controls.Add(this.loadButton);
-			this.listPanel.Controls.Add(this.findingListView);
-			this.listPanel.Dock = System.Windows.Forms.DockStyle.Bottom;
-			this.listPanel.Location = new System.Drawing.Point(0, 303);
-			this.listPanel.Name = "_listPanel";
-			this.listPanel.Size = new System.Drawing.Size(568, 80);
-			this.listPanel.TabIndex = 2;
-			// 
-			// this.closeButton
-			// 
-			this.closeButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
-			this.closeButton.DialogResult = System.Windows.Forms.DialogResult.Cancel;
-			this.closeButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-			this.closeButton.Location = new System.Drawing.Point(498, 56);
-			this.closeButton.Name = "_closeButton";
-			this.closeButton.Size = new System.Drawing.Size(62, 23);
-			this.closeButton.TabIndex = 3;
-			this.closeButton.Text = "&Close";
-			// 
-			// this.exportButton
-			// 
-			this.exportButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
-			this.exportButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-			this.exportButton.Location = new System.Drawing.Point(498, 28);
-			this.exportButton.Name = "_exportButton";
-			this.exportButton.Size = new System.Drawing.Size(62, 23);
-			this.exportButton.TabIndex = 2;
-			this.exportButton.Text = "&Export...";
-			// 
-			// this.loadButton
-			// 
-			this.loadButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
-			this.loadButton.DialogResult = System.Windows.Forms.DialogResult.OK;
-			this.loadButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-			this.loadButton.Location = new System.Drawing.Point(498, 0);
-			this.loadButton.Name = "_loadButton";
-			this.loadButton.Size = new System.Drawing.Size(62, 23);
-			this.loadButton.TabIndex = 1;
-			this.loadButton.Text = "&Load";
-			// 
-			// this.findingListView
-			// 
-			this.findingListView.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
-						| System.Windows.Forms.AnchorStyles.Left)
-						| System.Windows.Forms.AnchorStyles.Right)));
-			this.findingListView.Location = new System.Drawing.Point(0, 0);
-			this.findingListView.Name = "_findingListView";
-			this.findingListView.SeverityImageList = null;
-			this.findingListView.Size = new System.Drawing.Size(492, 80);
-			this.findingListView.TabIndex = 0;
-			// 
-			// this.splitter
-			// 
-			this.splitter.Dock = System.Windows.Forms.DockStyle.Bottom;
-			this.splitter.Location = new System.Drawing.Point(0, 295);
-			this.splitter.MinExtra = 100;
-			this.splitter.MinSize = 80;
-			this.splitter.Name = "_splitter";
-			this.splitter.Size = new System.Drawing.Size(568, 8);
-			this.splitter.TabIndex = 1;
-			this.splitter.TabStop = false;
-			// 
-			// this.saveExportFileDialog
-			// 
-			this.saveExportFileDialog.DefaultExt = "mixdeck";
-			this.saveExportFileDialog.Filter = "MixEmul card deck files|*.mixdeck|All files|*.*";
-			this.saveExportFileDialog.Title = "Specify export file name";
-			// 
-			// this.sourceControl
-			// 
-			this.sourceControl.Dock = System.Windows.Forms.DockStyle.Fill;
-			this.sourceControl.Location = new System.Drawing.Point(0, 0);
-			this.sourceControl.MarkedFinding = null;
-			this.sourceControl.Name = "_sourceControl";
-			this.sourceControl.Size = new System.Drawing.Size(568, 295);
-			this.sourceControl.TabIndex = 0;
-			// 
-			// SourceAndFindingsForm
-			// 
-			this.ClientSize = new System.Drawing.Size(568, 405);
-			this.Controls.Add(this.sourceControl);
-			this.Controls.Add(this.splitter);
-			this.Controls.Add(this.listPanel);
-			this.Controls.Add(this.statusStrip);
-			this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
-			this.MinimizeBox = false;
-			this.MinimumSize = new System.Drawing.Size(400, 224);
-			this.Name = "SourceAndFindingsForm";
-			this.ShowInTaskbar = false;
-			this.Text = "Assembly result";
-			this.statusStrip.ResumeLayout(false);
-			this.statusStrip.PerformLayout();
-			this.listPanel.ResumeLayout(false);
-			this.ResumeLayout(false);
-			this.PerformLayout();
+			switch (keyData)
+			{
+				case Keys.Control | Keys.N: NewSource(); return true;
+				case Keys.Control | Keys.O:
+					if (CanReplace()) OpenSource(this, this.loader);
+					return true;
+				case Keys.Control | Keys.S: this.saveButton.PerformClick(); return true;
+				default: return base.ProcessCmdKey(ref msg, keyData);
+			}
+		}
 
+		private void NewSource()
+		{
+			if (CanReplace())
+				StartProgram(this.loader);
+		}
+
+		private string ChooseOpenPath(IWin32Window owner)
+		{
+			using var dialog = new OpenFileDialog
+			{
+				Filter = SourceFilter, Title = "Open MIXAL source", RestoreDirectory = true,
+				InitialDirectory = Path.GetDirectoryName(SourcePath)
+			};
+			return dialog.ShowDialog(owner) == DialogResult.OK ? dialog.FileName : null;
+		}
+
+		private string ChooseSavePath(string path)
+		{
+			using var dialog = new SaveFileDialog
+			{
+				Filter = SourceFilter, Title = "Save MIXAL source", RestoreDirectory = true, DefaultExt = "mixal",
+				InitialDirectory = Path.GetDirectoryName(path), FileName = Path.GetFileName(path)
+			};
+			return dialog.ShowDialog(this) == DialogResult.OK ? dialog.FileName : null;
+		}
+
+		internal bool OpenSource(IWin32Window owner, ProgramLoader loader)
+		{
+			string path = this.chooseOpenPath == null ? ChooseOpenPath(owner) : this.chooseOpenPath();
+			if (path == null)
+				return false;
+			var loaded = loader.ReadProgram(path);
+			if (loaded == null)
+			{
+				MessageBox.Show(owner, "Unable to read the selected file as MIXAL text.", Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+				return false;
+			}
+			SetSource(loaded, loader);
+			return true;
+		}
+
+		private bool SaveSource()
+		{
+			if (this.chooseSavePath(SourcePath) is not string path)
+				return false;
+			try
+			{
+				this.source.Save(path, DraftText, overwriteConfirmed: true);
+				this.pathBox.Text = SourcePath;
+				UpdateSaveButton();
+				this.declinedText = null;
+				return true;
+			}
+			catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+			{
+				MessageBox.Show(this, error.Message, "Could not save MIXAL source", MessageBoxButtons.OK, MessageBoxIcon.Error);
+				return false;
+			}
+		}
+
+		private bool CanReplace()
+		{
+			var text = DraftText;
+			if (this.source == null || text == this.source.Text || text == this.declinedText)
+				return true;
+
+			return MessageBox.Show(this, "Save the changed program before continuing?", Text,
+				MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question) switch
+			{
+				DialogResult.Yes => SaveSource(),
+				DialogResult.No => true,
+				_ => false
+			};
+		}
+
+		protected override void OnFormClosing(FormClosingEventArgs e)
+		{
+			if (!CanReplace())
+				e.Cancel = true;
+			base.OnFormClosing(e);
+		}
+
+		public void UpdateLayout()
+		{
+			this.sourceControl.UpdateLayout();
+			this.draft.ApplySettings();
+		}
+
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing)
+				this.saveExportFileDialog?.Dispose();
+			base.Dispose(disposing);
 		}
 
 		private void FindingListView_SelectionChanged(AssemblyFindingListView sender, AssemblyFindingListView.SelectionChangedEventArgs args)
-			=> this.sourceControl.MarkedFinding = args.SelectedFinding;
-
-		public void SetInstructionsAndFindings(PreInstruction[] instructions, InstructionInstanceBase[] instances, AssemblyFindingCollection findings)
 		{
-			this.sourceControl.Instructions = instructions;
-			this.sourceControl.Findings = findings;
-			this.findingListView.Findings = findings;
-			SetStatusBarText(findings);
-			this.instances = instances;
-			this.loadButton.Enabled = !findings.ContainsErrors;
-			this.exportButton.Enabled = this.loadButton.Enabled;
+			if (Result != null)
+				this.sourceControl.MarkedFinding = args.SelectedFinding;
+			else
+				SelectFinding(args.SelectedFinding);
+		}
+
+		private void SelectFinding(AssemblyFinding finding)
+		{
+			if (finding != null)
+				this.draft.SelectFinding(finding, SourceColumn(finding));
+		}
+
+		private int SourceColumn(AssemblyFinding finding)
+			=> this.parsedLines.TryGetValue(finding.LineNumber, out var line) ? line.GetSourceStart(finding.LineSection) : 0;
+
+		internal void StartProgram(ProgramLoader loader)
+		{
+			InitializeSource(new SourceDocument(), loader);
+			this.findingListView.Findings = null;
+			this.parsedLines.Clear();
+			BeginEditing();
+			ActiveControl = this.draft.Input;
+		}
+
+		internal void SetSource(SourceDocument source, ProgramLoader loader)
+		{
+			InitializeSource(source, loader);
+			Parse(source.Text);
+		}
+
+		private void InitializeSource(SourceDocument source, ProgramLoader loader)
+		{
+			this.loader = loader;
+			this.source = source;
+			this.pathBox.Text = SourcePath ?? "Untitled";
+			this.declinedText = null;
+			this.draft.ResetDraft(source.Text);
+			UpdateSaveButton();
+		}
+
+		private void ToggleEdit()
+		{
+			if (Result == null)
+			{
+				string text = DraftText;
+				this.sourceControl.Preview.ParseDraft(() => Parse(text),
+					() => this.findingListView.SelectedFinding is { LineNumber: >= 0 }, this.sourceControl.ListingColumn);
+				if (Result.Instances != null && text != this.source.Text)
+				{
+					if (!this.confirmSave(SourcePath))
+						this.declinedText = text;
+					else if (!SaveSource())
+						BeginEditing();
+				}
+				return;
+			}
+			if (this.findingListView.SelectedFinding is { LineNumber: >= 0 })
+				BeginEditing();
+			else
+				this.sourceControl.Preview.BeginAtSelection();
+		}
+
+		private void BeginEditing(bool selectFinding = true)
+		{
+			Result = null;
+			this.loadButton.Enabled = this.exportButton.Enabled = false;
+			this.editButton.Text = "Con&firm";
+			var finding = this.findingListView.SelectedFinding;
+			this.sourceControl.Visible = false;
+			this.draft.Visible = true;
+			this.draft.Input.Focus();
+			this.draft.Input.Select(this.draft.Input.SelectionStart, 0);
+			if (selectFinding)
+				SelectFinding(finding);
+			this.toolStripStatusLabel.Text = "Editing MIXAL. Click Confirm before loading or exporting.";
+		}
+
+		private AssemblyFindingCollection CheckDraft()
+		{
+			var result = Assemble(this.draft.Input.Text);
+			var issues = new AssemblyFindingCollection();
+			foreach (var finding in result.Findings)
+				if (finding.Severity is Severity.Error or Severity.Warning)
+					issues.Add(finding);
+			this.toolStripStatusLabel.Text = issues.Count == 0 ? "No errors. Click Confirm to enable loading and export."
+				: $"Editing MIXAL. Errors and warnings: {issues.Count}.";
+			return issues;
+		}
+
+		private AssemblyResult Assemble(string text)
+		{
+			// Match File.ReadAllLines even when the file ends in a newline.
+			using var reader = new StringReader(text);
+			var lines = new List<string>();
+			while (reader.ReadLine() is { } line)
+				lines.Add(line);
+			var result = this.loader.AssembleSource([.. lines]);
+			this.parsedLines = result.PreInstructions.OfType<ParsedSourceLine>().ToDictionary(line => line.LineNumber);
+			return result;
+		}
+
+		private void Parse(string text)
+		{
+			Result = Assemble(text);
+			this.draft.Visible = false;
+			this.sourceControl.Visible = true;
+			this.editButton.Text = "&Edit";
+			this.sourceControl.Instructions = Result.PreInstructions;
+			this.sourceControl.Findings = Result.Findings;
+			this.findingListView.Findings = Result.Findings;
+			SetStatusBarText(Result.Findings);
+			this.loadButton.Enabled = this.exportButton.Enabled = Result.Instances != null;
+			ActiveControl = this.sourceControl.Preview;
 		}
 
 		private void SetStatusBarText(AssemblyFindingCollection findings)
@@ -228,7 +359,7 @@ namespace MixGui.Components
 			{
 				try
 				{
-					CardDeckExporter.ExportInstructions(this.saveExportFileDialog.FileName, this.instances);
+					CardDeckExporter.ExportInstructions(this.saveExportFileDialog.FileName, Result.Instances);
 					MessageBox.Show(this, "Program successfully exported.", "Export successful", MessageBoxButtons.OK, MessageBoxIcon.Information);
 				}
 				catch (Exception ex)

@@ -16,7 +16,7 @@ COUNT   CON     0
         END     START
 ```
 
-Load the program and **set a breakpoint at 102 before pressing Run**. This loop has no halt. At the first stop rA is 1 and `COUNT` at 104 is still zero. The marker identifies the store that is about to execute. Press **Step** and compare the two views. The PC now points to the jump at 103 and the word at 104 contains 1. Run again to see rA reach 2 while the stored count is still 1.
+Load the program and set a breakpoint at 102 before pressing Run. This loop has no halt. At the first stop rA is 1 and `COUNT` at 104 is still zero. The marker identifies the store that is about to execute. Press Step and compare the two views. The PC now points to the jump at 103 and the word at 104 contains 1. Run again to see rA reach 2 while the stored count is still 1.
 
 Scroll away from 102 and return. The breakpoint belongs to the address, even when a different row displays it. Clear the breakpoint and run briefly, then press **Stop**. Where the loop stops determines whether the two values match. A difference of one can reflect a perfectly consistent display.
 
@@ -64,14 +64,18 @@ In attached mode the controller measures the time spent refreshing and passes it
 
 | When investigating… | Follow the state through… |
 |---|---|
-| A PC that changes during refresh | [ProgramCounterView](../src/MixEmul/ProgramCounterView.cs) guards against value-change events when setting bounds. Selecting a module address updates the module PC. Redirecting the main PC can abandon a [floating-point call](FloatingPoint.md#pausing-abandonment-and-reset) and require a full refresh. |
+| A PC that changes during refresh | [ProgramCounterView](../src/MixEmul/ProgramCounterView.cs) guards against value-change events when setting bounds. Selecting a module address updates the module PC. Redirecting the main PC can abandon an [extension call](FloatingPoint.md#pausing-abandonment-and-reset) and require a full refresh. |
 | A breakpoint that appears on another row | [MemoryEditor](../src/MixEmul/Components/MemoryEditor.cs) manages breakpoints and navigation history. Check the bound address after scrolling, along with the viewport restored by history. |
 | A stale mnemonic after a byte edit | [MemoryWordEditor](../src/MixEmul/Components/MemoryWordEditor.cs) refreshes the instruction display after a word edit and the word display after an instruction edit, then reports the change. |
 | A register that shows the wrong phase of a call | [RegistersEditor](../src/MixEmul/Components/RegistersEditor.cs) presents the shared register bank. Check which program is executing and whether the caller has been restored. |
 
+## Inspecting a stopped machine
+
+The [inspection controls](TraceInspection.md#entering-and-leaving-inspection) use the same idle check as the execution controls. A stop request alone does not give the reader exclusive access to a recording. Once the worker has acknowledged the stop, the form can open the [history](Tracing.md) and display private copies of memory and registers. Returning to emulation disposes those controls. It does not resume the worker.
+
 ## Settings and lifetime
 
-[RuntimeSettings](../src/MixEmul/Settings/RuntimeSettings.cs) applies normalized settings before controls and devices are constructed. Changing display options can change whether profiling is collected independently of whether it is shown. Updating preferences refreshes device settings and paths. Floating-point memory size is read at construction and takes effect on restart. When testing a directory change, check a relative device filename and an absolute override separately.
+[RuntimeSettings](../src/MixEmul/Settings/RuntimeSettings.cs) applies normalized settings before controls and devices are constructed. Changing display options can change whether profiling is collected independently of whether it is shown. Updating preferences refreshes device settings and paths. The extension module reads `ExtensionMemoryWordCount` at construction. Changes take effect on restart. Older configurations retain their memory size on upgrade. An explicit setting in the new format takes precedence, including `null` for the default. When testing a directory change, check a relative device filename and an absolute override separately.
 
 Closing the form first cancels the immediate close and asks the device editor to save. A failed save keeps the application open. Once shutdown starts, the form disables interaction and tries to persist preferences. A configuration save failure produces a warning. The form yields and awaits machine disposal off the UI thread so outstanding synchronous callbacks can return. Blocking the UI while joining a worker that is waiting for `Invoke` would deadlock. The form also disposes the teletype and device editor it owns.
 

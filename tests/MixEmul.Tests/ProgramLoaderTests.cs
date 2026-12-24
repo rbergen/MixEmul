@@ -58,9 +58,23 @@ public sealed class ProgramLoaderTests : IDisposable
 	}
 
 	[Fact]
+	public void OnlyModuleLoadingRecognizesNand()
+	{
+		using var machine = Mix.CreateSynchronous(InstructionSet.CreateMain([]));
+		var module = new MixLib.Modules.ExtensionModule(machine);
+		File.WriteAllLines(path, [" [NAND] 1", "EXIT HLT 0", " END 0"]);
+
+		Assert.True(loader.AssembleSource(loader.ReadSource(path)).Findings.ContainsErrors);
+		var image = loader.PrepareModule(path, machine.Memory.Instructions, discover: false);
+		Assert.True(loader.Load(module, image.Program, "module"));
+		Assert.Empty(log);
+		Assert.Equal("[NAND] 1", module.Memory.Instructions.Decode(module.Memory[0]).ToString());
+	}
+
+	[Fact]
 	public void MissingInteractiveFileIsReportedWithoutThrowing()
 	{
-		Assert.Null(loader.AssembleFile(Path.Combine(path, "missing.mixal")));
+		Assert.Null(loader.ReadSource(Path.Combine(path, "missing.mixal")));
 		Assert.Equal("Read failed", Assert.Single(log).Title);
 	}
 }

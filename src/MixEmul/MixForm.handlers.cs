@@ -7,6 +7,7 @@ using MixGui.Settings;
 using MixLib.Device;
 using MixLib.Instruction;
 using MixLib.Misc;
+using MixLib.Modules;
 
 namespace MixGui
 {
@@ -38,6 +39,11 @@ namespace MixGui
 
 		private void DevicesControl_DeviceDoubleClick(object sender, DeviceEventArgs e)
 		{
+			if (this.inspection != null)
+			{
+				this.inspection.ShowUnit(e.Device.Id);
+				return;
+			}
 			if (e.Device is TeletypeDevice)
 			{
 				if (!this.teletype.Visible)
@@ -81,8 +87,8 @@ namespace MixGui
 		private void ListViews_addressSelected(object sender, AddressSelectedEventArgs args)
 		{
 			if (sender == this.logListView)
-				this.memoryTabControl.SelectedIndex = this.mix.FloatingPointModule is { } module && this.logListView.SelectedModule == module.ModuleName
-					? FloatingPointMemoryEditorIndex
+				this.memoryTabControl.SelectedIndex = this.mix.ExtensionModule is { } module && this.logListView.SelectedModule == module.ModuleName
+					? ExtensionMemoryEditorIndex
 					: MainMemoryEditorIndex;
 
 			ActiveMemoryEditor.MakeAddressVisible(args.SelectedAddress);
@@ -140,31 +146,28 @@ namespace MixGui
 				UpdateExecutionControls();
 		}
 
-		private void OpenProgramMenuItem_Click(object sender, EventArgs e)
+		private void NewProgramMenuItem_Click(object sender, EventArgs e) => ShowProgramEditor(open: false);
+
+		private void OpenProgramMenuItem_Click(object sender, EventArgs e) => ShowProgramEditor(open: true);
+
+		private void ShowProgramEditor(bool open)
 		{
 			var teletypeWasOnTop = DisableTeletypeOnTop();
 
-			this.openProgramFileDialog ??= new OpenFileDialog
+			try
 			{
-				AddExtension = false,
-				Filter = "MIXAL program (*.mixal)|*.mixal|All files (*.*)|*.*",
-				Title = "Select program to open"
-			};
-
-			if (this.openProgramFileDialog.ShowDialog(this) == DialogResult.OK)
-			{
-				this.logListView.AddLogLine(new LogLine("Assembler", Severity.Info, "Parsing source", "File: " + this.openProgramFileDialog.FileName));
-				try
-				{
-					LoadProgram(this.openProgramFileDialog.FileName);
-				}
-				catch (Exception ex)
-				{
-					MessageBox.Show(this, "Unable to open program file: " + ex.Message, "Error opening file", MessageBoxButtons.OK, MessageBoxIcon.Hand);
-				}
+				EnterProgram(open);
 			}
+			finally
+			{
+				this.teletype.TopMost |= teletypeWasOnTop;
+			}
+		}
 
-			this.teletype.TopMost |= teletypeWasOnTop;
+		private void InstructionSettings_Click(object sender, EventArgs e)
+		{
+			using var dialog = CreateInstructionSettingsForm();
+			dialog.ShowDialog(this);
 		}
 
 		private void PreferencesMenuItem_Click(object sender, EventArgs e)
@@ -180,7 +183,10 @@ namespace MixGui
 				if (dialog.ShowDialog(this) != DialogResult.OK)
 					return;
 
+				if (this.mix.Trace.History != null && RuntimeSettings.ChangesDeviceExecution(pending, this.mix.Devices))
+					this.mix.Trace.Seal();
 				this.configuration = pending;
+				this.mix.Trace.LimitMiB = pending.TraceLimit;
 				RuntimeSettings.UpdatePreferences(pending, this.mix.Devices);
 				this.deviceEditor.UpdateSettings();
 				UpdateLayout();
@@ -191,26 +197,57 @@ namespace MixGui
 			}
 		}
 
+		private bool CanReloadExtensions => !ReadOnly && !this.execution.Busy &&
+			this.mix.ExtensionModule != null && this.mix.Mode != ModuleBase.RunMode.Module;
+
+		internal InstructionSettingsForm CreateInstructionSettingsForm()
+			=> new(this.instructionSettings, this.configuration, CanReloadExtensions ? ReloadExtensions : null, this.severityImageList) { Icon = Icon };
+
+		private bool ReloadExtensions(IWin32Window owner)
+		{
+			if (!CanReloadExtensions)
+				return false;
+
+			var previous = this.mix.Memory.Instructions;
+			if (!this.instructionSettings.Reload(this.mix, this.logListView.AddLogLine, this.configuration.DiscoverInstructionComments,
+				() => MessageBox.Show(owner, "Changing instruction definitions may invalidate instructions in memory or change how a loaded program behaves. Reload the module?",
+					"Reload instruction module", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes))
+				return false;
+
+			if (this.mix.Memory.Instructions != previous)
+				this.programLoader = new ProgramLoader(this.logListView.AddLogLine, this.mix.Memory.Instructions);
+
+			RefreshModuleEditor();
+			RefreshMachineView();
+			return true;
+		}
+
 		private void ResetItem_Click(object sender, EventArgs e)
 		{
-			this.mix.Reset();
+			this.instructionSettings.ResetMachine(this.mix, this.logListView.AddLogLine, this.configuration.DiscoverInstructionComments);
+
+			RefreshAfterReset();
+			RefreshModuleEditor();
+			RefreshMachineView();
+		}
+
+		private void RefreshAfterReset()
+		{
+			this.programLoader = new ProgramLoader(this.logListView.AddLogLine, this.mix.Memory.Instructions);
 			SetMainSymbols([]);
 			this.mainMemoryEditor.ClearBreakpoints();
+			this.mainMemoryEditor.ClearHistory();
 			LoadControlProgram();
+		}
 
-			this.mix.FloatingPointModule?.ClearProgram();
-			ApplyFloatingPointSettings();
-
-			if (this.floatingPointMemoryEditor != null)
-			{
-				this.floatingPointMemoryEditor.ClearBreakpoints();
-				this.floatingPointMemoryEditor.Symbols = this.mix.FloatingPointModule.Symbols;
-			}
-
-			RefreshMachineView();
-
-			foreach (var editor in MemoryEditors)
-				editor.ClearHistory();
+		private void RefreshModuleEditor()
+		{
+			if (this.extensionMemoryEditor == null)
+				return;
+			this.extensionMemoryEditor.ClearBreakpoints();
+			this.extensionMemoryEditor.ClearHistory();
+			this.extensionMemoryEditor.Symbols = this.mix.ExtensionModule.Symbols;
+			RefreshSymbols();
 		}
 
 		private void ResetTicksButton_Click(object sender, EventArgs e)
@@ -249,6 +286,7 @@ namespace MixGui
 			if (this.shutdownStarted)
 				return;
 
+			LeaveTrace();
 			if (!this.deviceEditor.SavePendingChanges())
 				return;
 
@@ -313,6 +351,7 @@ namespace MixGui
 
 		private void DeviceEditorItem_Click(object sender, EventArgs e)
 		{
+			if (this.inspection != null) return;
 			if (this.deviceEditor.Visible)
 				this.deviceEditor.Hide();
 
@@ -325,35 +364,35 @@ namespace MixGui
 
 		private void MemoryTabControl_Selecting(object sender, TabControlCancelEventArgs e)
 		{
-			if (e.TabPageIndex != FloatingPointMemoryEditorIndex)
+			if (e.TabPageIndex != ExtensionMemoryEditorIndex)
 				return;
 
-			if (this.floatingPointMemoryEditor != null)
+			if (this.extensionMemoryEditor != null)
 				return;
 
-			this.floatingPointMemoryEditor = new MemoryEditor(this.mix.FloatingPointModule.FullMemory);
+			this.extensionMemoryEditor = new MemoryEditor(this.mix.ExtensionModule.FullMemory);
 
-			this.floatingPointMemoryTab.SuspendLayout();
-			this.floatingPointMemoryTab.Controls.Add(this.floatingPointMemoryEditor);
+			this.extensionMemoryTab.SuspendLayout();
+			this.extensionMemoryTab.Controls.Add(this.extensionMemoryEditor);
 
-			this.floatingPointMemoryEditor.ToolTip = this.toolTip;
-			this.floatingPointMemoryEditor.Anchor = this.mainMemoryEditor.Anchor;
-			this.floatingPointMemoryEditor.MarkedAddress = this.mix.FloatingPointModule.ProgramCounter;
-			this.floatingPointMemoryEditor.FirstVisibleAddress = this.floatingPointMemoryEditor.MarkedAddress;
-			this.floatingPointMemoryEditor.IndexedAddressCalculatorCallback = (address, index) =>
-				InstructionHelpers.GetValidIndexedAddress(this.mix.FloatingPointModule, address, index, false);
-			this.floatingPointMemoryEditor.Location = this.mainMemoryEditor.Location;
-			this.floatingPointMemoryEditor.Size = this.floatingPointMemoryTab.Size;
-			this.floatingPointMemoryEditor.Name = "mFloatingPointMemoryEditor";
-			this.floatingPointMemoryEditor.ReadOnly = this.readOnly;
-			this.floatingPointMemoryEditor.ResizeInProgress = this.mainMemoryEditor.ResizeInProgress;
-			this.floatingPointMemoryEditor.Symbols = this.mix.FloatingPointModule.Symbols;
-			this.floatingPointMemoryEditor.TabIndex = 0;
-			this.floatingPointMemoryEditor.AddressSelected += MemoryEditor_addressSelected;
+			this.extensionMemoryEditor.ToolTip = this.toolTip;
+			this.extensionMemoryEditor.Anchor = this.mainMemoryEditor.Anchor;
+			this.extensionMemoryEditor.MarkedAddress = this.mix.ExtensionModule.ProgramCounter;
+			this.extensionMemoryEditor.FirstVisibleAddress = this.extensionMemoryEditor.MarkedAddress;
+			this.extensionMemoryEditor.IndexedAddressCalculatorCallback = (address, index) =>
+				InstructionHelpers.GetValidIndexedAddress(this.mix.ExtensionModule, address, index, false);
+			this.extensionMemoryEditor.Location = this.mainMemoryEditor.Location;
+			this.extensionMemoryEditor.Size = this.extensionMemoryTab.Size;
+			this.extensionMemoryEditor.Name = "mExtensionMemoryEditor";
+			this.extensionMemoryEditor.ReadOnly = this.readOnly;
+			this.extensionMemoryEditor.ResizeInProgress = this.mainMemoryEditor.ResizeInProgress;
+			this.extensionMemoryEditor.Symbols = this.mix.ExtensionModule.Symbols;
+			this.extensionMemoryEditor.TabIndex = 0;
+			this.extensionMemoryEditor.AddressSelected += MemoryEditor_addressSelected;
 
-			this.floatingPointMemoryTab.ResumeLayout(true);
+			this.extensionMemoryTab.ResumeLayout(true);
 
-			this.mix.FloatingPointModule.BreakpointManager = this.floatingPointMemoryEditor;
+			this.mix.ExtensionModule.BreakpointManager = this.extensionMemoryEditor;
 		}
 
 		private void MemoryTabControl_SelectedIndexChanged(object sender, EventArgs e)

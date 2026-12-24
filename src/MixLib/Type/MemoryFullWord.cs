@@ -5,8 +5,32 @@ namespace MixLib.Type
 {
 	public class MemoryFullWord : FullWord, IMemoryFullWord
 	{
+		public InstructionSet Instructions { get; internal set; } = InstructionSet.Instance;
+
 		public int Index { get; private set; }
-		public string SourceLine { get; set; }
+		internal System.Action<int> TraceChange
+		{
+			get;
+			set
+			{
+				if (field == null && value != null) WordValueChanged += NotifyChange;
+				if (field != null && value == null) WordValueChanged -= NotifyChange;
+				field = value;
+			}
+		}
+
+		private void NotifyChange(Word _) => TraceChange?.Invoke(Index);
+
+		public string SourceLine
+		{
+			get;
+			set
+			{
+				if (field == value) return;
+				field = value;
+				TraceChange?.Invoke(Index);
+			}
+		}
 		public long ProfilingTickCount { get; private set; }
 		public long ProfilingExecutionCount { get; private set; }
 
@@ -20,10 +44,22 @@ namespace MixLib.Type
 			=> base.IsEmpty && SourceLine == null;
 
 		public void IncreaseProfilingTickCount(int ticks)
-			=> ProfilingTickCount += ticks;
+		{
+			ProfilingTickCount += ticks;
+			TraceChange?.Invoke(Index);
+		}
 
 		public void IncreaseProfilingExecutionCount()
-			=> ProfilingExecutionCount++;
+		{
+			ProfilingExecutionCount++;
+			TraceChange?.Invoke(Index);
+		}
+
+		internal void SetRecordedCounts(long ticks, long executions)
+		{
+			ProfilingTickCount = ticks;
+			ProfilingExecutionCount = executions;
+		}
 
 		public SearchResult FindMatch(SearchParameters options)
 		{
@@ -50,7 +86,7 @@ namespace MixLib.Type
 
 			if ((!isStartIndex || options.SearchFromField <= FieldTypes.Instruction) && (options.SearchFields & FieldTypes.Instruction) == FieldTypes.Instruction)
 			{
-				var instance = InstructionSet.Instance.Decode(this);
+				var instance = Instructions.Decode(this);
 				if (instance == null)
 					return null;
 
@@ -67,6 +103,7 @@ namespace MixLib.Type
 		{
 			ProfilingTickCount = 0;
 			ProfilingExecutionCount = 0;
+			TraceChange?.Invoke(Index);
 		}
 	}
 }

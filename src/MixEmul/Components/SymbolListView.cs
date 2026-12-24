@@ -19,6 +19,7 @@ namespace MixGui.Components
 		public int MemoryMaxIndex { get; set; } = 0;
 
 		public event AddressSelectedHandler AddressSelected;
+		internal event EventHandler SymbolsEdited;
 
 		public SymbolListView()
 		{
@@ -121,6 +122,7 @@ namespace MixGui.Components
 			this.symbols.Add(symbol);
 
 			ShowSymbol(symbol);
+			SymbolsEdited?.Invoke(this, EventArgs.Empty);
 		}
 
 		private void ShowSymbol(SymbolBase symbol)
@@ -206,6 +208,7 @@ namespace MixGui.Components
 				ShowSymbol(valueSymbol);
 			}
 
+			SymbolsEdited?.Invoke(this, EventArgs.Empty);
 			SetEnabledStates();
 		}
 
@@ -218,6 +221,7 @@ namespace MixGui.Components
 			this.symbols.Remove(symbolName);
 			this.listView.Items.RemoveByKey(symbolName);
 
+			SymbolsEdited?.Invoke(this, EventArgs.Empty);
 			SetEnabledStates();
 		}
 

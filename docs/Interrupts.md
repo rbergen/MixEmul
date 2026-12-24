@@ -26,7 +26,7 @@ Try changing the live accumulator while stopped at −12. The return reloads it 
 
 ## What the machine saves
 
-Knuth proposes interrupts as an extension to MIX in *The Art of Computer Programming*, volume 1, third edition, §1.4.4, exercise 18 (p. 228). Read the exercise alongside [InterruptHandler](../src/MixLib/Interrupts/InterruptHandler.cs). In MixEmul the handler changes the main machine's memory bounds. Control code can use negative addresses as well as ordinary memory. This is different from the [separate memory used for floating-point code](FloatingPoint.md#two-address-spaces-one-register-bank).
+Knuth proposes interrupts as an extension to MIX in *The Art of Computer Programming*, volume 1, third edition, §1.4.4, exercise 18 (p. 228). Read the exercise alongside [InterruptHandler](../src/MixLib/Interrupts/InterruptHandler.cs). In MixEmul the handler changes the main machine's memory bounds. Control code can use negative addresses as well as ordinary memory. This is different from the [extension module’s separate memory](FloatingPoint.md#two-address-spaces-one-register-bank).
 
 | Main memory | Contents in MixEmul |
 |---|---|

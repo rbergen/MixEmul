@@ -5,6 +5,7 @@ namespace MixLib.Device
 {
 	public class InOutputOperands(IMemory memory, int memAddress, int sector, InterruptQueueCallback callback)
 	{
+		internal MixDevice Unit { get; set; }
 		public IMemory Memory => memory;
 		public int MValue => memAddress;
 		public int Sector => sector;

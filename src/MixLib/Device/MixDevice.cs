@@ -12,6 +12,39 @@ namespace MixLib.Device
 		private const string ReadingDescription = "Reading from memory";
 		private const string WritingDescription = "Writing to memory";
 
+		internal Tracing.TraceRecorder Recorder { get; set; }
+		private long operation;
+		private int? origin;
+
+		internal void ObserveWait(string action)
+			=> Recorder?.Device(new(Id, action, Origin: Recorder.Origin));
+
+		private void Observe(string action, bool failed = false)
+			=> Recorder?.Device(new(Id, action, Failed: failed, Operation: this.operation, Origin: this.origin));
+
+		private void Transfer(bool input, int address, int offset, bool signed, MixByte[] bytes, int start)
+		{
+			if (Recorder is not { Writing: true } recorder) return;
+			try { RecordTransfer(input, address, offset, signed, bytes, start); }
+			catch (Exception error) { recorder.Fail(error); }
+		}
+
+		private void RecordTransfer(bool input, int address, int offset, bool signed, MixByte[] bytes, int start)
+		{
+			var chars = new char[FullWord.ByteCount];
+			var values = new string[FullWord.ByteCount];
+			for (int i = 0; i < chars.Length; i++)
+			{
+				var value = bytes[start + i];
+				chars[i] = value.CharValue;
+				values[i] = value.ToString();
+			}
+			string sign = signed ? bytes[start - 1].CharValue + " " : "";
+			Recorder.Device(new(Id, input ? "Wrote to memory" : "Read from memory",
+				address, offset + 1, RecordWordCount, sign + string.Join(" ", values), new string(chars),
+				Operation: this.operation, Origin: this.origin));
+		}
+
 		private bool stepFailed;
 		private InOutputOperands currentOperands;
 		private DeviceStep.Instance currentStepInstance;
@@ -34,6 +67,9 @@ namespace MixLib.Device
 			=> CurrentStep != null;
 
 		internal virtual bool TransferBlocked => Busy;
+
+		internal string RecordedStatus => this.currentStepInstance?.Progress is string progress
+			? $"{StatusDescription} ({progress})" : StatusDescription;
 
 		public string StatusDescription
 			=> CurrentStep?.StatusDescription ?? IdleDescription;
@@ -59,6 +95,7 @@ namespace MixLib.Device
 
 		public virtual void Reset()
 		{
+			Recorder?.Edited();
 			this.currentStepInstance = null;
 			this.currentStep = null;
 		}
@@ -85,6 +122,18 @@ namespace MixLib.Device
 
 			this.currentOperands = operands;
 			this.currentStep = firstStep;
+			operands.Unit = this;
+			// A transfer can start before recording, or while a previous recording is sealed.
+			this.operation = 0;
+			this.origin = null;
+			Recorder?.Edited();
+			if (Recorder is { Writing: true } recorder)
+			{
+				this.operation = recorder.NextOperation();
+				this.origin = recorder.Origin;
+				Observe(firstStep == FirstInputDeviceStep ? "Started input" :
+					firstStep == FirstOutputDeviceStep ? "Started output" : $"Started IOC {operands.MValue}");
+			}
 		}
 
 		public void Tick()
@@ -103,6 +152,7 @@ namespace MixLib.Device
 
 			// Current step still busy? If so, we're done here
 			this.stepFailed = false;
+			Recorder?.DeviceAdvanced();
 			if (!this.currentStepInstance.Tick() && !this.stepFailed)
 				return;
 
@@ -116,7 +166,15 @@ namespace MixLib.Device
 				var callback = this.currentOperands.InterruptQueueCallback;
 				this.currentStepInstance = null;
 				this.currentStep = null;
-				callback?.Invoke(new Interrupt(Id));
+				Observe(this.stepFailed ? "Failed" : "Finished", this.stepFailed);
+				if (callback != null)
+				{
+					// The callback can immediately start a new operation on this device.
+					var completedOperation = this.operation;
+					var completedOrigin = this.origin;
+					callback(new Interrupt(Id));
+					Recorder?.Device(new(Id, "Requested interrupt", Operation: completedOperation, Origin: completedOrigin));
+				}
 				return;
 			}
 
@@ -127,6 +185,7 @@ namespace MixLib.Device
 			currentStepInstance.ReportingEvent += StepInstance_Reporting;
 			currentStepInstance.InputFromPreviousStep = this.currentStepInstance.OutputForNextStep;
 			this.currentStepInstance = currentStepInstance;
+			if (Recorder != null) Observe(StatusDescription);
 		}
 
 		public abstract void UpdateSettings();
@@ -166,6 +225,7 @@ namespace MixLib.Device
 					if (currentAddress > Operands.Memory.MaxWordIndex)
 					{
 						// Keep the device record full length beyond the end of memory.
+						Operands.Unit?.Observe("Padding beyond memory");
 						Array.Fill(mBytesForReading, new MixByte(), currentByte, mWordByteCount);
 						if (mIncludeSign)
 							mBytesForReading[currentByte] = Word.Signs.Positive.ToChar();
@@ -178,6 +238,7 @@ namespace MixLib.Device
 
 					for (int index = 0; index < FullWord.ByteCount; index++)
 						mBytesForReading[currentByte + index] = word[index];
+					Operands.Unit?.Transfer(false, currentAddress, CurrentTick, mIncludeSign, mBytesForReading, currentByte);
 				}
 			}
 		}
@@ -210,7 +271,10 @@ namespace MixLib.Device
 					int currentAddress = Operands.MValue + CurrentTick;
 
 					if (currentAddress > Operands.Memory.MaxWordIndex)
+					{
+						Operands.Unit?.Observe("Skipped beyond memory");
 						return;
+					}
 
 					int currentByte = mWordByteCount * CurrentTick;
 
@@ -224,6 +288,7 @@ namespace MixLib.Device
 
 					for (int index = 0; index < FullWord.ByteCount; index++)
 						Operands.Memory[currentAddress][index] = mBytesForWriting[currentByte + index];
+					Operands.Unit?.Transfer(true, currentAddress, CurrentTick, mIncludeSign, mBytesForWriting, currentByte);
 				}
 
 				public override object InputFromPreviousStep

@@ -86,10 +86,10 @@ public class MemoryViewTests
 	}
 
 	[Fact]
-	public void FloatingPointRegisterStorageIsOutsideTheProgramView()
+	public void ExtensionRegisterStorageIsOutsideTheProgramView()
 	{
 		using var machine = Mix.CreateSynchronous();
-		var module = new FloatingPointModule(machine);
+		var module = new ExtensionModule(machine);
 		int firstReserved = module.Memory.MaxWordIndex + 1;
 		module.FullMemory[firstReserved].LongValue = 42;
 		Assert.Throws<ArgumentOutOfRangeException>(() => module.Memory[firstReserved]);
