@@ -251,23 +251,41 @@ public class MixFormLifecycleTests
 		Assert.Empty(trace.OfType<ToolStripControlHost>());
 		SearchTrace(form, dialog =>
 		{
-			var address = Find<TextBox>(dialog, "traceAddress");
-			address.Text = "-1";
-			Assert.True(((Button)dialog.AcceptButton).Enabled);
+			var address = Find<LongValueTextBox>(dialog, "traceAddress");
 			var memory = Find<ComboBox>(dialog, "traceMemory");
+			Assert.Same(memory.Parent, Assert.IsType<GroupBox>(address.Parent));
+			Assert.Equal(-3999, address.MinValue);
+			Assert.Equal(3999, address.MaxValue);
+			address.Focus();
+			address.SelectAll();
+			address.SelectedText = "-4000";
+			Assert.Equal(GuiSettings.GetColor(GuiSettings.EditingText), address.ForeColor);
+			memory.Focus();
+			Assert.Equal(-3999, address.LongValue);
 			memory.SelectedIndex = 1;
-			Assert.False(((Button)dialog.AcceptButton).Enabled);
+			Assert.Equal(0, address.MinValue);
+			Assert.Equal(0, address.LongValue);
+			address.Text = "9999";
+			Assert.Equal(address.MaxValue, address.LongValue);
 			memory.SelectedIndex = 0;
-			address.Text = "4000";
-			Assert.False(((Button)dialog.AcceptButton).Enabled);
-			address.Text = "100";
+			address.Focus();
+			address.SelectAll();
+			address.SelectedText = "100";
 		});
 		Assert.Equal("Tick 3", status.Items["traceStatus"].Text);
 		SearchTrace(form, dialog =>
 		{
 			Find<RadioButton>(dialog, "findRegister").Checked = true;
-			Assert.False(Find<TextBox>(dialog, "traceAddress").Visible);
-			Assert.True(Find<ComboBox>(dialog, "traceRegister").Visible);
+			Assert.False(Find<LongValueTextBox>(dialog, "traceAddress").Visible);
+			string[] names = ["rA", "rI1", "rI2", "rI3", "rI4", "rI5", "rI6", "rX", "rJ", "CI", "OV"];
+			for (int i = 0; i < names.Length; i++)
+			{
+				var option = Find<RadioButton>(dialog, "trace" + names[i]);
+				Assert.True(option.Visible);
+				Assert.IsType<GroupBox>(option.Parent);
+				option.PerformClick();
+				Assert.Equal(i, dialog.Criteria.Register);
+			}
 		}, cancel: true);
 		trace["traceFirst"].PerformClick();
 		trace["traceNext"].PerformClick();
@@ -276,7 +294,7 @@ public class MixFormLifecycleTests
 		{
 			Find<RadioButton>(dialog, "findRegister").Checked = true;
 			Find<RadioButton>(dialog, "findExecution").Checked = true;
-			Find<TextBox>(dialog, "traceAddress").Text = "1";
+			Find<LongValueTextBox>(dialog, "traceAddress").Text = "1";
 			Find<RadioButton>(dialog, "traceBackwards").Checked = true;
 		});
 		Assert.Equal("Tick 1", status.Items["traceStatus"].Text);
@@ -313,7 +331,7 @@ public class MixFormLifecycleTests
 			SearchTrace(form, dialog =>
 			{
 				Find<RadioButton>(dialog, "findEvent").Checked = true;
-				Find<ComboBox>(dialog, "traceFilter").SelectedIndex = selection;
+				Find<ListBox>(dialog, "traceFilter").SelectedIndex = selection;
 			});
 			CheckPosition(1);
 			trace["traceLast"].PerformClick();
@@ -337,7 +355,7 @@ public class MixFormLifecycleTests
 		SearchTrace(form, dialog =>
 		{
 			Find<RadioButton>(dialog, "findInputOutput").Checked = true;
-			Find<ComboBox>(dialog, "traceUnit").SelectedIndex = 19;
+			Find<ListBox>(dialog, "traceUnit").SelectedIndex = 19;
 		});
 		CheckPosition(1);
 		status.Items["traceMode"].PerformClick();
