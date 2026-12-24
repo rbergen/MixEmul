@@ -260,17 +260,34 @@ public class MixFormLifecycleTests
 			address.SelectAll();
 			address.SelectedText = "-4000";
 			Assert.Equal(GuiSettings.GetColor(GuiSettings.EditingText), address.ForeColor);
-			memory.Focus();
+			PressEnterInAddress();
 			Assert.Equal(-3999, address.LongValue);
+			Assert.Equal("-3999", address.Text);
+			memory.Focus();
 			memory.SelectedIndex = 1;
 			Assert.Equal(0, address.MinValue);
 			Assert.Equal(0, address.LongValue);
-			address.Text = "9999";
+			address.Focus();
+			address.SelectAll();
+			address.SelectedText = "9999";
+			PressEnterInAddress();
 			Assert.Equal(address.MaxValue, address.LongValue);
 			memory.SelectedIndex = 0;
 			address.Focus();
 			address.SelectAll();
 			address.SelectedText = "100";
+			PressEnterInAddress();
+			Assert.Equal(100, dialog.Criteria.Location.Address);
+
+			void PressEnterInAddress()
+			{
+				const int WM_KEYDOWN = 0x100;
+				var enter = Message.Create(address.Handle, WM_KEYDOWN, (int)Keys.Enter, 0);
+				Assert.True(address.PreProcessMessage(ref enter));
+				Assert.Equal(DialogResult.None, dialog.DialogResult);
+				Assert.True(address.Focused);
+				Assert.Equal(GuiSettings.GetColor(GuiSettings.RenderedText), address.ForeColor);
+			}
 		});
 		Assert.Equal("Tick 3", status.Items["traceStatus"].Text);
 		SearchTrace(form, dialog =>

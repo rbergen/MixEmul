@@ -81,6 +81,17 @@ internal sealed class TraceSearchDialog : Form
 		ResumeLayout(true);
 	}
 
+	protected override bool ProcessDialogKey(Keys keyData)
+	{
+		if (keyData == Keys.Enter && this.address.Focused && ((IPendingEdit)this.address).IsEditing)
+		{
+			((IPendingEdit)this.address).CommitEdit();
+			return true;
+		}
+
+		return base.ProcessDialogKey(keyData);
+	}
+
 	private static GroupBox CriteriaGroup(string text) => new()
 	{
 		Text = text, Location = new(252, 9), Size = new(214, 148)
@@ -172,7 +183,7 @@ internal sealed class TraceSearchDialog : Form
 			TraceSearchKind.Register => "Shows the state just after the register or indicator changed.",
 			TraceSearchKind.Event => "Shows the state in which the selected event occurred.",
 			TraceSearchKind.InputOutput => "Shows the I/O action and the data transferred so far this tick.",
-			TraceSearchKind.Execution => "Shows the state just before the instruction was executed.",
+			TraceSearchKind.Execution => "Enter the address of the instruction itself, not its operand.",
 			_ => "Shows the state just after the value at this address changed."
 		};
 	}
