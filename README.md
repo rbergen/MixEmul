@@ -9,9 +9,13 @@ MixEmul completely emulates the entire MIX instruction set. With that I mean tha
 
 Speaking of I/O, all 21 MIX I/O devices (tapes, disks, card reader, card punch, printer, teletype and papertape) are implemented in MixEmul.
 
-MixEmul lets you edit the contents of MIX's registers and memory before, during and after program execution using a number of editor types and review device status in a single glance. It includes a breakpoint feature and allows programs to be run in the background. It includes the GO button functionality, supports interrupts and instruction extensions written in MIXAL, performs execution profiling and it’s even mildly configurable.
+MixEmul lets you edit the contents of MIX's registers and memory before, during and after program execution using a number of editor types and review device status in a single glance. It includes a breakpoint feature and allows programs to be run in the background. It includes the GO button functionality, supports interrupts and floating point arithmetic, performs execution profiling and it’s even mildly configurable.
 
-Oh, I'd almost forget, it incorporates a MIXAL assembler too. You can start a program of your own or open an existing MIXAL file using the New and Open options in the File menu. The editor checks your work as you type. The Confirm button assembles the program and the Load button puts it in memory.
+Oh, I'd almost forget, it incorporates a MIXAL assembler too. You can write your programs using any text editor you like, including, as it happens, MixEmul itself.
+
+And if you think Knuth left an instruction out, you can even add it yourself. In MIXAL, of course.
+
+Ever figured out exactly where you should have put a breakpoint just after your program finished running? If you had tracing switched on, you're still in time. :)
 
 In a few words: MixEmul contains all the features that I think I need to be able to better absorb the contents of the TAOCP books.
 
@@ -28,13 +32,7 @@ So again, trust me when I say that MixEmul is safe. Or don't trust me, and miss 
 
 ## How does it work?
 
-Start with the [0.7.0.0 user manual](docs/MixEmul%20Documentation%200.7.0.0.pdf). Chapter 3 covers writing and debugging MIXAL source. Chapter 6 walks you through adding, testing and debugging a `MAX` instruction and explains how to implement bitwise operations with and without `[NAND]`. If you are upgrading, read the [release notes](docs/Changes.txt) before replacing any module files.
-
 Follow a program from MIXAL source to execution in the [architecture guide](docs/Architecture.md). Its [worked examples](docs/Architecture.md#choose-a-walkthrough) cover assembly, instruction timing, interrupts, devices and GUI synchronization. To see MIXAL implement floating-point arithmetic, [step through an addition](docs/FloatingPoint.md).
-
-Use the Instruction extensions option in the Tools menu to [configure the instruction set](docs/InstructionExtensions.md#configuring-instructions-with-json). The supplied JSON enables the seven floating-point instructions. You can enable `AND`, `OR` and `XOR` individually. To try the supplied [square-root example](docs/ExtensionContract.md#fsqrt-in-mixal), enable ‘Process instruction comments’ and click Reload. JSON changes take effect after restart. To develop an instruction without restarting, [declare it in a module comment](docs/InstructionExtensions.md#try-the-comment-workflow) and reload the module.
-
-To find out which instruction changed a word, select Enable tracing from the Tools menu before running the program. Once MIX has stopped, press Inspect. The [MOVE walkthrough](docs/TraceInspection.md) shows how to find the change and examine the preceding state.
 
 ## Can I support the author?
 
