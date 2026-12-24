@@ -11,7 +11,7 @@ Load the [MOVE example](InstructionExecution.md). Select Tools → Enable tracin
 3. Move back one State to see the old word. Move forward twice to see the copy and then the increment of rI1.
 4. Press Emulate. The live PC is still 2 and rI1 is 102. The next Step executes HLT.
 
-Positions below are relative to the completion of ENT1. The source in the linked example is indexed. Chapter 10 of the [manual](MixEmul%20Documentation%200.7.0.0.pdf) uses the equivalent absolute address 101.
+Positions below are relative to the completion of ENT1. The source in the linked example is indexed. Chapter 7 of the [manual](MixEmul%20Documentation%200.7.0.0.pdf) uses the equivalent absolute address 101.
 
 | Position | PC | rI1 | Word 100 | Word 101 | Work completed |
 |---:|---:|---:|---:|---:|---|
