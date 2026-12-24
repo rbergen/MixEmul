@@ -46,7 +46,9 @@ View → Find searches the contents of memory at the displayed state. Trace → 
 
 The dialog offers five searches. Memory changes and instruction executions require a memory and a valid address in that memory. Register changes include the comparison and overflow indicators. Event and I/O searches select a category or a device respectively. The dialog offers Extensions only if the recording contains module memory.
 
-Find previous and Find next reuse the last confirmed criteria, including the address space, for the duration of this inspection. Cancelling leaves those criteria intact. The address context menu starts a change or execution search directly. A search takes a copy of the criteria so that a later selection cannot change a scan already in progress.
+Pressing Enter during an address edit commits the value within the selected memory’s bounds. A subsequent Enter accepts Find. Execution matches the address of the instruction. For example, if Main word 1 holds STA 100, search for execution at 1 or a change at 100.
+
+Find previous and Find next reuse the last confirmed criteria, including the address space, for the duration of this inspection. They are enabled when a search has been submitted and there is a retained state in the requested direction. The menu does not scan ahead for matches. An unsuccessful search leaves the cursor in place and reports the result on the status bar. Cancelling leaves those criteria intact. The address context menu starts a change or execution search directly. A search takes a copy of the criteria so that a later selection cannot change a scan already in progress.
 
 ## What does a search select?
 

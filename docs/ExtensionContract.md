@@ -138,7 +138,7 @@ The pair of bits has a sum of 0, 1 or 2. That sum is enough to evaluate any of t
 
 For example, with rA = −10 and V = +12, the low four bits are `1010` and `1100`. Their sums from left to right are 2, 1, 1, 0. The three rows give −8, −14 and −6 respectively. Equal magnitudes under XOR with a negative accumulator produce **negative zero**.
 
-### A runnable experiment for 0.6.0.0
+### A standalone bitwise experiment
 
 This standalone test uses only standard MIX instructions. In 0.7.0.0 leave the three bitwise operations unselected when assembling it. `AND`, `OR` and `XOR` are location labels. Set rA and the word `VALUE` at address 41, set the PC to 0, 2 or 4 respectively and stop at 42 before `HLT`. For the extension module, replace `VALUE` with `[V]`, drop its storage word and reuse the common exit. The ordinary program does not emulate caller restoration.
 
