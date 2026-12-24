@@ -34,6 +34,8 @@ Follow a program from MIXAL source to execution in the [architecture guide](docs
 
 Use the Instruction extensions option in the Tools menu to [configure the instruction set](docs/InstructionExtensions.md#configuring-instructions-with-json). The supplied JSON enables the seven floating-point instructions. You can enable `AND`, `OR` and `XOR` individually. To try the supplied [square-root example](docs/ExtensionContract.md#fsqrt-in-mixal), enable ‘Process instruction comments’ and click Reload. JSON changes take effect after restart. To develop an instruction without restarting, [declare it in a module comment](docs/InstructionExtensions.md#try-the-comment-workflow) and reload the module.
 
+To find out which instruction changed a word, select Enable tracing from the Tools menu before running the program. Once MIX has stopped, press Inspect. The [MOVE walkthrough](docs/TraceInspection.md) shows how to find the change and examine the preceding state.
+
 ## Can I support the author?
 
 Yes. You can support me through [PayPal](https://www.paypal.me/rutgervanbergen).

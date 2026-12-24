@@ -17,6 +17,8 @@ Each guide starts with a program you can load in MixEmul. For a first visit, fol
 | How can the same instruction enter and leave Control mode? | [Interrupts and the saved machine state](Interrupts.md) |
 | When can a program safely reuse its printer buffer? | [Device operations and file editing](Devices.md) |
 | Why does the main clock stand still while MIXAL arithmetic runs? | [Extension module](ExtensionContract.md) |
+| What does MixEmul keep when several states share one tick count? | [Recording MIX execution](Tracing.md) |
+| Which instruction last changed this word? | [Inspecting a trace](TraceInspection.md) |
 | Why are the editors still locked after a stop request? | [GUI and worker coordination](Gui.md) |
 
 References to TAOCP use Donald E. Knuth, *The Art of Computer Programming*, volume 1, *Fundamental Algorithms*, third edition. Sections 1.3.1 and 1.3.2 introduce MIX and MIXAL. The interrupt facility is a proposed extension in exercise 1.4.4-18.

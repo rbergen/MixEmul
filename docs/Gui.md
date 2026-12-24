@@ -69,6 +69,10 @@ In attached mode the controller measures the time spent refreshing and passes it
 | A stale mnemonic after a byte edit | [MemoryWordEditor](../src/MixEmul/Components/MemoryWordEditor.cs) refreshes the instruction display after a word edit and the word display after an instruction edit, then reports the change. |
 | A register that shows the wrong phase of a call | [RegistersEditor](../src/MixEmul/Components/RegistersEditor.cs) presents the shared register bank. Check which program is executing and whether the caller has been restored. |
 
+## Inspecting a stopped machine
+
+The [inspection controls](TraceInspection.md#entering-and-leaving-inspection) use the same idle check as the execution controls. A stop request alone does not give the reader exclusive access to a recording. Once the worker has acknowledged the stop, the form can open the [history](Tracing.md) and display private copies of memory and registers. Returning to emulation disposes those controls. It does not resume the worker.
+
 ## Settings and lifetime
 
 [RuntimeSettings](../src/MixEmul/Settings/RuntimeSettings.cs) applies normalized settings before controls and devices are constructed. Changing display options can change whether profiling is collected independently of whether it is shown. Updating preferences refreshes device settings and paths. The extension module reads `ExtensionMemoryWordCount` at construction. Changes take effect on restart. Older configurations retain their memory size on upgrade. An explicit setting in the new format takes precedence, including `null` for the default. When testing a directory change, check a relative device filename and an absolute override separately.
